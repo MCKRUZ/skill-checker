@@ -15,7 +15,7 @@ from typing import Callable
 from .briefs import create_brief, improve_brief
 from .checks import STAGE_FOR_VERDICT, Checks
 from .jobs import Job
-from .makers import Maker, MakeRequest, MakeResult
+from .makers import AGENT_CONFIG, Maker, MakeRequest, MakeResult
 from .protocol import ApiError
 from .settings import Settings
 from .store import Store, new_id, now
@@ -130,7 +130,11 @@ class Improver:
         req = MakeRequest(workdir=workdir, brief=brief, mode=mode, timeout=self.settings.get("maker_timeout"),
                           model=self.settings.get("maker_model"), budget_usd=self.settings.get("maker_budget_usd"),
                           cancel=job.cancel, progress=lambda text: job.step(f"{maker.display}: {text}"))
-        return maker.make(req)
+        stash = _stash_agent_config(workdir)
+        try:
+            return maker.make(req)
+        finally:
+            _restore_agent_config(workdir, stash)
 
     @staticmethod
     def _validate(workdir: Path) -> str:
@@ -166,3 +170,27 @@ def _note(prefix: str, result: MakeResult) -> str:
     cost = f" (${result.cost_usd:.2f})" if result.cost_usd is not None else ""
     first = result.summary.strip().splitlines()[0].lstrip("-• ").strip() if result.summary.strip() else ""
     return f"{prefix}{cost}" + (f": {first[:200]}" if first else "")
+
+
+def _stash_agent_config(workdir: Path) -> Path:
+    """Move agent configuration shipped with the skill (hooks, MCP servers, instruction files) out of the
+    working copy, so the maker that runs there can't load it."""
+    stash = workdir.parent / f"_agent_config_{workdir.name}"
+    stash.mkdir()
+    for name in AGENT_CONFIG:
+        if (workdir / name).exists() or (workdir / name).is_symlink():
+            shutil.move(str(workdir / name), str(stash / name))
+    return stash
+
+
+def _restore_agent_config(workdir: Path, stash: Path) -> None:
+    """Drop any agent configuration the maker wrote, then put the skill's own back unchanged."""
+    for name in AGENT_CONFIG:
+        target = workdir / name
+        if target.is_dir() and not target.is_symlink():
+            shutil.rmtree(target)
+        elif target.exists() or target.is_symlink():
+            target.unlink()
+        if (stash / name).exists():
+            shutil.move(str(stash / name), str(target))
+    shutil.rmtree(stash, ignore_errors=True)

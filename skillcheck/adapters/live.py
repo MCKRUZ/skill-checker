@@ -178,8 +178,14 @@ class LLM:
             with urllib.request.urlopen(req, timeout=120) as resp:
                 data = json.load(resp)
             return "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
-        res = run([self.cli, "-p", prompt, "--output-format", "text", "--model",
-                   os.environ.get("SKILLCHECK_CLI_MODEL", "haiku")], timeout=300)
+        # The prompt carries skill text, which is untrusted: no tools, no settings (so no hooks or plugins) and
+        # no MCP servers, so the CLI can only answer in text.
+        cmd = [self.cli, "-p", prompt, "--output-format", "text",
+               "--model", os.environ.get("SKILLCHECK_CLI_MODEL", "haiku"),
+               "--setting-sources", "", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
+               "--no-session-persistence", "--tools", ""]
+        env = {k: None for k in os.environ if k == "CLAUDECODE" or k.startswith("CLAUDE_CODE_")}
+        res = run(cmd, timeout=300, env=env)
         if res.rc != 0:
             raise RuntimeError(short_err(res))
         return res.stdout
