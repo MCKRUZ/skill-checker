@@ -78,6 +78,11 @@ class JobClaimsTest(unittest.TestCase):
         rows = self.service.store.all("SELECT id FROM versions WHERE skill_id = ?", self.skill_id)
         self.assertEqual(len(rows), 1)
 
+    def test_re_importing_an_unchanged_skill_is_not_blocked_by_its_job(self):
+        # Only a skill the import would change needs claiming; the rest of a library import must still work.
+        job = self.finished(self.service.handlers()["skills.import"]({"source": str(self.src)})["id"])
+        self.assertEqual(job["status"], "done", job["error"])
+
     def test_two_imports_of_one_source_never_run_at_once(self):
         other = self.src.parent / "s2"
         other.mkdir()
@@ -94,13 +99,15 @@ class JobClaimsTest(unittest.TestCase):
         with mock.patch.object(workspace, "copy_skill", slow_copy):
             first = h["skills.import"]({"source": str(other)})["id"]
             time.sleep(0.3)
-            second = self.finished(h["skills.import"]({"source": str(other)})["id"])
+            second = h["skills.import"]({"source": str(other)})["id"]
+            time.sleep(0.3)
+            # The second waits its turn: imports share downloaded repositories, so they run one at a time.
+            self.assertEqual(self.service.jobs.get(second).status, "running")
             release.set()
-            first_view = self.finished(first)
+            first_view, second_view = self.finished(first), self.finished(second)
 
-        self.assertEqual(first_view["status"], "done")
-        self.assertEqual(second["status"], "error")
-        self.assertRegex(second["error"], "(?i)another job")
+        self.assertEqual(first_view["status"], "done", first_view["error"])
+        self.assertEqual(second_view["status"], "done", second_view["error"])
         rows = self.service.store.all("SELECT id FROM skills WHERE name = 's2'")
         self.assertEqual(len(rows), 1)
 

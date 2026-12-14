@@ -131,7 +131,7 @@ class ClaudeMaker(Maker):
             elif kind == "result":
                 final = event
 
-        with tempfile.TemporaryDirectory(prefix="skillcheck-claude-") as config_dir:
+        with tempfile.TemporaryDirectory(prefix="skillcheck-claude-", ignore_cleanup_errors=True) as config_dir:
             res = stream(self.command(req, Path(config_dir)), input_text=req.brief, timeout=req.timeout,
                          cwd=str(req.workdir), env=_child_env(), cancel=req.cancel, on_line=on_line)
         cost = final.get("total_cost_usd")

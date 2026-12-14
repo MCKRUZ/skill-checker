@@ -74,8 +74,11 @@ class Installs:
             allowed, reason = "no", f"The skill folder name {name!r} isn't safe to install"
         elif not check:
             allowed, reason = "no", "Check this version before installing it"
+        elif not source.is_dir():
+            allowed, reason = "no", "This version's files are missing from the workspace"
         elif digest(source) != version["digest"]:
-            allowed, reason = "no", "This version's files changed after it was checked; import or check it again"
+            allowed, reason = "no", ("This version's files changed after it was checked, so its verdict no longer "
+                                     "covers them. Install another version.")
         elif verdict == "BLOCK":
             allowed, reason = "no", "Blocked skills are never installed"
         elif verdict == "PASS":

@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import os
 import shutil
+import threading
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -84,6 +85,7 @@ class Workspace:
     def __init__(self, store: Store, home: Path) -> None:
         self.store = store
         self.root = home / "workspace"
+        self._import_lock = threading.Lock()
         self.root.mkdir(parents=True, exist_ok=True)
 
     # ------------------------------------------------------------------ queries
@@ -117,8 +119,14 @@ class Workspace:
                       claim: Callable[[list[str]], None] | None = None) -> list[dict]:
         """Import every skill found at a local folder, GitHub target or 'library' (or only those whose name or
         folder is in `names`). Re-importing an unchanged skill returns the existing entry; a changed one becomes
-        a new version. `claim` takes every source and existing skill this import touches, all or none, before
-        anything is written, so no other job works on them meanwhile."""
+        a new version. Imports run one at a time: they share downloaded repositories, and fetching one replaces
+        it. `claim` takes the existing skills this import will change, all or none, before anything is written,
+        so no other job works on them meanwhile."""
+        with self._import_lock:
+            return self._import(source, refresh, names, claim)
+
+    def _import(self, source: str, refresh: bool, names: list[str] | None,
+                claim: Callable[[list[str]], None] | None) -> list[dict]:
         _root, skills, meta = resolve(source, refresh=refresh)
         if names:
             wanted = {n.lower() for n in names}
@@ -126,38 +134,51 @@ class Workspace:
             if not skills:
                 raise ApiError(f"No skill named {', '.join(names)} in {source}")
         origin_type = meta.get("type", "local")
-        refs = [f"{meta.get('url') or meta.get('input')}#{s.rel}" for s in skills]
+        plan = []                       # (skill, origin_ref, existing row, last import it changed from)
+        for s in skills:
+            origin_ref = f"{meta.get('url') or meta.get('input')}#{s.rel}"
+            existing = self.store.one("SELECT * FROM skills WHERE origin_ref = ?", origin_ref)
+            changed_from = self._changed_since_import(existing, Path(s.path)) if existing else None
+            plan.append((s, origin_ref, existing, changed_from))
         if claim:
-            claim([f"import:{ref}" for ref in refs])
-        found = {ref: self.store.one("SELECT * FROM skills WHERE origin_ref = ?", ref) for ref in refs}
-        if claim:
-            claim([row["id"] for row in found.values() if row])
+            claim([existing["id"] for _s, _ref, existing, changed_from in plan if changed_from])
         imported = []
-        for s, origin_ref in zip(skills, refs):
-            existing = found[origin_ref]
+        for s, origin_ref, existing, changed_from in plan:
             src_dir = Path(s.path)
             if existing:
-                # Compare with what was last imported, not the newest version: an improved version always
-                # differs from the source, and must not be buried under a copy of an unchanged source.
-                last_import = self.store.one(
-                    "SELECT * FROM versions WHERE skill_id = ? AND created_by = 'import' ORDER BY number DESC LIMIT 1",
-                    existing["id"]) or self.latest_version(existing["id"])
-                if last_import["digest"] != digest(src_dir):
+                if changed_from:
                     self.add_version(existing["id"], src_dir, created_by="import", note="Re-imported with changes",
-                                     parent_id=last_import["id"])
+                                     parent_id=changed_from["id"])
                 imported.append(self.skill(existing["id"]))
                 continue
-            sid = new_id("sk")
-            ts = now()
-            origin = {**{k: v for k, v in meta.items() if k != "input"}, "input": source, "rel": s.rel,
-                      "path": str(src_dir)}
-            self.store.insert("skills", {"id": sid, "name": s.name,
-                                         "description": str(s.frontmatter.get("description") or "")[:2000],
-                                         "origin_type": origin_type, "origin_ref": origin_ref, "origin": origin,
-                                         "stage": "imported", "created_at": ts, "updated_at": ts})
-            self.add_version(sid, src_dir, created_by="import", note=f"Imported from {source}")
-            imported.append(self.skill(sid))
+            imported.append(self._new_skill(s, src_dir, origin_type, origin_ref, meta, source))
         return imported
+
+    def _changed_since_import(self, existing: dict, src_dir: Path) -> dict | None:
+        """The version last imported for this skill if the source differs from it, else None. Compared with what
+        was last imported, not the newest version: an improved version always differs from the source, and must
+        not be buried under a copy of an unchanged source."""
+        last_import = self.store.one(
+            "SELECT * FROM versions WHERE skill_id = ? AND created_by = 'import' ORDER BY number DESC LIMIT 1",
+            existing["id"]) or self.latest_version(existing["id"])
+        return last_import if last_import["digest"] != digest(src_dir) else None
+
+    def _new_skill(self, s: Skill, src_dir: Path, origin_type: str, origin_ref: str, meta: dict,
+                   source: str) -> dict:
+        sid = new_id("sk")
+        ts = now()
+        origin = {**{k: v for k, v in meta.items() if k != "input"}, "input": source, "rel": s.rel,
+                  "path": str(src_dir)}
+        self.store.insert("skills", {"id": sid, "name": s.name,
+                                     "description": str(s.frontmatter.get("description") or "")[:2000],
+                                     "origin_type": origin_type, "origin_ref": origin_ref, "origin": origin,
+                                     "stage": "imported", "created_at": ts, "updated_at": ts})
+        try:
+            self.add_version(sid, src_dir, created_by="import", note=f"Imported from {source}")
+        except BaseException:
+            self.store.delete("skills", sid)      # never a skill with no version
+            raise
+        return self.skill(sid)
 
     def create_made(self, name: str, folder: Path, description: str, maker_id: str, note: str) -> dict:
         """Register a skill a maker wrote from a description."""
@@ -177,7 +198,16 @@ class Workspace:
         row = self.store.one("SELECT COALESCE(MAX(number), 0) AS n FROM versions WHERE skill_id = ?", skill_id)
         number = int(row["n"]) + 1 if row else 1
         dest = self.root / skill_id / f"v{number}" / safe_folder_name(src_dir.name)
-        skipped = copy_skill(src_dir, dest)
+        dest.mkdir(parents=True)        # fails if the folder exists, so two writers never share it
+        try:
+            skipped = copy_skill(src_dir, dest, claimed=True)
+        except BaseException:
+            shutil.rmtree(dest, ignore_errors=True)          # the folder this call just made
+            try:
+                dest.parent.rmdir()                           # and its v<n> folder, if nothing else is in it
+            except OSError:
+                pass
+            raise
         if skipped:
             note = (note + " " if note else "") + f"(not copied, links or names cmd.exe would misread: {', '.join(skipped[:10])})"
         vid = new_id("v")

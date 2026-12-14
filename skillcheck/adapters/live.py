@@ -183,7 +183,7 @@ class LLM:
         # The prompt carries skill text, which is untrusted: no tools, no settings (so no hooks or plugins) and
         # no MCP servers, so the CLI can only answer in text. It goes on stdin, never on the command line.
         env = {k: None for k in os.environ if k == "CLAUDECODE" or k.startswith("CLAUDE_CODE_")}
-        with tempfile.TemporaryDirectory(prefix="skillcheck-claude-") as config_dir:
+        with tempfile.TemporaryDirectory(prefix="skillcheck-claude-", ignore_cleanup_errors=True) as config_dir:
             cmd = [self.cli, "-p", "--output-format", "text",
                    "--model", os.environ.get("SKILLCHECK_CLI_MODEL", "haiku"),
                    *locked_args(Path(config_dir)), "--no-session-persistence", "--tools", ""]

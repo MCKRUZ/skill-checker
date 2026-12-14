@@ -5,7 +5,9 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
+from skillcheck.service import workspace
 from skillcheck.service.api import Service
 from skillcheck.service.protocol import Channel
 
@@ -57,6 +59,24 @@ class ReimportTest(unittest.TestCase):
         latest = self.ws.latest_version(self.skill["id"])
         self.assertEqual(self.numbers(), [1, 2, 3])
         self.assertEqual((latest["created_by"], latest["parent_id"]), ("import", self.v1["id"]))
+
+    def test_a_failed_copy_leaves_no_skill_or_version_folder_behind(self):
+        # A half-made v<n> folder would block every later import of the skill at that number.
+        src = self.tmp / "src3" / "broken"
+        src.mkdir(parents=True)
+        (src / "SKILL.md").write_text(SKILL_MD.replace("tidy", "broken"), encoding="utf-8")
+
+        def failing_copy(src_dir, dest, claimed=False):
+            (dest / "half.md").write_text("half", encoding="utf-8")
+            raise OSError("disk full")
+
+        with mock.patch.object(workspace, "copy_skill", failing_copy), self.assertRaises(OSError):
+            self.ws.import_source(str(src))
+
+        self.assertIsNone(self.service.store.one("SELECT id FROM skills WHERE name = 'broken'"))
+        leftovers = [p for p in self.ws.root.rglob("half.md")]
+        self.assertEqual(leftovers, [])
+        self.assertEqual(self.ws.import_source(str(src))[0]["name"], "broken")
 
     def test_an_unchanged_source_with_parts_the_copy_skips_adds_no_version(self):
         src = self.tmp / "src2" / "notes"
