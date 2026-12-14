@@ -60,6 +60,7 @@ class Pipelines:
             if job.cancelled():
                 break
             skill = self.workspace.skill(skill_id)
+            job.subject = skill_id              # progress events and the job view follow the skill in hand
             job.step(f"Skill {n} of {len(skill_ids)}: {skill['name']}")
             rows.append(self.run(job, skill_id, policy))
         return rows

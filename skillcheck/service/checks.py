@@ -70,6 +70,7 @@ class Checks:
             self.store.update("checks", check_id, {"status": "error", "finished_at": now()})
             self.store.update("skills", version["skill_id"], {"stage": "imported", "updated_at": now()})
             raise
+        job.progress.pop("check", None)      # this check is over even if the job (a workflow) goes on
         data = to_dict(report)
         (out / "report.json").write_text(json.dumps(data, indent=1, default=str), encoding="utf-8")
         write_html(json.loads(json.dumps(data, default=str)), out / "report.html")

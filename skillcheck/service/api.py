@@ -16,6 +16,7 @@ from .jobs import Jobs
 from .makers import BUILTIN_MAKERS, Maker
 from .pipelines import Pipelines
 from .protocol import ApiError, Channel
+from .recovery import recover
 from .settings import Settings
 from .store import Store
 from .toolsetup import install as install_tool, installable
@@ -40,6 +41,7 @@ class Service:
         self.settings = Settings(self.store)
         self.workspace = Workspace(self.store, self.home)
         self.jobs = Jobs(channel)
+        recover(self.store, self.workspace)
         self.checks = Checks(self.store, self.workspace, self.settings, self.home)
         self.improver = Improver(self.store, self.workspace, self.checks, self.settings, self.home,
                                  BUILTIN_MAKERS if makers is None else makers)
@@ -106,6 +108,11 @@ class Service:
                                lambda job: install_tool(job, tool_id)).view()
 
     # ------------------------------------------------------------------ skills
+    def _free(self, skill_id: str) -> None:
+        """Refuse to start anything on a skill another job holds (they would fight over its stage and versions)."""
+        if self.jobs.busy(skill_id):
+            raise ApiError("Another job is working on this skill. Wait for it to finish, or cancel it.")
+
     def _summary(self, skill: dict) -> dict:
         latest = self.store.one("SELECT * FROM versions WHERE skill_id = ? ORDER BY number DESC LIMIT 1", skill["id"])
         check = self.checks.latest_for_version(latest["id"]) if latest else None
@@ -143,7 +150,8 @@ class Service:
         return self.jobs.start("import", f"Import {source}", source, work).view()
 
     def skills_remove(self, p: dict) -> dict:
-        self.workspace.remove(need(p, "skill_id"))
+        self._free(need(p, "skill_id"))
+        self.workspace.remove(p["skill_id"])
         return {"removed": p["skill_id"]}
 
     # ------------------------------------------------------------------ checks
@@ -153,6 +161,7 @@ class Service:
             version_id = self.workspace.latest_version(need(p, "skill_id"))["id"]
         version = self.workspace.version(version_id)
         skill = self.workspace.skill(version["skill_id"])
+        self._free(skill["id"])
         overrides = p.get("options") or {}
         if not isinstance(overrides, dict):
             raise ApiError("options must be an object")
@@ -162,7 +171,8 @@ class Service:
             job.emit("skill.changed", {"skill_id": skill["id"]})
             return row
 
-        return self.jobs.start("check", f"Check {skill['name']} v{version['number']}", skill["id"], work).view()
+        return self.jobs.start("check", f"Check {skill['name']} v{version['number']}", skill["id"], work,
+                               claims=[skill["id"]]).view()
 
     # ------------------------------------------------------------------ make, improve, workflow
     def improve_start(self, p: dict) -> dict:
@@ -170,6 +180,7 @@ class Service:
         version = self.workspace.version(version_id)
         skill = self.workspace.skill(version["skill_id"])
         maker_id = p.get("maker") or None
+        self._free(skill["id"])
         self.improver.improvable(version_id)          # refuse now, not inside the job
         self.improver.maker(maker_id)
 
@@ -182,7 +193,8 @@ class Service:
                 job.emit("skill.changed", {"skill_id": skill["id"]})
             return row
 
-        return self.jobs.start("improve", f"Improve {skill['name']} v{version['number']}", skill["id"], work).view()
+        return self.jobs.start("improve", f"Improve {skill['name']} v{version['number']}", skill["id"], work,
+                               claims=[skill["id"]]).view()
 
     def make_create(self, p: dict) -> dict:
         name = need(p, "name").strip().lower()
@@ -207,6 +219,7 @@ class Service:
             raise ApiError("skill_ids must be a non-empty list")
         for skill_id in ids:
             self.workspace.skill(skill_id)
+            self._free(skill_id)
         overrides = p.get("policy") or {}
         if not isinstance(overrides, dict):
             raise ApiError("policy must be an object")
@@ -214,14 +227,16 @@ class Service:
         names = self.workspace.skill(ids[0])["name"] if len(ids) == 1 else f"{len(ids)} skills"
         subject = ids[0] if len(ids) == 1 else "workflow"
         return self.jobs.start("pipeline", f"Run workflow on {names}", subject,
-                               lambda job: self.pipelines.run_many(job, ids, overrides)).view()
+                               lambda job: self.pipelines.run_many(job, ids, overrides), claims=ids).view()
 
     # ------------------------------------------------------------------ install
     def _version_id(self, p: dict) -> str:
         return p.get("version_id") or self.workspace.latest_version(need(p, "skill_id"))["id"]
 
     def installs_apply(self, p: dict) -> dict:
-        row = self.installs.install(self._version_id(p), override=p.get("override") is True)
+        version_id = self._version_id(p)
+        self._free(self.workspace.version(version_id)["skill_id"])
+        row = self.installs.install(version_id, override=p.get("override") is True)
         self.channel.event("skill.changed", {"skill_id": row["skill_id"]})
         return row
 

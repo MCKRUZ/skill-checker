@@ -20,6 +20,16 @@
           Check {{ waiting().length }} waiting
         </button>
       }
+      @if (unfinished().length) {
+        <button
+          class="btn"
+          (click)="runWorkflow()"
+          [disabled]="busy()"
+          title="For each skill in turn: check, improve while it needs work, re-check"
+        >
+          Run workflow on {{ unfinished().length }}
+        </button>
+      }
     }
     <a class="btn primary" routerLink="/discover">Find & import</a>
   </div>

@@ -46,6 +46,21 @@ export class SkillsStore {
     return this.run('checks.start', { skill_id: skillId, version_id: versionId, options });
   }
 
+  /** Hand a checked version to a maker; the new version is re-checked automatically. */
+  improve(skillId: string, versionId?: string, maker?: string): Promise<JobView> {
+    return this.run('improve.start', { skill_id: skillId, version_id: versionId, maker });
+  }
+
+  /** Check, improve while it needs work, re-check: one skill or many, one after another. */
+  runWorkflow(skillIds: readonly string[], policy?: object): Promise<JobView> {
+    return this.run('pipeline.start', { skill_ids: skillIds, policy });
+  }
+
+  /** A maker writes a new skill from a description; it is checked when done. */
+  create(name: string, description: string, maker?: string): Promise<JobView> {
+    return this.run('make.create', { name, description, maker });
+  }
+
   import(source: string, refresh = false): Promise<JobView> {
     return this.run('skills.import', { source, refresh });
   }

@@ -5,6 +5,7 @@ import { Engine } from '../../core/engine';
 import { isDesktop } from '../../core/engine-transport';
 import { Notifier } from '../../core/notifier';
 import { SkillsStore } from '../../core/skills.store';
+import { MakeForm } from './make-form';
 
 interface SearchHit {
   readonly source: string;
@@ -40,7 +41,7 @@ const QUICK: readonly QuickSource[] = [
 
 @Component({
   selector: 'sc-discover-page',
-  imports: [DecimalPipe],
+  imports: [DecimalPipe, MakeForm],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './discover-page.html',
   styleUrl: './discover-page.scss',

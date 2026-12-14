@@ -4,7 +4,7 @@ import { Settings } from '../../core/models';
 import { Notifier } from '../../core/notifier';
 
 interface Toggle {
-  readonly key: 'llm' | 'live' | 'upload' | 'auto_improve';
+  readonly key: 'llm' | 'live' | 'upload' | 'auto_improve' | 'auto_install';
   readonly title: string;
   readonly detail: string;
   readonly cost: string;
@@ -37,6 +37,12 @@ const TOGGLES: readonly Toggle[] = [
     detail:
       'When a workflow run finds issues (verdict Review), a maker writes a fixed version and it is checked again.',
     cost: 'Uses the maker below; each attempt costs tokens.',
+  },
+  {
+    key: 'auto_install',
+    title: 'Install automatically in the workflow',
+    detail: 'When a workflow run ends with a Pass verdict, the skill is copied into your skills folder.',
+    cost: 'Only Pass installs this way; Review always waits for you. Anything replaced is backed up.',
   },
 ];
 
@@ -71,8 +77,12 @@ export class SettingsPage {
     void this.save({ [key]: value });
   }
 
-  protected saveNumber(key: 'workers' | 'timeout' | 'max_improve_attempts', raw: string): void {
+  protected saveNumber(
+    key: 'workers' | 'timeout' | 'max_improve_attempts' | 'maker_timeout' | 'maker_budget_usd',
+    raw: string,
+  ): void {
     const n = Number(raw);
-    if (Number.isInteger(n)) void this.save({ [key]: n });
+    const ok = key === 'maker_budget_usd' ? Number.isFinite(n) : Number.isInteger(n);
+    if (ok) void this.save({ [key]: n });
   }
 }

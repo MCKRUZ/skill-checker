@@ -189,6 +189,12 @@ class MakeImproveTest(unittest.TestCase):
         self.assertEqual(row["status"], "incomplete")
         self.assertEqual(self.latest()["number"], 2)
 
+    def test_workflow_progress_follows_the_skill_in_hand(self):
+        job = self.job()
+        job.subject = "workflow"
+        self.service.pipelines.run_many(job, [self.skill["id"]], {"auto_improve": False})
+        self.assertEqual(job.subject, self.skill["id"])
+
     def test_workflow_stops_when_an_improvement_does_not_raise_the_score(self):
         row = self.service.pipelines.run_many(self.job(), [self.skill["id"]], {"maker": "toucher",
                                                                                "max_improve_attempts": 5})[0]

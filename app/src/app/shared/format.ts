@@ -1,5 +1,5 @@
 import { Pipe, PipeTransform } from '@angular/core';
-import { Stage } from '../core/models';
+import { PipelineOutcome, Stage } from '../core/models';
 
 export const STAGE_LABEL: Record<Stage, string> = {
   imported: 'Imported',
@@ -39,8 +39,33 @@ export class StagePipe implements PipeTransform {
   }
 }
 
+/** What a workflow run ended with, in words a person would use. */
+export const OUTCOME_LABEL: Record<PipelineOutcome, string> = {
+  running: 'Workflow running',
+  approved: 'Workflow: approved',
+  blocked: 'Workflow: blocked',
+  incomplete: 'Workflow: too few checkers ran',
+  needs_review: 'Workflow: needs your review',
+  no_progress: 'Workflow: improving stopped helping',
+  maker_failed: 'Workflow: the maker made no change',
+  cancelled: 'Workflow cancelled',
+  error: 'Workflow failed',
+};
+
+@Pipe({ name: 'outcome' })
+export class OutcomePipe implements PipeTransform {
+  transform(value: PipelineOutcome): string {
+    return OUTCOME_LABEL[value] ?? value;
+  }
+}
+
+export function dollars(value: number | null | undefined): string {
+  return value == null ? '' : `$${value.toFixed(value < 0.1 ? 3 : 2)}`;
+}
+
 /** Where a skill came from, in a few words (a repo, a folder, the library). */
 export function originLabel(origin: Readonly<Record<string, unknown>>): string {
+  if (origin['type'] === 'made') return `Written by ${String(origin['maker'] ?? 'a maker')}`;
   if (origin['type'] === 'github') {
     const path = origin['rel'] && origin['rel'] !== '.' ? `/${String(origin['rel'])}` : '';
     return `${String(origin['owner'])}/${String(origin['repo'])}${path}`;

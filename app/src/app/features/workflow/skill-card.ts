@@ -3,13 +3,13 @@ import { RouterLink } from '@angular/router';
 import { ActivityStore } from '../../core/activity.store';
 import { SkillSummary } from '../../core/models';
 import { SkillsStore } from '../../core/skills.store';
-import { AgoPipe, originLabel } from '../../shared/format';
+import { AgoPipe, OutcomePipe, originLabel } from '../../shared/format';
 import { ScoreMeter } from '../../shared/score-meter';
 import { VerdictBadge } from '../../shared/verdict-badge';
 
 @Component({
   selector: 'sc-skill-card',
-  imports: [RouterLink, VerdictBadge, ScoreMeter, AgoPipe],
+  imports: [RouterLink, VerdictBadge, ScoreMeter, AgoPipe, OutcomePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let s = skill();
@@ -33,6 +33,10 @@ import { VerdictBadge } from '../../shared/verdict-badge';
         <div class="live">
           <span class="faint">{{ j.progress.text || j.title }}</span>
         </div>
+      } @else if (queued()) {
+        <div class="live">
+          <span class="faint">Queued in the workflow run</span>
+        </div>
       } @else {
         <div class="foot">
           <sc-verdict [verdict]="s.latest_check?.verdict" />
@@ -45,9 +49,12 @@ import { VerdictBadge } from '../../shared/verdict-badge';
             <span class="faint when">added {{ s.created_at | ago }}</span>
           }
         </div>
+        @if (s.latest_pipeline; as pl) {
+          <div class="outcome faint">{{ pl.status | outcome }}</div>
+        }
       }
     </a>
-    @if (!progress() && !job() && (s.stage === 'imported' || s.stage === 'needs_review')) {
+    @if (!busy() && (s.stage === 'imported' || s.stage === 'needs_review')) {
       <button class="btn small quick" (click)="check($event)">Check now</button>
     }
   `,
@@ -103,8 +110,9 @@ import { VerdictBadge } from '../../shared/verdict-badge';
     }
     .foot {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 12px;
+      gap: 8px 12px;
       margin-top: 10px;
       min-height: 30px;
     }
@@ -112,7 +120,8 @@ import { VerdictBadge } from '../../shared/verdict-badge';
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 10px;
-      flex: 1;
+      flex: 1 1 150px;
+      min-width: 0;
     }
     .when {
       font-size: 11.5px;
@@ -140,6 +149,10 @@ import { VerdictBadge } from '../../shared/verdict-badge';
       opacity: 0;
       transition: opacity 0.12s;
     }
+    .outcome {
+      font-size: 11.5px;
+      margin-top: 6px;
+    }
     :host:hover .quick,
     .quick:focus-visible {
       opacity: 1;
@@ -153,6 +166,8 @@ export class SkillCard {
   protected readonly origin = computed(() => originLabel(this.skill().origin));
   protected readonly progress = computed(() => this.activity.checkFor(this.skill().id));
   protected readonly job = computed(() => this.activity.jobFor(this.skill().id));
+  protected readonly queued = computed(() => !!this.activity.queuedIn(this.skill().id));
+  protected readonly busy = computed(() => this.activity.busy(this.skill().id));
   protected readonly runningNames = computed(() => {
     const names = (this.progress()?.tools ?? [])
       .filter((t) => t.status === 'running')

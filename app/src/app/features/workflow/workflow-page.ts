@@ -80,8 +80,29 @@ export class WorkflowPage {
   );
 
   protected readonly waiting = computed(() =>
-    this.store.skills().filter((s) => s.stage === 'imported'),
+    this.store.skills().filter((s) => s.stage === 'imported' && !this.activity.busy(s.id)),
   );
+
+  /** Skills the workflow can still move forward: not yet checked, or checked and in need of work. */
+  protected readonly unfinished = computed(() =>
+    this.visible().filter(
+      (s) => (s.stage === 'imported' || s.stage === 'needs_review') && !this.activity.busy(s.id),
+    ),
+  );
+
+  protected async runWorkflow(): Promise<void> {
+    const ids = this.unfinished().map((s) => s.id);
+    this.busy.set(true);
+    try {
+      await this.store.runWorkflow(ids);
+      this.notify.info(
+        `Running the workflow on ${ids.length} skill${ids.length === 1 ? '' : 's'}`,
+        'One at a time: check, improve while it needs work, re-check.',
+      );
+    } finally {
+      this.busy.set(false);
+    }
+  }
 
   protected async checkWaiting(): Promise<void> {
     const ids = this.waiting().map((s: SkillSummary) => s.id);

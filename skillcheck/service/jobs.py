@@ -26,6 +26,7 @@ class Job:
     result: Any = None
     progress: dict = field(default_factory=dict)
     cancel: threading.Event = field(default_factory=threading.Event)
+    claims: tuple[str, ...] = ()      # skills this job holds; no other job may start on them meanwhile
 
     def emit(self, event: str, data: dict | None = None) -> None:
         self.channel.event(event, {"job": self.id, "subject": self.subject, **(data or {})})
@@ -41,7 +42,7 @@ class Job:
     def view(self) -> dict:
         return {"id": self.id, "kind": self.kind, "title": self.title, "subject": self.subject,
                 "status": self.status, "started_at": self.started_at, "finished_at": self.finished_at,
-                "error": self.error, "progress": self.progress}
+                "error": self.error, "progress": self.progress, "claims": list(self.claims)}
 
 
 class Jobs:
@@ -50,9 +51,14 @@ class Jobs:
         self._jobs: dict[str, Job] = {}
         self._lock = threading.Lock()
 
-    def start(self, kind: str, title: str, subject: str, work: Callable[[Job], Any]) -> Job:
-        job = Job(id=new_id("job"), kind=kind, title=title, subject=subject, channel=self.channel)
+    def start(self, kind: str, title: str, subject: str, work: Callable[[Job], Any],
+              claims: tuple[str, ...] | list[str] = ()) -> Job:
+        job = Job(id=new_id("job"), kind=kind, title=title, subject=subject, channel=self.channel,
+                  claims=tuple(claims))
         with self._lock:
+            taken = self._claimed() & set(job.claims)
+            if taken:
+                raise ApiError("Already being worked on by another job. Wait for it to finish, or cancel it.")
             self._jobs[job.id] = job
         job.emit("job.started", job.view())
 
@@ -70,6 +76,13 @@ class Jobs:
 
         threading.Thread(target=runner, name=f"job-{job.id}", daemon=True).start()
         return job
+
+    def _claimed(self) -> set[str]:
+        return {c for j in self._jobs.values() if j.status == "running" for c in j.claims}
+
+    def busy(self, skill_id: str) -> bool:
+        with self._lock:
+            return skill_id in self._claimed()
 
     def get(self, job_id: str) -> Job:
         with self._lock:

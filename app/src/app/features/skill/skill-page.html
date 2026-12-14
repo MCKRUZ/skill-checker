@@ -9,6 +9,9 @@
           <h1>{{ s.name }}</h1>
           <sc-verdict [verdict]="s.latest_check?.verdict" />
           <span class="chip">{{ s.stage | stage }}</span>
+          @if (s.latest_pipeline; as pl) {
+            <span class="faint">{{ pl.status | outcome }}</span>
+          }
         </div>
         <p class="origin" [title]="s.origin_ref">{{ origin() }}</p>
         @if (s.description) {
@@ -17,15 +20,43 @@
       </div>
       <div class="actions">
         @if (job(); as j) {
-          <button class="btn" (click)="activity.cancel(j.id)">Cancel {{ j.kind }}</button>
+          <span class="faint running">{{ j.subject === s.id ? (j.progress.text || j.title) : 'Queued in a workflow run' }}</span>
+          <button class="btn" (click)="activity.cancel(j.id)">Cancel {{ j.kind === 'pipeline' ? 'workflow' : j.kind }}</button>
         } @else {
-          <button class="btn primary" (click)="checkNow()">
+          <button class="btn primary" (click)="runWorkflow()" title="Check, improve while it needs work, re-check">
+            Run workflow
+          </button>
+          <button class="btn" (click)="checkNow()">
             {{ lastCheck() ? 'Check again' : 'Check now' }}
           </button>
+          <button class="btn" (click)="improve()" [disabled]="!!cannotImprove()" [title]="cannotImprove() || 'Hand this version and its findings to a maker; the result is re-checked'">
+            Improve
+          </button>
+          @if (activeInstall(); as inst) {
+            <button class="btn" (click)="uninstall(inst.id)">Uninstall</button>
+          } @else {
+            <button class="btn" (click)="openInstall()" [disabled]="!lastCheck()" [title]="lastCheck() ? 'Copy this version into your skills folder' : 'Check this version first'">
+              Install…
+            </button>
+          }
         }
         <button class="btn ghost" (click)="remove()" [disabled]="!!job()">Remove</button>
       </div>
     </div>
+
+    @if (installPlan(); as plan) {
+      <sc-install-panel
+        [plan]="plan"
+        [versionNumber]="version()?.number ?? 0"
+        (closed)="installPlan.set(null)"
+        (installed)="installed()"
+      />
+    }
+    @if (activeInstall(); as inst) {
+      <p class="installed-note faint">
+        Installed at <code>{{ inst.target_path }}</code> {{ inst.installed_at | ago }}
+      </p>
+    }
 
     <div class="tabs" role="tablist">
       <button role="tab" [attr.aria-selected]="tab() === 'report'" (click)="tab.set('report')">
@@ -36,6 +67,9 @@
       </button>
       <button role="tab" [attr.aria-selected]="tab() === 'versions'" (click)="tab.set('versions')">
         Versions <span class="faint">{{ s.versions.length }}</span>
+      </button>
+      <button role="tab" [attr.aria-selected]="tab() === 'history'" (click)="tab.set('history')">
+        History
       </button>
       <span class="spacer"></span>
       @if (s.versions.length > 1) {
@@ -67,6 +101,9 @@
         @if (version(); as v) {
           <sc-files-view [versionId]="v.id" />
         }
+      }
+      @case ('history') {
+        <sc-history-view [skill]="s" />
       }
       @case ('versions') {
         <div class="card">

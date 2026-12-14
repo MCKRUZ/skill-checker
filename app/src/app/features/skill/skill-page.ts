@@ -11,20 +11,33 @@ import {
 import { Router, RouterLink } from '@angular/router';
 import { ActivityStore } from '../../core/activity.store';
 import { Engine } from '../../core/engine';
-import { Check, Report, SkillDetail, Version } from '../../core/models';
+import { Check, InstallPreview, Report, SkillDetail, Version } from '../../core/models';
 import { Notifier } from '../../core/notifier';
 import { SkillsStore } from '../../core/skills.store';
-import { AgoPipe, StagePipe, originLabel } from '../../shared/format';
+import { AgoPipe, OutcomePipe, StagePipe, originLabel } from '../../shared/format';
 import { VerdictBadge } from '../../shared/verdict-badge';
 import { CheckProgressView } from './check-progress';
 import { FilesView } from './files-view';
+import { HistoryView } from './history-view';
+import { InstallPanel } from './install-panel';
 import { ReportView } from './report-view';
 
-type Tab = 'report' | 'files' | 'versions';
+type Tab = 'report' | 'files' | 'versions' | 'history';
 
 @Component({
   selector: 'sc-skill-page',
-  imports: [RouterLink, VerdictBadge, ReportView, CheckProgressView, FilesView, AgoPipe, StagePipe],
+  imports: [
+    RouterLink,
+    VerdictBadge,
+    ReportView,
+    CheckProgressView,
+    FilesView,
+    HistoryView,
+    InstallPanel,
+    AgoPipe,
+    StagePipe,
+    OutcomePipe,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './skill-page.html',
   styleUrl: './skill-page.scss',
@@ -43,6 +56,7 @@ export class SkillPage {
   protected readonly tab = signal<Tab>('report');
   protected readonly report = signal<{ check: Check; report: Report } | null>(null);
   protected readonly missing = signal(false);
+  protected readonly installPlan = signal<InstallPreview | null>(null);
 
   protected readonly version = computed<Version | undefined>(() => {
     const s = this.skill();
@@ -52,8 +66,21 @@ export class SkillPage {
     this.version()?.checks?.find((c) => c.status === 'done'),
   );
   protected readonly progress = computed(() => this.activity.checkFor(this.id()));
-  protected readonly job = computed(() => this.activity.jobFor(this.id()));
+  /** The job working on this skill, or a workflow run that has it queued. */
+  protected readonly job = computed(
+    () => this.activity.jobFor(this.id()) ?? this.activity.queuedIn(this.id()),
+  );
   protected readonly origin = computed(() => originLabel(this.skill()?.origin ?? {}));
+  /** Why "Improve" is unavailable for the selected version, or '' when a maker can work on it. */
+  protected readonly cannotImprove = computed(() => {
+    const check = this.lastCheck();
+    if (!check) return 'Check this version first: the maker works from its findings';
+    if (check.verdict === 'BLOCK') return 'Blocked skills are never handed to a maker';
+    return '';
+  });
+  protected readonly activeInstall = computed(() =>
+    this.skill()?.installs.find((i) => !i.removed_at),
+  );
 
   constructor() {
     effect(() => void this.load(this.id()));
@@ -92,6 +119,43 @@ export class SkillPage {
   protected async checkNow(): Promise<void> {
     await this.store.check(this.id(), this.version()?.id);
     this.tab.set('report');
+  }
+
+  protected async improve(): Promise<void> {
+    await this.store.improve(this.id(), this.version()?.id);
+    this.tab.set('report');
+  }
+
+  protected async runWorkflow(): Promise<void> {
+    await this.store.runWorkflow([this.id()]);
+    this.tab.set('history');
+  }
+
+  protected async openInstall(): Promise<void> {
+    try {
+      this.installPlan.set(
+        await this.engine.call<InstallPreview>('installs.preview', { version_id: this.version()?.id }),
+      );
+    } catch (e) {
+      this.notify.error('Could not prepare the install', e);
+    }
+  }
+
+  protected async uninstall(installId: string): Promise<void> {
+    if (!confirm('Uninstall? The installed folder is moved to a backup and any folder it replaced is put back.'))
+      return;
+    try {
+      await this.engine.call('installs.uninstall', { install_id: installId });
+      this.notify.info('Uninstalled', 'The installed copy was moved to a backup.');
+      void this.load(this.id());
+    } catch (e) {
+      this.notify.error('Uninstall failed', e);
+    }
+  }
+
+  protected installed(): void {
+    this.installPlan.set(null);
+    void this.load(this.id());
   }
 
   protected async remove(): Promise<void> {

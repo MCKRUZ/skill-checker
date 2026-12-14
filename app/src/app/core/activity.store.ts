@@ -56,6 +56,16 @@ export class ActivityStore {
     return this.running().find((j) => j.subject === skillId);
   }
 
+  /** A running job that holds this skill but is busy with another one first (a workflow over many skills). */
+  queuedIn(skillId: string): JobView | undefined {
+    return this.running().find((j) => j.subject !== skillId && (j.claims ?? []).includes(skillId));
+  }
+
+  /** True while any running job holds the skill. */
+  busy(skillId: string): boolean {
+    return this.running().some((j) => j.subject === skillId || (j.claims ?? []).includes(skillId));
+  }
+
   cancel(jobId: string): Promise<unknown> {
     return this.engine.call('jobs.cancel', { job_id: jobId });
   }
@@ -83,6 +93,10 @@ export class ActivityStore {
         this.add(job, subject, `${String(d['title'])} started`, 'info');
         break;
       case 'job.progress':
+        // A workflow job moves from skill to skill, so its subject can change along with its text.
+        this.jobs.update((all) =>
+          all.map((j) => (j.id === job ? { ...j, subject, progress: { ...j.progress, ...d } } : j)),
+        );
         this.add(job, subject, String(d['text'] ?? ''), 'info');
         break;
       case 'job.finished': {
@@ -138,6 +152,8 @@ export class ActivityStore {
         break;
       }
       case 'check.skill_scored':
+        // The job may go on (a workflow improves, then checks again), but this check is over.
+        this.dropCheck(job);
         this.add(
           job,
           subject,

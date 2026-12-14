@@ -39,7 +39,7 @@ export interface Cluster {
 export interface Check {
   readonly id: string;
   readonly version_id: string;
-  readonly status: 'running' | 'done' | 'error' | 'cancelled';
+  readonly status: 'running' | 'done' | 'error' | 'cancelled' | 'interrupted';
   readonly verdict: Verdict | '';
   readonly scores: Scores;
   readonly reasons: readonly string[];
@@ -73,6 +73,7 @@ export interface SkillSummary {
   readonly updated_at: string;
   readonly latest_version: Version | null;
   readonly latest_check: Check | null;
+  readonly latest_pipeline: Pipeline | null;
 }
 
 export interface Install {
@@ -90,6 +91,99 @@ export interface Install {
 export interface SkillDetail extends SkillSummary {
   readonly versions: readonly Version[];
   readonly installs: readonly Install[];
+  readonly makes: readonly Make[];
+  readonly pipelines: readonly Pipeline[];
+}
+
+/** One maker run (improve a version, or write a new skill). */
+export interface Make {
+  readonly id: string;
+  readonly skill_id: string | null;
+  readonly maker: string;
+  readonly mode: 'improve' | 'create';
+  readonly from_version_id: string | null;
+  readonly to_version_id: string | null;
+  readonly status: 'running' | 'done' | 'no_change' | 'error' | 'cancelled';
+  readonly summary: string;
+  readonly error: string;
+  readonly cost_usd: number | null;
+  readonly started_at: string;
+  readonly finished_at: string | null;
+}
+
+export type PipelineOutcome =
+  | 'running'
+  | 'approved'
+  | 'blocked'
+  | 'incomplete'
+  | 'needs_review'
+  | 'no_progress'
+  | 'maker_failed'
+  | 'cancelled'
+  | 'error';
+
+export interface PipelineStep {
+  readonly kind: 'check' | 'improve' | 'install' | 'error';
+  readonly version_id?: string;
+  readonly check_id?: string;
+  readonly verdict?: Verdict;
+  readonly score?: number | null;
+  readonly make_id?: string;
+  readonly status?: Make['status'];
+  readonly to_version_id?: string | null;
+  readonly cost_usd?: number | null;
+  readonly install_id?: string;
+  readonly target_path?: string;
+  readonly error?: string;
+}
+
+/** One run of the continuous workflow on a skill. */
+export interface Pipeline {
+  readonly id: string;
+  readonly skill_id: string;
+  readonly status: PipelineOutcome;
+  readonly steps: readonly PipelineStep[];
+  readonly started_at: string;
+  readonly finished_at: string | null;
+}
+
+export interface MakerInfo {
+  readonly id: string;
+  readonly display: string;
+  readonly description: string;
+  readonly source: string;
+  readonly ready: boolean;
+  readonly why_not: string;
+}
+
+export interface InstallPreview {
+  readonly version_id: string;
+  readonly name: string;
+  readonly target_path: string;
+  readonly verdict: Verdict | '';
+  readonly allowed: 'yes' | 'override' | 'no';
+  readonly reason: string;
+  readonly exists: boolean;
+  readonly replaces_install: Install | null;
+  readonly replaces_other: boolean;
+  readonly changes: {
+    readonly added: readonly string[];
+    readonly removed: readonly string[];
+    readonly changed: readonly string[];
+  } | null;
+}
+
+export interface ManagedInstall extends Install {
+  readonly skill_name: string;
+  readonly version_number: number | null;
+  readonly present: boolean;
+  readonly modified: boolean;
+}
+
+export interface InstallsList {
+  readonly root: string;
+  readonly managed: readonly ManagedInstall[];
+  readonly others: readonly string[];
 }
 
 export interface Finding {
@@ -168,6 +262,8 @@ export interface JobView {
   readonly started_at: string;
   readonly finished_at: string;
   readonly error: string;
+  /** Skills this job holds; no other job can start on them until it ends. */
+  readonly claims?: readonly string[];
   readonly progress: {
     readonly text?: string;
     readonly check?: {
@@ -194,9 +290,12 @@ export interface Settings {
   readonly skip: readonly string[];
   readonly install_root: string;
   readonly auto_improve: boolean;
+  readonly auto_install: boolean;
   readonly max_improve_attempts: number;
   readonly maker: string;
   readonly maker_model: string;
+  readonly maker_timeout: number;
+  readonly maker_budget_usd: number;
 }
 
 export interface EngineEvent {
