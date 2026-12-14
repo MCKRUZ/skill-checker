@@ -22,6 +22,7 @@ from .adapters import ALL_ADAPTERS, Context
 from .engine import run_check
 from .models import to_dict
 from .report.html import write_html
+from .runner import NO_WINDOW
 from .targets import TargetError
 
 VERDICT_COLOR = {"PASS": "\033[32m", "REVIEW": "\033[33m", "BLOCK": "\033[31m", "INCOMPLETE": "\033[36m"}
@@ -110,13 +111,13 @@ def cmd_install(args: argparse.Namespace) -> int:
         cmd = [uv, "tool", "install", "--upgrade", *extra, spec]
         print("$", " ".join(cmd))
         if not args.dry_run:
-            rc |= subprocess.call(cmd)
+            rc |= subprocess.call(cmd, creationflags=NO_WINDOW)
     go = shutil.which("go")
     for mod in GO_TOOLS:
         if go:
             print("$ go install", mod)
             if not args.dry_run:
-                rc |= subprocess.call([go, "install", mod])
+                rc |= subprocess.call([go, "install", mod], creationflags=NO_WINDOW)
         else:
             print(f"(optional) Go not found; to add skill-validator install Go then run: go install {mod}")
     print("\nDone. Run `skillcheck tools` to confirm what is ready.")

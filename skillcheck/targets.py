@@ -23,6 +23,7 @@ import zipfile
 from pathlib import Path
 
 from .models import Skill
+from .runner import NO_WINDOW
 
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build", ".tox"}
 CACHE_DIR = Path(os.environ.get("SKILLCHECK_CACHE", Path.home() / ".skillcheck" / "cache"))
@@ -184,7 +185,8 @@ def fetch_github(info: dict, refresh: bool = False) -> tuple[Path, dict]:
                 cmd += ["--branch", ref]
             cmd += [url + ".git", str(dest)]
             env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
-            ok = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=300).returncode == 0
+            ok = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=300,
+                                creationflags=NO_WINDOW).returncode == 0
         if not ok:  # fall back to a zip download (no git needed)
             zurl = f"https://codeload.github.com/{owner}/{repo}/zip/{'refs/heads/' + ref if ref else 'HEAD'}"
             try:
@@ -200,7 +202,8 @@ def fetch_github(info: dict, refresh: bool = False) -> tuple[Path, dict]:
             shutil.move(str(inner), dest)
             shutil.rmtree(tmp, ignore_errors=True)
     if (dest / ".git").exists() and shutil.which("git"):
-        r = subprocess.run(["git", "-C", str(dest), "rev-parse", "HEAD"], capture_output=True, text=True)
+        r = subprocess.run(["git", "-C", str(dest), "rev-parse", "HEAD"], capture_output=True, text=True,
+                           creationflags=NO_WINDOW)
         meta["sha"] = r.stdout.strip()
     if not meta["sha"]:
         c = _gh_api(f"/repos/{owner}/{repo}/commits/{ref or 'HEAD'}")

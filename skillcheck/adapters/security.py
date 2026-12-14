@@ -92,7 +92,8 @@ class SkillSpector(Adapter):
     def run(self, skill: Skill, ctx: Context) -> ToolRun:
         r = self.new_run()
         out = ctx.raw_path(skill, self.id)
-        cmd = [self.binary(), "scan", skill.path, "--format", "json", "--output", str(out)]
+        # The report comes from stdout: SkillSpector refuses --output on Windows ("Safe file output is unsupported").
+        cmd = [self.binary(), "scan", skill.path, "--format", "json"]
         env = {}
         use_llm = False
         if ctx.llm:
@@ -105,10 +106,11 @@ class SkillSpector(Adapter):
         if not use_llm:
             cmd.append("--no-llm")
         res = run(cmd, timeout=max(ctx.timeout, 600 if use_llm else 0), env=env)
-        data = load_json(out) if out.exists() else load_json(res.stdout)
+        data = load_json(res.stdout)
         if not isinstance(data, dict):
             r.status, r.reason = "error", short_err(res)
             return r
+        out.write_text(json.dumps(data, indent=1), encoding="utf-8")
         r.raw_file = str(out)
         ra = data.get("risk_assessment") or {}
         for i in data.get("issues", []):
