@@ -146,3 +146,10 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   `runner.remove_tree` now clears the flag and reports whether the folder is gone; installs, clones and the improve
   step stop with a clear error when it is not; an AST test forbids rmtree elsewhere (90f13cb). A test fake had made
   a stray `HEAD` folder in the repo while the fix was missing; removed, and the fake narrowed (02a24c7).
+* 02:25–02:35 – Review round 7 (round 3 of this set, the last allowed): on Linux and macOS `remove_tree`'s retry
+  could raise TypeError for os.open/os.close failures; it now retries only file and folder deletes and leaves
+  links' flags alone (50f40da). Checked by tests only; no fourth review round. The engine test client now removes
+  the temp home it makes.
+* 02:29 – Re-test on the restarted bridge (current code): a refreshed GitHub import of writing-changelogs cleared
+  the old download, cloned through the runner and imported 1 skill; a full check finished and moved it to
+  approved; no errors in the engine log.

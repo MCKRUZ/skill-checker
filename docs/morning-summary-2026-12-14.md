@@ -9,8 +9,8 @@ window itself has not opened on this machine, because Avast holds every newly bu
 
 ## What works (Verified)
 
-Last checked at about 01:50 in the browser against the engine running the final code. Every step below ran on a
-deliberately weak test skill:
+Last checked at about 01:50 in the browser against the engine, then again at 02:29 against the final code: a
+fresh GitHub import and a full check both worked. Every step below ran on a deliberately weak test skill:
 
 - **Find & import.** Skills from a local folder, a GitHub repo or your skills library. Each import becomes
   version 1 in the app's own workspace, so the original is never edited. Re-importing an unchanged skill adds
@@ -32,7 +32,7 @@ deliberately weak test skill:
   never deleted, and uninstalling undoes one step at a time, back to your own original folder. Tested against a
   scratch folder only; nothing was written to your real skills folder.
 - **Tool recipes.** A new checker or maker can be added with a small JSON file, no code needed.
-- **Tests.** 130 Python tests and 19 Angular tests pass, and the Angular build succeeds.
+- **Tests.** 132 Python tests and 19 Angular tests pass, and the Angular build succeeds.
 - **Closing the app** now also ends any scanner or GitHub download still running, with everything it started.
 
 ## Bugs found by using it, now fixed
@@ -51,7 +51,8 @@ Each important finding was reproduced with a failing test, then fixed.
 - **Rounds 2 and 3:** the security reviewer only, checking the fixes.
 - **Round 4:** a fresh reviewer, checking the later fixes.
 - **Round 5:** another fresh reviewer, checking round 4's fixes and the shutdown change, then two shorter
-  rounds on the fixes it led to.
+  rounds on the fixes it led to. The last round's one finding (a crash on Linux and macOS only) is fixed and
+  tested, but was not reviewed again: three rounds is the limit I keep to.
 
 The main fixes:
 - A skill whose file names contain `&` or `%` could have made Windows run part of the name as a command.
