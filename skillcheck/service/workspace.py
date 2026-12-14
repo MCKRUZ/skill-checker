@@ -173,12 +173,17 @@ class Workspace:
                                      "description": str(s.frontmatter.get("description") or "")[:2000],
                                      "origin_type": origin_type, "origin_ref": origin_ref, "origin": origin,
                                      "stage": "imported", "created_at": ts, "updated_at": ts})
-        try:
-            self.add_version(sid, src_dir, created_by="import", note=f"Imported from {source}")
-        except BaseException:
-            self.store.delete("skills", sid)      # never a skill with no version
-            raise
+        self._first_version(sid, src_dir, created_by="import", note=f"Imported from {source}")
         return self.skill(sid)
+
+    def _first_version(self, sid: str, src_dir: Path, created_by: str, note: str) -> None:
+        """Give a skill row just inserted its first version, or remove the skill: never a skill with no version."""
+        try:
+            self.add_version(sid, src_dir, created_by=created_by, note=note)
+        except BaseException:
+            self.store.delete("skills", sid)
+            shutil.rmtree(self.root / sid, ignore_errors=True)   # a new id, so only this call wrote there
+            raise
 
     def create_made(self, name: str, folder: Path, description: str, maker_id: str, note: str) -> dict:
         """Register a skill a maker wrote from a description."""
@@ -190,7 +195,7 @@ class Workspace:
                                      "origin_type": "made", "origin_ref": f"made:{sid}",
                                      "origin": {"type": "made", "maker": maker_id, "request": description[:4000]},
                                      "stage": "imported", "created_at": ts, "updated_at": ts})
-        self.add_version(sid, folder, created_by=maker_id, note=note)
+        self._first_version(sid, folder, created_by=maker_id, note=note)
         return self.skill(sid)
 
     def add_version(self, skill_id: str, src_dir: Path, created_by: str, note: str = "",
@@ -201,19 +206,20 @@ class Workspace:
         dest.mkdir(parents=True)        # fails if the folder exists, so two writers never share it
         try:
             skipped = copy_skill(src_dir, dest, claimed=True)
+            if skipped:
+                note = (note + " " if note else "") + \
+                    f"(not copied, links or names cmd.exe would misread: {', '.join(skipped[:10])})"
+            v = self.store.insert("versions", {"id": new_id("v"), "skill_id": skill_id, "number": number,
+                                               "path": str(dest), "parent_id": parent_id, "created_by": created_by,
+                                               "note": note, "digest": digest(dest), "created_at": now()})
         except BaseException:
+            # A v<n> folder with no version row would make every later version of this skill fail at n.
             shutil.rmtree(dest, ignore_errors=True)          # the folder this call just made
             try:
                 dest.parent.rmdir()                           # and its v<n> folder, if nothing else is in it
             except OSError:
                 pass
             raise
-        if skipped:
-            note = (note + " " if note else "") + f"(not copied, links or names cmd.exe would misread: {', '.join(skipped[:10])})"
-        vid = new_id("v")
-        v = self.store.insert("versions", {"id": vid, "skill_id": skill_id, "number": number, "path": str(dest),
-                                           "parent_id": parent_id, "created_by": created_by, "note": note,
-                                           "digest": digest(dest), "created_at": now()})
         self.store.update("skills", skill_id, {"updated_at": now()})
         return v
 

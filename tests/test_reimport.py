@@ -74,9 +74,60 @@ class ReimportTest(unittest.TestCase):
             self.ws.import_source(str(src))
 
         self.assertIsNone(self.service.store.one("SELECT id FROM skills WHERE name = 'broken'"))
-        leftovers = [p for p in self.ws.root.rglob("half.md")]
-        self.assertEqual(leftovers, [])
+        self.assertEqual([p.name for p in self.ws.root.iterdir()], [self.skill["id"]])
         self.assertEqual(self.ws.import_source(str(src))[0]["name"], "broken")
+
+    def test_a_failure_after_the_copy_leaves_no_version_folder_and_the_next_import_works(self):
+        # Hashing the copy can fail (an antivirus lock on new files), and so can recording it. Either way a
+        # leftover v3 folder would make every later import or improve of this skill fail at v3.
+        real_digest, real_insert = workspace.digest, self.service.store.insert
+
+        def digest_fails(path):
+            if "v3" in Path(path).parts:
+                raise PermissionError("locked")
+            return real_digest(path)
+
+        def insert_fails(table, row):
+            if table == "versions":
+                raise OSError("database is locked")
+            return real_insert(table, row)
+
+        failures = [mock.patch.object(workspace, "digest", digest_fails),
+                    mock.patch.object(self.service.store, "insert", insert_fails)]
+        for failure in failures:
+            with self.subTest(failure=failure.attribute):
+                (self.src / "SKILL.md").write_text(SKILL_MD + f"Change {failure.attribute}.\n", encoding="utf-8")
+                with failure, self.assertRaises(OSError):
+                    self.ws.import_source(str(self.src))
+
+                self.assertFalse((self.ws.root / self.skill["id"] / "v3").exists())
+                self.assertEqual(self.numbers(), [1, 2])
+        self.ws.import_source(str(self.src))
+        self.assertEqual(self.numbers(), [1, 2, 3])
+
+    def test_a_new_skill_whose_version_fails_leaves_no_folder(self):
+        src = self.tmp / "src4" / "fresh"
+        src.mkdir(parents=True)
+        (src / "SKILL.md").write_text(SKILL_MD.replace("tidy", "fresh"), encoding="utf-8")
+
+        with mock.patch.object(workspace, "digest", mock.Mock(side_effect=PermissionError("locked"))), \
+                self.assertRaises(OSError):
+            self.ws.import_source(str(src))
+
+        self.assertIsNone(self.service.store.one("SELECT id FROM skills WHERE name = 'fresh'"))
+        self.assertEqual([p.name for p in self.ws.root.iterdir()], [self.skill["id"]])
+
+    def test_a_made_skill_whose_version_fails_is_not_kept(self):
+        made = self.tmp / "made" / "fresh"
+        made.mkdir(parents=True)
+        (made / "SKILL.md").write_text(SKILL_MD.replace("tidy", "fresh"), encoding="utf-8")
+
+        with mock.patch.object(workspace, "digest", mock.Mock(side_effect=PermissionError("locked"))), \
+                self.assertRaises(OSError):
+            self.ws.create_made("fresh", made, "a skill", "maker:test", "")
+
+        self.assertIsNone(self.service.store.one("SELECT id FROM skills WHERE name = 'fresh'"))
+        self.assertEqual([p.name for p in self.ws.root.iterdir()], [self.skill["id"]])
 
     def test_an_unchanged_source_with_parts_the_copy_skips_adds_no_version(self):
         src = self.tmp / "src2" / "notes"
