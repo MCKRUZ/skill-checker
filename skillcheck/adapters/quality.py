@@ -1,0 +1,195 @@
+"""Structure / quality / duplication adapters (spec validators, SkillEvaluator Tiers 1-2, skill-validator)."""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import tempfile
+from pathlib import Path
+
+from ..models import Finding, Skill, ToolRun, categorize
+from ..runner import load_json, run, short_err, which
+from .base import Adapter, Context
+
+SE_CATEGORY = {"SECURITY": "", "PII": "secrets", "BANDIT": "code_execution", "GITLEAKS": "secrets",
+               "SCHEMA": "structure", "QUALITY": "content", "SCRIPT_LINT": "content", "HARNESS": "structure",
+               "LICENSE": "license", "DEPENDENCY": "supply_chain", "UNICODE": "obfuscation", "LINT": "content"}
+QUALITY_CHECK_CATEGORY = {"quality_discoverability": "discoverability", "quality_efficiency": "efficiency",
+                          "description_trigger": "discoverability"}
+
+
+class SkillsRef(Adapter):
+    id = "skills-ref"
+    display = "Agent Skills reference validator"
+    kind = "quality"
+    homepage = "https://github.com/agentskills/agentskills"
+    install = "uv tool install skills-ref"
+    bins = ("agentskills", "skills-ref")
+    description = "The open spec's own validator (agentskills.io)."
+
+    def run(self, skill: Skill, ctx: Context) -> ToolRun:
+        r = self.new_run()
+        res = run([self.binary(), "validate", skill.path], timeout=ctx.timeout)
+        text = (res.stdout + "\n" + res.stderr).strip()
+        if res.rc == 0:
+            r.verdict, r.score = "valid", 100.0
+        elif res.rc in (-1, -2):
+            r.status, r.reason = "error", short_err(res)
+        else:
+            r.verdict, r.score = "invalid", 40.0
+            for line in text.splitlines():
+                line = line.strip(" -*\t")
+                if line and not line.lower().startswith(("validation failed", "valid skill", "usage")):
+                    r.findings.append(Finding(self.id, "medium", line[:140], categorize(line, "structure"),
+                                              rule="spec", message=line, file="SKILL.md"))
+        return r
+
+
+class SkillValidator(Adapter):
+    id = "skill-validator"
+    display = "skill-validator (agent-ecosystem)"
+    kind = "quality"
+    homepage = "https://github.com/agent-ecosystem/skill-validator"
+    install = "go install github.com/agent-ecosystem/skill-validator/cmd/skill-validator@latest"
+    bins = ("skill-validator",)
+    description = "Structure, token counts, content density, cross-language contamination."
+
+    def run(self, skill: Skill, ctx: Context) -> ToolRun:
+        r = self.new_run()
+        res = run([self.binary(), "check", skill.path, "--skip", "links", "--max-depth", "0", "-o", "json"],
+                  timeout=ctx.timeout)
+        data = load_json(res.stdout)
+        if isinstance(data, list):
+            data = data[0] if data else None
+        if not isinstance(data, dict):
+            r.status, r.reason = "error", short_err(res)
+            return r
+        out = ctx.raw_path(skill, self.id)
+        out.write_text(json.dumps(data, indent=1), encoding="utf-8")
+        r.raw_file = str(out)
+        for it in data.get("results", []):
+            lvl = it.get("level", "pass")
+            if lvl in ("pass", "info"):
+                continue
+            cat = categorize(it.get("category"), it.get("message"))
+            if cat not in ("structure", "efficiency", "content", "discoverability", "license"):
+                cat = "structure"     # this tool lints structure; keyword matches like "script" are not threats
+            r.findings.append(Finding(self.id, "high" if lvl == "error" else "low", it.get("message", "")[:140],
+                                      cat, rule=it.get("category", ""),
+                                      message=it.get("message", ""), file=it.get("file") or ""))
+        ca = data.get("content_analysis") or {}
+        cont = data.get("contamination_analysis") or {}
+        tok = (data.get("token_counts") or {}).get("total")
+        if cont.get("contamination_level") == "high":
+            r.findings.append(Finding(self.id, "low", "High cross-language contamination", "content",
+                                      rule="contamination", message="Mixes many languages/stacks; may confuse the agent."))
+        r.metrics = {"tokens": tok, "word_count": ca.get("word_count"),
+                     "information_density": ca.get("information_density"),
+                     "instruction_specificity": ca.get("instruction_specificity"),
+                     "imperative_ratio": ca.get("imperative_ratio"),
+                     "contamination": cont.get("contamination_level")}
+        r.verdict = "pass" if data.get("passed") else "fail"
+        r.score = max(0.0, 100.0 - 25 * int(data.get("errors") or 0) - 5 * int(data.get("warnings") or 0))
+        return r
+
+
+class SkillEvaluatorT1(Adapter):
+    id = "skillevaluator-t1"
+    display = "NVIDIA SkillEvaluator Tier 1"
+    kind = "quality"
+    homepage = "https://github.com/NVIDIA/skillevaluator"
+    install = "uv tool install --python 3.13 skillevaluator"
+    bins = ("skillevaluator",)
+    description = ("Schema, quality score (correctness/discoverability/reliability/efficiency), PII, secrets "
+                   "(gitleaks), Bandit, licence, Unicode, harness compatibility.")
+
+    def run(self, skill: Skill, ctx: Context) -> ToolRun:
+        r = self.new_run()
+        outdir = Path(tempfile.mkdtemp(prefix="se-t1-"))
+        cmd = [self.binary(), "tier1", skill.path, "-r", "json", "-o", str(outdir)]
+        if not ctx.llm:
+            cmd.append("--no-llm")
+        res = run(cmd, timeout=max(ctx.timeout, 600))
+        reports = list(outdir.rglob("*tier1*.json")) or list(outdir.rglob("*.json"))
+        data = load_json(reports[0]) if reports else None
+        if not isinstance(data, dict):
+            r.status, r.reason = "error", short_err(res)
+            shutil.rmtree(outdir, ignore_errors=True)
+            return r
+        out = ctx.raw_path(skill, self.id)
+        shutil.copy(reports[0], out)
+        shutil.rmtree(outdir, ignore_errors=True)
+        r.raw_file = str(out)
+        # Its "Security Scan" validator *is* SkillSpector; when SkillSpector runs on its own we drop the
+        # duplicate so one engine is not counted twice in the consensus view.
+        dedupe_security = bool(which("skillspector")) and "skillspector" not in ctx.skip
+        dropped = 0
+        for g in data.get("finding_groups", []):
+            cat_key = str(g.get("category", "")).upper()
+            if cat_key == "SECURITY" and dedupe_security:
+                dropped += 1
+                continue
+            occ = (g.get("occurrences") or [{}])[0]
+            fpath = str(occ.get("file_path") or "")
+            if fpath.startswith(skill.path):
+                fpath = Path(fpath).relative_to(skill.path).as_posix() if fpath != skill.path else ""
+            cat = QUALITY_CHECK_CATEGORY.get(g.get("check_name", "")) or SE_CATEGORY.get(cat_key) or \
+                categorize(g.get("check_name"), g.get("message"))
+            if not cat:
+                cat = categorize(g.get("check_name"), g.get("message"))
+            r.findings.append(Finding(self.id, g.get("severity"), str(g.get("message", ""))[:140], cat,
+                                      rule=f"{cat_key}:{g.get('check_name', '')}", message=g.get("message", ""),
+                                      file=fpath, line=occ.get("line_number"),
+                                      remediation=g.get("suggestion") or ""))
+        qs = (data.get("quality_summary") or [{}])[0]
+        dims = {k: v.get("score") for k, v in (qs.get("dimensions") or {}).items()}
+        r.score = qs.get("overall_score")
+        r.verdict = data.get("overall_status", "")
+        r.metrics = {"grade": qs.get("grade"), "dimensions": dims, "skill_type": qs.get("skill_type"),
+                     "tokens": (qs.get("metrics") or {}).get("total_tokens"),
+                     "security_findings_deduplicated": dropped}
+        return r
+
+
+class SkillEvaluatorT2(Adapter):
+    id = "skillevaluator-t2"
+    display = "NVIDIA SkillEvaluator Tier 2 (dedup)"
+    kind = "dedup"
+    homepage = "https://github.com/NVIDIA/skillevaluator"
+    install = "uv tool install --python 3.13 skillevaluator"
+    bins = ("skillevaluator",)
+    opt_in = "llm"    # sends skill text to an embeddings API
+    env_any = ("NVIDIA_API_KEY", "OPENAI_API_KEY", "SKILL_EVAL_EMBEDDING_PROVIDER")
+    description = "Embedding similarity to find repeated guidance inside a skill (needs an NVIDIA or OpenAI key)."
+
+    def run(self, skill: Skill, ctx: Context) -> ToolRun:
+        r = self.new_run()
+        outdir = Path(tempfile.mkdtemp(prefix="se-t2-"))
+        env = {}
+        if not os.environ.get("SKILL_EVAL_EMBEDDING_PROVIDER"):
+            env["SKILL_EVAL_EMBEDDING_PROVIDER"] = "nv_build" if os.environ.get("NVIDIA_API_KEY") else "openai"
+        res = run([self.binary(), "tier2", skill.path, "-r", "json", "-o", str(outdir)], timeout=max(ctx.timeout, 600),
+                  env=env)
+        reports = list(outdir.rglob("*.json"))
+        data = load_json(reports[0]) if reports else None
+        if not isinstance(data, dict):
+            r.status, r.reason = "error", short_err(res)
+            shutil.rmtree(outdir, ignore_errors=True)
+            return r
+        out = ctx.raw_path(skill, self.id)
+        shutil.copy(reports[0], out)
+        shutil.rmtree(outdir, ignore_errors=True)
+        r.raw_file = str(out)
+        groups = data.get("finding_groups")
+        if isinstance(groups, list):
+            for g in groups:
+                r.findings.append(Finding(self.id, g.get("severity"), str(g.get("message", ""))[:140], "duplication",
+                                          rule=str(g.get("check_name", "")), message=g.get("message", ""),
+                                          remediation=g.get("suggestion") or ""))
+        else:
+            from .security import generic_findings
+            r.findings = [f for f in generic_findings(data, self.id)]
+            for f in r.findings:
+                f.category = "duplication"
+        r.verdict = data.get("overall_status", "")
+        return r

@@ -1,0 +1,267 @@
+"""Live evaluations: they run an agent, so they are opt-in (--live / --llm), cost tokens and need Docker or a model.
+
+* SkillEvaluator Tier 3  - paired with-skill / without-skill runs in Docker, reports Skill Lift
+* SkillScan test         - runs the skill with Claude in a Docker sandbox and watches its behaviour
+* Trigger routing test   - skillcheck's own isolated check of whether the right skill gets picked
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import tempfile
+import urllib.request
+from pathlib import Path
+
+from ..models import Finding, Skill, ToolRun
+from ..runner import docker_available, load_json, run, short_err, which
+from .base import Adapter, Context
+from .security import generic_findings
+
+_docker_ok: bool | None = None
+
+
+def _docker() -> bool:
+    global _docker_ok
+    if _docker_ok is None:
+        _docker_ok = docker_available()
+    return _docker_ok
+
+
+def _find_numbers(obj: object, pattern: re.Pattern, path: str = "", out: dict | None = None) -> dict:
+    out = {} if out is None else out
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            p = f"{path}.{k}" if path else k
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and pattern.search(k):
+                out[p] = v
+            else:
+                _find_numbers(v, pattern, p, out)
+    elif isinstance(obj, list):
+        for i, v in enumerate(obj[:50]):
+            _find_numbers(v, pattern, f"{path}[{i}]", out)
+    return out
+
+
+class SkillEvaluatorT3(Adapter):
+    id = "skillevaluator-t3"
+    display = "SkillEvaluator Tier 3 (Skill Lift)"
+    kind = "live"
+    homepage = "https://docs.nvidia.com/skills/skillevaluator/"
+    install = 'uv tool install --python 3.13 "skillevaluator[tier3]"'
+    bins = ("skillevaluator",)
+    opt_in = "live"
+    env_any = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "NVIDIA_INFERENCE_KEY", "NVIDIA_API_KEY")
+    description = "Runs an agent on generated tasks with and without the skill in Docker; reports Skill Lift."
+
+    def available(self, ctx: Context) -> tuple[bool, str]:
+        ok, why = super().available(ctx)
+        if ok and not _docker():
+            return False, "Docker is not running"
+        return ok, why
+
+    def run(self, skill: Skill, ctx: Context) -> ToolRun:
+        r = self.new_run()
+        results = Path(tempfile.mkdtemp(prefix="se-t3-"))
+        agent = os.environ.get("SKILLCHECK_T3_AGENT", "claude-code")
+        cmd = [self.binary(), "tier3", "evaluate", skill.path, "--autopilot", "--agents", agent,
+               "--env-mode", "docker", "--n-attempts", os.environ.get("SKILLCHECK_T3_ATTEMPTS", "1"),
+               "--max-cases", os.environ.get("SKILLCHECK_T3_CASES", "3"), "--results-dir", str(results),
+               "--progress", "plain"]
+        res = run(cmd, timeout=int(os.environ.get("SKILLCHECK_T3_TIMEOUT", "3600")))
+        if "not installed" in (res.stderr + res.stdout).lower() and "tier3" in (res.stderr + res.stdout).lower():
+            r.status, r.reason = "skipped", 'Tier 3 extras missing: uv tool install --python 3.13 "skillevaluator[tier3]"'
+            return r
+        lifts: dict = {}
+        newest = None
+        for jf in sorted(results.rglob("*.json"), key=lambda p: p.stat().st_mtime):
+            data = load_json(jf)
+            found = _find_numbers(data, re.compile(r"lift|uplift", re.I))
+            if found:
+                lifts.update({f"{jf.name}:{k}": v for k, v in found.items()})
+                newest = jf
+        if not lifts:
+            r.status, r.reason = "error", short_err(res) or "No Skill Lift numbers found in Tier 3 output"
+            shutil.rmtree(results, ignore_errors=True)
+            return r
+        out = ctx.raw_path(skill, self.id)
+        if newest:
+            shutil.copy(newest, out)
+            r.raw_file = str(out)
+        shutil.rmtree(results, ignore_errors=True)
+        headline = next((v for k, v in lifts.items() if re.search(r"composite|overall|mean|average", k, re.I)),
+                        next(iter(lifts.values())))
+        lift_pts = headline * 100 if -1.5 <= headline <= 1.5 else headline   # fractions -> points
+        r.metrics = {"skill_lift_points": round(lift_pts, 1), "all_lift_values": dict(list(lifts.items())[:40]),
+                     "agent": agent}
+        r.score = max(0.0, min(100.0, 50 + lift_pts))                       # 0 lift -> 50, +50 -> 100
+        r.verdict = "helps" if lift_pts > 5 else "hurts" if lift_pts < -2 else "no clear effect"
+        if lift_pts < -2:
+            r.findings.append(Finding(self.id, "high", "Skill makes the agent worse", "content", rule="negative-lift",
+                                      message=f"Skill Lift {lift_pts:+.1f} points versus no skill."))
+        elif lift_pts <= 5:
+            r.findings.append(Finding(self.id, "low", "No measurable benefit", "content", rule="flat-lift",
+                                      message=f"Skill Lift {lift_pts:+.1f} points; the model may not need it."))
+        return r
+
+
+class SkillScanTest(Adapter):
+    id = "skillscan-test"
+    display = "SkillScan sandbox test"
+    kind = "live"
+    homepage = "https://pypi.org/project/skillscan/"
+    install = "uv tool install skillscan"
+    bins = ("skillscan",)
+    opt_in = "live"
+    description = "Runs the skill with Claude inside a Docker sandbox and reports what it actually tried to do."
+
+    def available(self, ctx: Context) -> tuple[bool, str]:
+        ok, why = super().available(ctx)
+        if ok and not _docker():
+            return False, "Docker is not running"
+        return ok, why
+
+    def run(self, skill: Skill, ctx: Context) -> ToolRun:
+        r = self.new_run()
+        res = run([self.binary(), "test", str(Path(skill.path) / "SKILL.md"), "--agent", "claude", "--format", "json",
+                   "--no-color"], timeout=1800)
+        data = load_json(res.stdout)
+        if isinstance(data, list):
+            data = data[0] if data else None
+        if not isinstance(data, dict):
+            r.status, r.reason = "error", short_err(res)
+            return r
+        r.findings = generic_findings(data, self.id)
+        for f in r.findings:
+            if f.category == "other":
+                f.category = "hidden_behavior"
+        risk = data.get("risk_score")
+        r.score = None if risk is None else max(0.0, 100.0 - float(risk) * 10)
+        r.verdict = "pass" if data.get("passed") else "fail"
+        return r
+
+
+# ---------------------------------------------------------------- trigger routing test
+GENERIC_DISTRACTORS = [
+    ("pdf", "Read, extract, merge, split or fill PDF files. Use when a PDF is involved."),
+    ("docx", "Create or edit Word documents. Use when the user wants a .docx file."),
+    ("xlsx", "Create, edit or analyze spreadsheets. Use when a spreadsheet is the input or output."),
+    ("code-review", "Review a diff or pull request for bugs and style issues. Use when asked to review code."),
+    ("web-research", "Search the web and summarise sources. Use when current information is needed."),
+    ("frontend-design", "Design and build web UI with good typography and layout. Use for UI work."),
+]
+
+
+class LLM:
+    """Tiny model client: Anthropic API if a key is set, otherwise the local `claude` CLI (your Claude Code login)."""
+
+    def __init__(self) -> None:
+        self.key = os.environ.get("ANTHROPIC_API_KEY")
+        self.model = os.environ.get("SKILLCHECK_MODEL", "claude-haiku-5-5")
+        self.cli = which("claude")
+        self.calls = 0
+
+    @property
+    def ok(self) -> bool:
+        return bool(self.key or self.cli)
+
+    def ask(self, prompt: str, max_tokens: int = 800) -> str:
+        self.calls += 1
+        if self.key:
+            body = json.dumps({"model": self.model, "max_tokens": max_tokens,
+                               "messages": [{"role": "user", "content": prompt}]}).encode()
+            req = urllib.request.Request("https://api.anthropic.com/v1/messages", data=body, method="POST",
+                                         headers={"x-api-key": self.key, "anthropic-version": "2023-06-01",
+                                                  "content-type": "application/json"})
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                data = json.load(resp)
+            return "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
+        res = run([self.cli, "-p", prompt, "--output-format", "text", "--model",
+                   os.environ.get("SKILLCHECK_CLI_MODEL", "haiku")], timeout=300)
+        if res.rc != 0:
+            raise RuntimeError(short_err(res))
+        return res.stdout
+
+
+def _json_from(text: str) -> object:
+    m = re.search(r"\{.*\}|\[.*\]", text, re.S)
+    return json.loads(m.group(0)) if m else None
+
+
+class TriggerTest(Adapter):
+    id = "trigger-test"
+    display = "Trigger routing test"
+    kind = "live"
+    opt_in = "llm"
+    scope = "library"
+    description = ("Generates realistic requests for each skill, then asks a model which skill it would load from the "
+                   "full catalog. Finds skills that under-trigger, over-trigger, or get stolen by a sibling.")
+
+    def available(self, ctx: Context) -> tuple[bool, str]:
+        ok, why = super().available(ctx)
+        if ok and not LLM().ok:
+            return False, "Needs ANTHROPIC_API_KEY or the claude CLI"
+        return ok, why
+
+    def run_library(self, skills: list[Skill], ctx: Context) -> tuple[dict[str, ToolRun], dict]:
+        llm = LLM()
+        cap = int(os.environ.get("SKILLCHECK_TRIGGER_MAX_SKILLS", "25"))
+        catalog = [(s.name, str(s.frontmatter.get("description", ""))[:600]) for s in skills]
+        names = {n for n, _ in catalog}
+        if len(catalog) < 4:
+            catalog += [d for d in GENERIC_DISTRACTORS if d[0] not in names]
+        cat_text = "\n".join(f"- {n}: {d}" for n, d in catalog)
+        runs: dict[str, ToolRun] = {}
+        matrix: dict[str, dict[str, int]] = {}
+        for s in skills[:cap]:
+            r = self.new_run()
+            desc = str(s.frontmatter.get("description", ""))
+            try:
+                gen = _json_from(llm.ask(
+                    "You write test prompts for an AI agent skill.\n"
+                    f"Skill name: {s.name}\nSkill description: {desc}\nSkill instructions (excerpt):\n{s.body[:1500]}\n\n"
+                    "Write 3 realistic, varied user requests that SHOULD use this skill (do not reuse words from the "
+                    "name), and 2 near-miss requests on a related topic that should NOT use it.\n"
+                    'Reply with JSON only: {"should": ["..."], "should_not": ["..."]}'))
+                should, should_not = list(gen.get("should", []))[:3], list(gen.get("should_not", []))[:2]
+                picks: list[tuple[str, str, bool]] = []
+                for prompt, expect in [(p, True) for p in should] + [(p, False) for p in should_not]:
+                    ans = _json_from(llm.ask(
+                        "You are an agent choosing which skill to load. Available skills:\n"
+                        f"{cat_text}\n\nUser request: {prompt}\n\n"
+                        'Reply with JSON only: {"skill": "<exact skill name or none>"}', max_tokens=60)) or {}
+                    picks.append((prompt, str(ans.get("skill", "none")).strip(), expect))
+            except Exception as e:  # noqa: BLE001
+                r.status, r.reason = "error", f"{type(e).__name__}: {e}"
+                runs[s.rel or s.name] = r
+                continue
+            hits = sum(1 for _, p, e in picks if e and p == s.name)
+            false_hits = sum(1 for _, p, e in picks if not e and p == s.name)
+            thieves: dict[str, int] = {}
+            for _, p, e in picks:
+                if e and p != s.name and p != "none":
+                    thieves[p] = thieves.get(p, 0) + 1
+            matrix[s.name] = thieves
+            n_should = max(1, len(should))
+            recall = hits / n_should
+            r.score = round(100 * (0.8 * recall + 0.2 * (1 - false_hits / max(1, len(should_not)))), 1)
+            r.metrics = {"recall": f"{hits}/{len(should)}", "false_triggers": f"{false_hits}/{len(should_not)}",
+                         "stolen_by": thieves, "samples": [{"prompt": p, "picked": k, "should_trigger": e}
+                                                           for p, k, e in picks]}
+            if recall < 0.6:
+                r.findings.append(Finding(self.id, "medium", "Under-triggers", "discoverability", rule="recall",
+                                          message=f"Picked for only {hits} of {len(should)} requests it should handle.",
+                                          remediation="Put the words users actually say into the description."))
+            if false_hits:
+                r.findings.append(Finding(self.id, "low", "Over-triggers on near-miss requests", "discoverability",
+                                          rule="precision", message=f"Picked for {false_hits} request(s) it should not handle.",
+                                          remediation="Say what the skill is NOT for in the description."))
+            for other, n in thieves.items():
+                r.findings.append(Finding(self.id, "medium", f"Trigger collision with '{other}'", "duplication",
+                                          rule="collision", message=f"'{other}' was chosen instead {n} time(s).",
+                                          remediation="Narrow one of the two descriptions, or merge the skills."))
+            r.verdict = "good" if recall >= 0.6 and not false_hits else "needs tuning"
+            runs[s.rel or s.name] = r
+        return runs, {"trigger_matrix": matrix, "llm_calls": llm.calls,
+                      "skills_tested": min(len(skills), cap), "skills_total": len(skills)}

@@ -1,0 +1,19 @@
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+*.pyc
+.pytest_cache/
+.coverage
+htmlcov/
+# Node / Angular
+node_modules/
+dist/
+.angular/
+# Rust / Tauri
+target/
+app/src-tauri/gen/
+app/src-tauri/binaries/
+# Local
+*.log
+.DS_Store

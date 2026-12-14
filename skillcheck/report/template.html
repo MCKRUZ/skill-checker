@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:;">
+<title>skillcheck report</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666; --grid: #e7e7e7; --axis: #c2c2c2;
+  --ring: rgba(11,11,11,0.10); --hover: rgba(11,11,11,0.04);
+  --s1: #257de0; --s2: #f47230; --s3: #00b894;
+  --good: #0aac23; --good-ink: #006c10; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d;
+  --low: #b4b4b4; --info: #e1e1e1;
+  --q100:#cce3fd; --q200:#9dc8f7; --q300:#6aabf1; --q400:#338ced; --q500:#2370cd; --q600:#1757ac; --q700:#0e3d7e;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --grid: #303030; --axis: #474747;
+    --ring: rgba(255,255,255,0.10); --hover: rgba(255,255,255,0.05);
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --good-ink: #53c556; --low: #6a6a6a; --info: #383838;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --grid: #303030; --axis: #474747;
+  --ring: rgba(255,255,255,0.10); --hover: rgba(255,255,255,0.05);
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --good-ink: #53c556; --low: #6a6a6a; --info: #383838;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header.top { display: flex; align-items: center; gap: 16px; padding: 18px 28px; border-bottom: 1px solid var(--grid); background: var(--surface); position: sticky; top: 0; z-index: 5; }
+header.top h1 { font-size: 16px; margin: 0; font-weight: 600; }
+header.top .meta { color: var(--ink-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+main { max-width: 1320px; margin: 0 auto; padding: 20px 28px 60px; }
+h2 { font-size: 15px; font-weight: 600; margin: 0 0 4px; }
+h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
+.sub { color: var(--ink-2); font-size: 12px; margin: 0 0 12px; }
+.card { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; padding: 18px 20px; margin-bottom: 16px; }
+.row { display: flex; gap: 16px; flex-wrap: wrap; }
+.row > .card { flex: 1 1 300px; }
+.grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 900px) { .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 0 0 16px; }
+select, input[type=search], button { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 6px 10px; }
+button { cursor: pointer; }
+button.ghost { border-color: transparent; color: var(--ink-2); }
+button.ghost:hover, button.ghost[aria-pressed=true] { background: var(--hover); color: var(--ink); }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--ring); color: var(--ink-2); white-space: nowrap; }
+.chip.on { color: var(--ink); }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+.sev { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.sev i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-size: 12px; font-weight: 500; color: var(--ink-2); padding: 6px 8px; border-bottom: 1px solid var(--axis); white-space: nowrap; }
+th.sortable { cursor: pointer; }
+th.sortable:hover { color: var(--ink); }
+td { padding: 7px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+tr.click { cursor: pointer; }
+tr.click:hover td { background: var(--hover); }
+.muted { color: var(--ink-2); }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+.ev { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; color: var(--ink-2); white-space: pre-wrap; word-break: break-word; margin-top: 4px; }
+.hero { display: flex; gap: 24px; align-items: flex-start; }
+.verdict { min-width: 220px; }
+.verdict .word { font-size: 48px; font-weight: 600; line-height: 1; letter-spacing: -0.5px; display: flex; align-items: center; gap: 12px; }
+.verdict .icon { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; color: #fff; flex: none; }
+.reasons { margin: 4px 0 0; padding-left: 18px; }
+.reasons li { margin: 2px 0; }
+.tile .label { color: var(--ink-2); font-size: 12px; }
+.tile .value { font-size: 30px; font-weight: 600; margin: 2px 0 8px; }
+.tile .value small { font-size: 13px; font-weight: 400; color: var(--ink-2); }
+.meter { height: 8px; border-radius: 4px; background: var(--grid); overflow: hidden; }
+.meter > span { display: block; height: 100%; border-radius: 4px; }
+.tile .note { font-size: 12px; color: var(--ink-2); margin-top: 8px; min-height: 17px; }
+.segbar { display: flex; gap: 2px; height: 8px; width: 140px; border-radius: 4px; overflow: hidden; background: var(--grid); }
+.segbar span { display: block; height: 100%; }
+.status { font-size: 12px; display: inline-flex; gap: 6px; align-items: center; }
+.heat { border-collapse: separate; border-spacing: 2px; width: auto; }
+.heat th { border: 0; font-size: 11.5px; padding: 2px 4px; }
+.heat th.col { writing-mode: vertical-rl; transform: rotate(180deg); height: 160px; vertical-align: bottom; text-align: left; }
+.heat td { border: 0; padding: 0; }
+.cell { width: 30px; height: 26px; border-radius: 4px; display: grid; place-items: center; font-size: 11px; font-weight: 600; cursor: default; outline-offset: 1px; }
+.cell:hover, .cell:focus { outline: 2px solid var(--ink); }
+.cell.empty { background: transparent; border: 1px solid var(--grid); }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); margin-top: 10px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+#tip { position: fixed; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--ring); box-shadow: 0 4px 16px rgba(0,0,0,.12); border-radius: 8px; padding: 8px 10px; font-size: 12px; max-width: 360px; z-index: 50; display: none; }
+#tip b { display: block; font-size: 14px; }
+.cluster { display: flex; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--grid); align-items: flex-start; }
+.cluster:last-child { border-bottom: 0; }
+.confirm { display: flex; gap: 3px; margin-top: 3px; }
+.confirm i { width: 8px; height: 8px; border-radius: 50%; background: var(--ink); display: inline-block; }
+.confirm i.off { background: var(--grid); }
+.bars .bar-row { display: grid; grid-template-columns: 200px 1fr; gap: 10px; align-items: center; margin: 5px 0; }
+.bars .name { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bars .track { position: relative; height: 18px; }
+.bars .fill { position: absolute; left: 0; top: 0; height: 18px; border-radius: 0 4px 4px 0; }
+.bars .val { position: absolute; top: 0; font-size: 12px; line-height: 18px; padding-left: 6px; color: var(--ink); white-space: nowrap; }
+.cols3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 900px) { .cols3 { grid-template-columns: 1fr; } }
+.unit { font-size: 12.5px; padding: 6px 0; border-bottom: 1px solid var(--grid); }
+.unit .sec { font-size: 11px; color: var(--ink-2); }
+.tabs { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--grid); }
+.tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 12px; color: var(--ink-2); background: none; }
+.tabs button[aria-selected=true] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+.hidden { display: none !important; }
+a { color: var(--s1); }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; font-size: 12.5px; }
+.kv dt { color: var(--ink-2); }
+.kv dd { margin: 0; overflow-wrap: anywhere; }
+details summary { cursor: pointer; color: var(--ink-2); font-size: 12px; }
+.empty-state { color: var(--ink-2); font-size: 13px; padding: 12px 0; }
+@media print { header.top { position: static; } .filters, button { display: none !important; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>skillcheck</h1>
+  <div class="meta" id="meta"></div>
+  <button class="ghost" id="theme" title="Toggle light/dark">Theme</button>
+</header>
+<main id="app"></main>
+<div id="tip" role="tooltip"></div>
+<script type="application/json" id="data">/*__SKILLCHECK_DATA__*/</script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById("data").textContent);
+const SEV = ["critical", "high", "medium", "low", "info"];
+const SEV_LABEL = {critical: "Critical", high: "High", medium: "Medium", low: "Low", info: "Info"};
+const SEV_VAR = {critical: "--critical", high: "--serious", medium: "--warning", low: "--low", info: "--info"};
+const SEV_ICON = {critical: "◆", high: "▲", medium: "●", low: "○", info: "·"};
+const SEV_INK = {critical: "#fff", high: "#fff", medium: "#0b0b0b", low: "var(--ink)", info: "var(--ink)"};
+const KIND = {security: "Security", quality: "Structure & quality", dedup: "Duplication", reputation: "Reputation", live: "Live evaluation"};
+const CAT = {prompt_injection: "Prompt injection", hidden_behavior: "Hidden behaviour", exfiltration: "Data exfiltration",
+  credential_access: "Credential access", code_execution: "Dangerous code execution", remote_payload: "Remote payload / download",
+  obfuscation: "Obfuscation", secrets: "Secrets / PII", supply_chain: "Supply chain", privilege: "Privilege & permissions",
+  network: "Network egress", structure: "Structure & spec", discoverability: "Trigger & description", content: "Content quality",
+  efficiency: "Token efficiency", duplication: "Duplication & overlap", license: "License", reputation: "Reputation", other: "Other"};
+const SEC_CATS = ["prompt_injection","hidden_behavior","exfiltration","credential_access","code_execution","remote_payload","obfuscation","secrets","supply_chain","privilege","network"];
+const VERDICT = {PASS: {c: "--good", i: "✓", t: "Safe to try"}, REVIEW: {c: "--warning", i: "!", t: "Read the flagged items first"},
+  BLOCK: {c: "--critical", i: "✕", t: "Do not install"}, INCOMPLETE: {c: "--low", i: "?", t: "Not enough scanners ran"}};
+const css = v => `var(${v})`;
+
+// ---------- tiny DOM helper: every string goes in via textContent (report holds untrusted skill text)
+function el(tag, attrs, ...kids) {
+  const n = document.createElement(tag);
+  if (attrs) for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === "class") n.className = v;
+    else if (k === "style") n.style.cssText = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (k === "text") n.textContent = v;
+    else n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat(Infinity)) if (c != null && c !== false) n.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  return n;
+}
+const fmt = (x, d = 0) => x == null ? "—" : Number(x).toLocaleString(undefined, {maximumFractionDigits: d, minimumFractionDigits: d});
+const scoreColor = s => s == null ? "--low" : s >= 80 ? "--good" : s >= 60 ? "--warning" : "--critical";
+
+// ---------- tooltip
+const tip = document.getElementById("tip");
+function bindTip(node, build) {
+  const show = ev => {
+    tip.replaceChildren(...build());
+    tip.style.display = "block";
+    const r = ev && ev.clientX != null ? {x: ev.clientX, y: ev.clientY} : (() => { const b = node.getBoundingClientRect(); return {x: b.right, y: b.top}; })();
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = Math.min(window.innerWidth - w - 8, r.x + 14) + "px";
+    tip.style.top = Math.max(8, Math.min(window.innerHeight - h - 8, r.y + 14)) + "px";
+  };
+  node.addEventListener("pointermove", show);
+  node.addEventListener("focus", () => show());
+  node.addEventListener("pointerleave", () => tip.style.display = "none");
+  node.addEventListener("blur", () => tip.style.display = "none");
+  if (!node.hasAttribute("tabindex")) node.setAttribute("tabindex", "0");
+}
+
+function sevBadge(s) {
+  return el("span", {class: "sev"}, el("i", {style: `background:${css(SEV_VAR[s])}`}), `${SEV_ICON[s]} ${SEV_LABEL[s]}`);
+}
+function statusBadge(run) {
+  const m = {ok: ["--good", "Ran"], skipped: ["--low", "Skipped"], error: ["--critical", "Error"]}[run.status];
+  return el("span", {class: "status"}, el("span", {class: "dot", style: `background:${css(m[0])}`}), m[1]);
+}
+function segbar(counts) {
+  const total = SEV.reduce((a, s) => a + (counts[s] || 0), 0);
+  const bar = el("div", {class: "segbar", role: "img", "aria-label": SEV.map(s => `${SEV_LABEL[s]} ${counts[s] || 0}`).join(", ")});
+  if (!total) return bar;
+  for (const s of SEV) if (counts[s]) bar.append(el("span", {style: `width:${100 * counts[s] / total}%;background:${css(SEV_VAR[s])}`}));
+  bindTip(bar, () => [el("b", {text: `${total} finding${total === 1 ? "" : "s"}`}), ...SEV.filter(s => counts[s]).map(s => el("div", {}, `${SEV_ICON[s]} ${SEV_LABEL[s]}: ${counts[s]}`))]);
+  return bar;
+}
+function sevLegend() {
+  return el("div", {class: "legend"}, SEV.map(s => el("span", {}, el("i", {style: `background:${css(SEV_VAR[s])}`}), `${SEV_ICON[s]} ${SEV_LABEL[s]}`)));
+}
+function tableToggle(chartNode, tableBuilder) {
+  let tbl = null;
+  const btn = el("button", {class: "ghost", "aria-pressed": "false", onclick: () => {
+    const on = btn.getAttribute("aria-pressed") !== "true";
+    btn.setAttribute("aria-pressed", String(on));
+    if (!tbl) { tbl = tableBuilder(); tbl.classList.add("hidden"); chartNode.after(tbl); }
+    chartNode.classList.toggle("hidden", on); tbl.classList.toggle("hidden", !on);
+    btn.textContent = on ? "Chart view" : "Table view";
+  }}, "Table view");
+  return btn;
+}
+function cardHead(title, sub, ...extra) {
+  return el("div", {style: "display:flex;gap:12px;align-items:flex-start"},
+    el("div", {style: "flex:1"}, el("h2", {text: title}), sub ? el("p", {class: "sub", text: sub}) : null), ...extra);
+}
+
+// ---------- header
+(function header() {
+  const env = D.environment || {};
+  const opts = [env.llm && "LLM on", env.live && "live runs on", env.upload && "uploads allowed"].filter(Boolean);
+  document.getElementById("meta").textContent =
+    `${D.target} · ${D.mode} · ${D.results.length} skill${D.results.length === 1 ? "" : "s"} · ${D.generated_at}` + (opts.length ? ` · ${opts.join(", ")}` : "");
+  const t = document.getElementById("theme");
+  t.addEventListener("click", () => {
+    const cur = document.documentElement.getAttribute("data-theme") ||
+      (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    document.documentElement.setAttribute("data-theme", cur === "dark" ? "light" : "dark");
+  });
+})();
+
+const app = document.getElementById("app");
+const byKey = Object.fromEntries(D.results.map(r => [r.skill.rel || r.skill.name, r]));
+
+// ================================================================= skill detail
+function scoreTile(label, value, note) {
+  const col = scoreColor(value);
+  return el("div", {class: "card tile", style: "margin:0"},
+    el("div", {class: "label", text: label}),
+    el("div", {class: "value"}, value == null ? "—" : fmt(value, 0), value == null ? null : el("small", {text: " / 100"})),
+    el("div", {class: "meter", role: "img", "aria-label": `${label} ${value == null ? "not measured" : fmt(value) + " of 100"}`},
+      value == null ? null : el("span", {style: `width:${value}%;background:${css(col)}`})),
+    el("div", {class: "note", text: note || ""}));
+}
+
+function skillDetail(res) {
+  const wrap = el("div");
+  const sc = res.scores, runs = res.runs;
+  const ran = k => runs.filter(r => r.kind === k && r.status === "ok");
+  const v = VERDICT[res.verdict] || VERDICT.INCOMPLETE;
+  // hero: verdict + reasons
+  const src = res.skill.source || {};
+  wrap.append(el("div", {class: "card"},
+    el("div", {class: "hero"},
+      el("div", {class: "verdict"},
+        el("div", {class: "word"}, el("span", {class: "icon", style: `background:${css(v.c)};color:${res.verdict === "REVIEW" ? "#0b0b0b" : "#fff"}`, "aria-hidden": "true"}, v.i), res.verdict),
+        el("div", {class: "muted", style: "margin-top:6px", text: v.t})),
+      el("div", {style: "flex:1;min-width:0"},
+        el("h2", {text: res.skill.name}),
+        el("p", {class: "sub", text: String(res.skill.frontmatter.description || "(no description)")}),
+        el("ul", {class: "reasons"}, res.verdict_reasons.map(r => el("li", {text: r}))),
+        src.type === "github" ? el("p", {class: "sub", style: "margin-top:8px"},
+          `${src.owner}/${src.repo}${src.path ? "/" + src.path : ""} @ ${(src.sha || "").slice(0, 12) || "HEAD"}`) : null))));
+  // tiles
+  const live = ran("live"), rep = ran("reputation");
+  wrap.append(el("div", {class: "grid4", style: "margin-bottom:16px"},
+    scoreTile("Security", sc.security, `${sc.security_tools_flagging} of ${sc.security_tools_ran} scanners flag high+`),
+    scoreTile("Structure & quality", sc.quality, `${ran("quality").length} quality tools ran`),
+    scoreTile("Reputation", sc.reputation, rep.length ? rep.map(r => r.verdict).filter(Boolean).join(" · ") : "Local skill, or registries unavailable"),
+    scoreTile("Live evaluation", sc.live, live.length ? live.map(r => `${r.display.split(" (")[0]}: ${r.verdict}`).join(" · ") : "Off. Add --llm / --live")));
+
+  // consensus grid + confirmed issues
+  const row = el("div", {class: "row"});
+  row.append(consensusCard(res), clustersCard(res));
+  wrap.append(row);
+  wrap.append(toolsCard(res));
+  wrap.append(findingsCard(res));
+  wrap.append(metricsCard(res));
+  return wrap;
+}
+
+function consensusCard(res) {
+  const okRuns = res.runs.filter(r => r.status === "ok");
+  const matrix = res.scores.category_matrix || {};
+  const cats = Object.keys(CAT).filter(c => matrix[c]);
+  const card = el("div", {class: "card", style: "flex:1.4 1 520px"});
+  const sub = "Worst severity each tool reported per issue type. Agreement across independent tools is the strongest signal.";
+  if (!cats.length) { card.append(cardHead("Consensus by issue type", sub), el("div", {class: "empty-state", text: "No tool reported anything."})); return card; }
+  const cols = okRuns.filter(r => r.findings.length || r.kind === "security");
+  const t = el("table", {class: "heat", role: "grid"});
+  t.append(el("tr", {}, el("th"), cols.map(r => el("th", {class: "col", title: r.display, text: r.display.replace(/^skillcheck /, "builtin ").replace(/^NVIDIA /, "")}))));
+  const ordered = [...cats.filter(c => SEC_CATS.includes(c)), ...cats.filter(c => !SEC_CATS.includes(c))];
+  for (const c of ordered) {
+    const tr = el("tr", {}, el("th", {style: "text-align:right;font-weight:" + (SEC_CATS.includes(c) ? 600 : 400), text: CAT[c]}));
+    for (const r of cols) {
+      const s = matrix[c][r.tool];
+      const td = el("td");
+      if (s) {
+        const cell = el("div", {class: "cell", style: `background:${css(SEV_VAR[s])};color:${SEV_INK[s]}`, "aria-label": `${CAT[c]}, ${r.display}: ${SEV_LABEL[s]}`}, SEV_ICON[s]);
+        const items = r.findings.filter(f => f.category === c);
+        bindTip(cell, () => [el("b", {text: SEV_LABEL[s]}), el("div", {class: "muted", text: `${r.display} · ${CAT[c]}`}),
+          ...items.slice(0, 5).map(f => el("div", {style: "margin-top:4px", text: `${SEV_ICON[f.severity]} ${f.title}${f.file ? " — " + f.file + (f.line ? ":" + f.line : "") : ""}`})),
+          items.length > 5 ? el("div", {class: "muted", text: `+${items.length - 5} more`}) : null]);
+        td.append(cell);
+      } else td.append(el("div", {class: "cell empty", "aria-label": `${CAT[c]}, ${r.display}: nothing`}));
+      tr.append(td);
+    }
+    t.append(tr);
+  }
+  const holder = el("div", {style: "overflow-x:auto"}, t, sevLegend());
+  card.append(cardHead("Consensus by issue type", sub, tableToggle(holder, () => {
+    const tb = el("table");
+    tb.append(el("tr", {}, el("th", {text: "Issue type"}), cols.map(r => el("th", {text: r.display}))));
+    for (const c of ordered) tb.append(el("tr", {}, el("td", {text: CAT[c]}), cols.map(r => el("td", {text: matrix[c][r.tool] ? SEV_LABEL[matrix[c][r.tool]] : "—"}))));
+    return el("div", {style: "overflow-x:auto"}, tb);
+  })), holder);
+  return card;
+}
+
+function clustersCard(res) {
+  const cl = res.scores.clusters || [];
+  const nSec = res.scores.security_tools_ran || 0;
+  const card = el("div", {class: "card", style: "flex:1 1 360px"},
+    cardHead("Security issues, merged across tools", `${cl.length} distinct issue${cl.length === 1 ? "" : "s"}. Dots show how many of the ${nSec} scanners that ran agree.`));
+  if (!cl.length) { card.append(el("div", {class: "empty-state", text: "No security issues found by any scanner."})); return card; }
+  const list = el("div", {style: "max-height:420px;overflow:auto"});
+  for (const c of cl.slice(0, 40)) {
+    const dots = el("div", {class: "confirm", "aria-label": `${c.confirmations} of ${nSec} tools`},
+      Array.from({length: Math.max(nSec, c.confirmations)}, (_, i) => el("i", {class: i < c.confirmations ? "" : "off"})));
+    const item = el("div", {class: "cluster"},
+      el("div", {style: "width:92px;flex:none"}, sevBadge(c.severity)),
+      el("div", {style: "flex:1;min-width:0"},
+        el("div", {style: "font-weight:500", text: `${CAT[c.category] || c.category}${c.display_file || c.file ? " · " + (c.display_file || c.file) + (c.line ? ":" + c.line : "") : ""}`}),
+        el("div", {class: "muted", style: "font-size:12px", text: c.tools.join(", ")}), dots));
+    bindTip(item, () => [el("b", {text: `${c.confirmations} tool${c.confirmations === 1 ? "" : "s"} agree`}), ...c.titles.slice(0, 8).map(t => el("div", {text: t}))]);
+    list.append(item);
+  }
+  card.append(list);
+  return card;
+}
+
+function toolsCard(res) {
+  const card = el("div", {class: "card"}, cardHead("Every tool that was considered", "Skipped tools say why and how to turn them on. Raw output is saved next to this report."));
+  const t = el("table");
+  t.append(el("tr", {}, ["Tool", "Kind", "Status", "Findings", "", "Tool's own score", "Tool's verdict", "Time"].map((h, i) => el("th", {class: [3, 5, 7].includes(i) ? "num" : "", text: h}))));
+  for (const r of res.runs) {
+    const n = r.findings.length;
+    t.append(el("tr", {},
+      el("td", {}, el("div", {style: "font-weight:500", text: r.display}), r.status !== "ok" ? el("div", {class: "muted", style: "font-size:12px;max-width:420px", text: r.reason}) : null,
+        r.links && Object.keys(r.links).length ? el("div", {style: "font-size:12px"}, Object.entries(r.links).map(([k, u], i) => [i ? " · " : "", el("a", {href: u, target: "_blank", rel: "noopener noreferrer", text: k})])) : null),
+      el("td", {class: "muted", text: KIND[r.kind] || r.kind}),
+      el("td", {}, statusBadge(r)),
+      el("td", {class: "num", text: r.status === "ok" ? String(n) : "—"}),
+      el("td", {}, r.status === "ok" ? segbar(r.counts) : null),
+      el("td", {class: "num", text: r.score == null ? "—" : fmt(r.score)}),
+      el("td", {text: r.verdict || ""}),
+      el("td", {class: "num muted"}, r.status === "ok" ? `${fmt(r.duration_s, 1)}s` : "", r.raw_href ? el("div", {}, el("a", {href: r.raw_href, target: "_blank", text: "raw"})) : null)));
+  }
+  card.append(el("div", {style: "overflow-x:auto"}, t), sevLegend());
+  return card;
+}
+
+function findingsCard(res) {
+  const all = [];
+  for (const r of res.runs) if (r.status === "ok") for (const f of r.findings) all.push({...f, toolName: r.display, kind: r.kind});
+  all.sort((a, b) => SEV.indexOf(a.severity) - SEV.indexOf(b.severity));
+  const card = el("div", {class: "card"});
+  const state = {sev: new Set(["critical", "high", "medium", "low"]), tool: "", cat: "", q: ""};
+  const body = el("div");
+  const count = el("span", {class: "muted", style: "font-size:12px"});
+  const tools = [...new Set(all.map(f => f.toolName))];
+  const cats = [...new Set(all.map(f => f.category))];
+  const sevBtns = SEV.map(s => {
+    const b = el("button", {class: "ghost", "aria-pressed": String(state.sev.has(s)), onclick: () => {
+      state.sev.has(s) ? state.sev.delete(s) : state.sev.add(s); b.setAttribute("aria-pressed", String(state.sev.has(s))); draw(); }},
+      el("span", {class: "sev"}, el("i", {style: `background:${css(SEV_VAR[s])}`}), `${SEV_LABEL[s]} ${all.filter(f => f.severity === s).length}`));
+    return b;
+  });
+  const toolSel = el("select", {"aria-label": "Tool", onchange: e => { state.tool = e.target.value; draw(); }}, el("option", {value: "", text: "All tools"}), tools.map(t => el("option", {value: t, text: t})));
+  const catSel = el("select", {"aria-label": "Issue type", onchange: e => { state.cat = e.target.value; draw(); }}, el("option", {value: "", text: "All issue types"}), cats.map(c => el("option", {value: c, text: CAT[c] || c})));
+  const search = el("input", {type: "search", placeholder: "Search findings", oninput: e => { state.q = e.target.value.toLowerCase(); draw(); }});
+  card.append(cardHead("All findings", "Every finding from every tool, unmerged. Info-level items are hidden by default."),
+    el("div", {class: "filters"}, sevBtns, toolSel, catSel, search, count), body);
+  function draw() {
+    const rows = all.filter(f => state.sev.has(f.severity) && (!state.tool || f.toolName === state.tool) && (!state.cat || f.category === state.cat) &&
+      (!state.q || [f.title, f.message, f.file, f.rule, f.evidence, f.toolName].join(" ").toLowerCase().includes(state.q)));
+    count.textContent = `${rows.length} of ${all.length}`;
+    if (!rows.length) { body.replaceChildren(el("div", {class: "empty-state", text: "Nothing matches these filters."})); return; }
+    const t = el("table");
+    t.append(el("tr", {}, ["Severity", "Issue", "Type", "Where", "Tool"].map(h => el("th", {text: h}))));
+    for (const f of rows.slice(0, 500)) {
+      const detail = [f.message && f.message !== f.title ? el("div", {class: "muted", style: "font-size:12px", text: f.message}) : null,
+        f.evidence ? (f.evidence.split("\n").length > 3 || f.evidence.length > 220
+          ? el("details", {}, el("summary", {class: "ev", style: "display:list-item", text: f.evidence.split("\n")[0].slice(0, 160) + " …"}), el("div", {class: "ev", text: f.evidence}))
+          : el("div", {class: "ev", text: f.evidence})) : null,
+        f.remediation ? el("div", {style: "font-size:12px;margin-top:4px"}, el("span", {class: "muted", text: "Fix: "}), f.remediation) : null];
+      t.append(el("tr", {},
+        el("td", {}, sevBadge(f.severity)),
+        el("td", {style: "max-width:560px"}, el("div", {style: "font-weight:500", text: f.title}), detail),
+        el("td", {class: "muted", text: CAT[f.category] || f.category}),
+        el("td", {class: "mono", text: f.file ? f.file + (f.line ? ":" + f.line : "") : ""}),
+        el("td", {class: "muted", text: f.toolName})));
+    }
+    body.replaceChildren(el("div", {style: "overflow-x:auto"}, t), rows.length > 500 ? el("p", {class: "sub", text: "Showing the first 500. The full list is in report.json."}) : "");
+  }
+  draw();
+  return card;
+}
+
+function metricsCard(res) {
+  const pick = id => (res.runs.find(r => r.tool === id && r.status === "ok") || {}).metrics || {};
+  const b = pick("builtin-structure"), h = pick("builtin-hygiene"), se = pick("skillevaluator-t1"), sv = pick("skill-validator"), gh = pick("github"), ss = pick("skills-sh"), tt = pick("trigger-test"), t3 = pick("skillevaluator-t3");
+  const kv = [
+    ["Description length", b.description_chars != null ? `${b.description_chars} chars (~${b.metadata_tokens_est} tokens in every session)` : null],
+    ["Instructions size", b.body_tokens_est != null ? `~${fmt(b.body_tokens_est)} tokens, ${b.body_lines} lines` : null],
+    ["Files", b.file_count != null ? `${b.file_count} total · ${b.script_count} scripts · ${b.reference_count} references` : null],
+    ["External domains", h.unusual_domains ? (h.unusual_domains.length ? h.unusual_domains.join(", ") : "none beyond docs/GitHub") : null],
+    ["SkillEvaluator grade", se.grade ? `${se.grade} · ` + Object.entries(se.dimensions || {}).map(([k, v]) => `${k} ${fmt(v)}`).join(" · ") : null],
+    ["Content density", sv.information_density != null ? `density ${fmt(sv.information_density, 2)} · specificity ${fmt(sv.instruction_specificity, 2)} · contamination ${sv.contamination || "—"}` : null],
+    ["GitHub", gh.repo ? `${gh.repo} · ★ ${fmt(gh.stars)} · licence ${gh.license || "none"} · skill changed ${gh.days_since_skill_change ?? "?"} days ago${gh.archived ? " · ARCHIVED" : ""}` : null],
+    ["skills.sh", ss.installs != null || ss.audits != null ? `${fmt(ss.installs)} installs · ${ss.audits || 0} audits · ${ss.failed_audits || 0} failed` : null],
+    ["Trigger test", tt.recall ? `picked ${tt.recall} times it should be · wrongly picked ${tt.false_triggers}` + (Object.keys(tt.stolen_by || {}).length ? ` · lost to ${Object.keys(tt.stolen_by).join(", ")}` : "") : null],
+    ["Skill Lift", t3.skill_lift_points != null ? `${t3.skill_lift_points > 0 ? "+" : ""}${t3.skill_lift_points} points vs no skill (${t3.agent})` : null],
+  ].filter(x => x[1]);
+  const card = el("div", {class: "card"}, cardHead("Measurements", "Numbers the tools reported, beyond findings."));
+  const dl = el("dl", {class: "kv"});
+  for (const [k, v] of kv) dl.append(el("dt", {text: k}), el("dd", {text: v}));
+  card.append(kv.length ? dl : el("div", {class: "empty-state", text: "No measurements."}));
+  if (tt.samples && tt.samples.length) {
+    const t = el("table", {style: "margin-top:12px"});
+    t.append(el("tr", {}, el("th", {text: "Generated request"}), el("th", {text: "Should trigger"}), el("th", {text: "Model picked"})));
+    for (const s of tt.samples) t.append(el("tr", {}, el("td", {text: s.prompt}), el("td", {text: s.should_trigger ? "yes" : "no"}),
+      el("td", {}, (s.picked === res.skill.name) === s.should_trigger ? "✓ " : "✕ ", s.picked)));
+    card.append(el("details", {style: "margin-top:12px"}, el("summary", {text: "Trigger test samples"}), t));
+  }
+  return card;
+}
+
+// ================================================================= library overview
+function libraryView() {
+  const wrap = el("div");
+  const R = D.results;
+  const n = v => R.filter(r => r.verdict === v).length;
+  wrap.append(el("div", {class: "grid4", style: "margin-bottom:16px"},
+    statTile("Skills checked", R.length), statTile("Block", n("BLOCK"), "--critical", "✕"),
+    statTile("Review", n("REVIEW"), "--warning", "!"), statTile("Pass", n("PASS") + n("INCOMPLETE"), "--good", "✓",
+      n("INCOMPLETE") ? `${n("INCOMPLETE")} incomplete (too few scanners)` : "")));
+  wrap.append(skillsTable());
+  const lib = D.library || {};
+  const row = el("div", {class: "row"});
+  if (lib.similarity && lib.names && lib.names.length > 1) row.append(overlapCard(lib));
+  if (lib.metadata_tokens) row.append(tokensCard(lib));
+  wrap.append(row);
+  if (lib["trigger-test"] && Object.keys(lib["trigger-test"].trigger_matrix || {}).length) wrap.append(triggerCard(lib["trigger-test"]));
+  wrap.append(chainsCard(lib));
+  return wrap;
+}
+function statTile(label, value, colorVar, icon, note) {
+  return el("div", {class: "card tile", style: "margin:0"}, el("div", {class: "label"},
+    colorVar ? el("span", {class: "dot", style: `background:${css(colorVar)};margin-right:6px`}) : null, icon ? icon + " " : "", label),
+    el("div", {class: "value", text: fmt(value)}), note ? el("div", {class: "note", text: note}) : null);
+}
+function skillsTable() {
+  const card = el("div", {class: "card"}, cardHead("Skills", "Click a row for the full breakdown. Click a column to sort."));
+  const cols = [["Skill", r => r.skill.rel || r.skill.name], ["Verdict", r => ["BLOCK", "REVIEW", "INCOMPLETE", "PASS"].indexOf(r.verdict)],
+    ["Security", r => r.scores.security ?? -1], ["Quality", r => r.scores.quality ?? -1], ["Reputation", r => r.scores.reputation ?? -1],
+    ["Live", r => r.scores.live ?? -1], ["Scanners flagging", r => r.scores.security_tools_flagging], ["Findings", r => r.scores.total_findings]];
+  let sortI = 1, dir = 1;
+  const body = el("div", {style: "overflow-x:auto"});
+  function draw() {
+    const rows = [...D.results].sort((a, b) => { const x = cols[sortI][1](a), y = cols[sortI][1](b); return (x > y ? 1 : x < y ? -1 : 0) * dir; });
+    const t = el("table");
+    t.append(el("tr", {}, cols.map(([h], i) => el("th", {class: "sortable" + (i > 1 ? " num" : ""), onclick: () => { dir = sortI === i ? -dir : 1; sortI = i; draw(); }},
+      h, sortI === i ? (dir > 0 ? " ↑" : " ↓") : ""))));
+    for (const r of rows) {
+      const v = VERDICT[r.verdict];
+      const cnt = {}; SEV.forEach(s => cnt[s] = 0);
+      r.runs.forEach(run => run.status === "ok" && SEV.forEach(s => cnt[s] += run.counts[s]));
+      t.append(el("tr", {class: "click", tabindex: "0", onclick: () => openSkill(r), onkeydown: e => e.key === "Enter" && openSkill(r)},
+        el("td", {}, el("div", {style: "font-weight:500", text: r.skill.name}), r.skill.rel !== r.skill.name ? el("div", {class: "muted mono", text: r.skill.rel}) : null),
+        el("td", {}, el("span", {class: "status"}, el("span", {class: "dot", style: `background:${css(v.c)}`}), `${v.i} ${r.verdict}`)),
+        ...["security", "quality", "reputation", "live"].map(k => el("td", {class: "num", text: r.scores[k] == null ? "—" : fmt(r.scores[k])})),
+        el("td", {class: "num", text: `${r.scores.security_tools_flagging} / ${r.scores.security_tools_ran}`}),
+        el("td", {}, el("div", {style: "display:flex;gap:8px;align-items:center;justify-content:flex-end"}, el("span", {class: "num", text: String(r.scores.total_findings)}), segbar(cnt)))));
+    }
+    body.replaceChildren(t);
+  }
+  draw();
+  card.append(body, sevLegend());
+  return card;
+}
+function overlapCard(lib) {
+  const names = lib.names, sim = lib.similarity;
+  // Show the skills involved in any overlap first; cap the grid so it stays readable.
+  const involved = new Set(lib.overlap_pairs.flatMap(p => [p.a, p.b]));
+  let idx = names.map((_, i) => i).sort((a, b) => (involved.has(names[b]) - involved.has(names[a])) || names[a].localeCompare(names[b])).slice(0, 30);
+  const ramp = ["--q100", "--q200", "--q300", "--q400", "--q500", "--q600", "--q700"];
+  const card = el("div", {class: "card", style: "flex:1.3 1 520px"});
+  const t = el("table", {class: "heat"});
+  t.append(el("tr", {}, el("th"), idx.map(i => el("th", {class: "col", text: names[i]}))));
+  for (const i of idx) {
+    const tr = el("tr", {}, el("th", {style: "text-align:right", text: names[i]}));
+    for (const j of idx) {
+      const v = sim[i][j];
+      const td = el("td");
+      if (i === j) td.append(el("div", {class: "cell empty", "aria-label": names[i]}));
+      else {
+        const step = Math.min(6, Math.floor(v * 7));
+        const c = el("div", {class: "cell", style: `background:${v < 0.05 ? "var(--grid)" : css(ramp[step])}`, "aria-label": `${names[i]} vs ${names[j]}: ${v.toFixed(2)}`});
+        bindTip(c, () => [el("b", {text: v.toFixed(2)}), el("div", {text: `${names[i]} ↔ ${names[j]}`}), el("div", {class: "muted", text: v >= 0.5 ? "Likely to compete for the same requests" : v >= 0.3 ? "Some overlap" : "Distinct"})]);
+        td.append(c);
+      }
+      tr.append(td);
+    }
+    t.append(tr);
+  }
+  const holder = el("div", {style: "overflow:auto;max-height:640px"}, t,
+    el("div", {class: "legend"}, el("span", {}, "Description similarity:"), ...[0, 0.3, 0.5, 0.7, 0.9].map(x => el("span", {}, el("i", {style: `background:${x === 0 ? "var(--grid)" : css(ramp[Math.min(6, Math.floor(x * 7))])}`}), x.toFixed(1)))));
+  card.append(cardHead("Trigger overlap between skills", `${lib.overlap_pairs.length} pair(s) at 0.30 similarity or above${names.length > 30 ? "; grid shows 30 skills" : ""}. Overlapping descriptions compete for the same requests.`,
+    tableToggle(holder, () => { const tb = el("table"); tb.append(el("tr", {}, el("th", {text: "Skill A"}), el("th", {text: "Skill B"}), el("th", {class: "num", text: "Similarity"})));
+      lib.overlap_pairs.forEach(p => tb.append(el("tr", {}, el("td", {text: p.a}), el("td", {text: p.b}), el("td", {class: "num", text: p.similarity.toFixed(2)})))); return tb; })), holder);
+  return card;
+}
+function tokensCard(lib) {
+  const entries = Object.entries(lib.metadata_tokens).sort((a, b) => b[1] - a[1]);
+  const max = Math.max(1, ...entries.map(e => e[1]));
+  const card = el("div", {class: "card", style: "flex:1 1 380px"});
+  const bars = el("div", {class: "bars"});
+  for (const [k, v] of entries.slice(0, 25)) {
+    const fill = el("div", {class: "fill", style: `width:calc(${88 * v / max}%);background:var(--s1)`});
+    const track = el("div", {class: "track"}, fill, el("span", {class: "val", style: `left:calc(${88 * v / max}%)`, text: fmt(v)}));
+    bindTip(track, () => [el("b", {text: `~${fmt(v)} tokens`}), el("div", {text: k})]);
+    bars.append(el("div", {class: "bar-row"}, el("div", {class: "name", title: k, text: k}), track));
+  }
+  card.append(cardHead("Always-loaded description cost", `~${fmt(lib.metadata_tokens_total)} tokens of name + description sit in context every session${entries.length > 25 ? " (top 25 shown)" : ""}.`,
+    tableToggle(bars, () => { const tb = el("table"); tb.append(el("tr", {}, el("th", {text: "Skill"}), el("th", {class: "num", text: "Tokens"}))); entries.forEach(([k, v]) => tb.append(el("tr", {}, el("td", {text: k}), el("td", {class: "num", text: fmt(v)})))); return tb; })), bars);
+  return card;
+}
+function triggerCard(tt) {
+  const card = el("div", {class: "card"}, cardHead("Trigger routing test", `A model picked a skill for ${tt.skills_tested} skills' generated requests (${tt.llm_calls} model calls). Rows lost requests to the columns.`));
+  const pairs = [];
+  for (const [a, m] of Object.entries(tt.trigger_matrix)) for (const [b, n] of Object.entries(m)) pairs.push([a, b, n]);
+  if (!pairs.length) { card.append(el("div", {class: "empty-state", text: "No skill lost a request to another skill."})); return card; }
+  const t = el("table"); t.append(el("tr", {}, el("th", {text: "Skill"}), el("th", {text: "Request went to"}), el("th", {class: "num", text: "Times"})));
+  pairs.sort((x, y) => y[2] - x[2]).forEach(([a, b, n]) => t.append(el("tr", {}, el("td", {text: a}), el("td", {text: b}), el("td", {class: "num", text: String(n)}))));
+  card.append(t);
+  return card;
+}
+function chainsCard(lib) {
+  const card = el("div", {class: "card"}, cardHead("Cross-skill privilege chains", "SkillGuard scan-set: risky combinations across skills, e.g. one reads secrets while another posts to the network."));
+  if (lib.privilege_chain_status !== "ok") card.append(el("div", {class: "empty-state", text: `Not run: ${lib.privilege_chain_reason || lib.privilege_chain_status}`}));
+  else if (!lib.privilege_chains.length) card.append(el("div", {class: "empty-state", text: "No chains found."}));
+  else { const t = el("table"); t.append(el("tr", {}, ["Severity", "Rule", "Detail"].map(h => el("th", {text: h}))));
+    lib.privilege_chains.forEach(c => t.append(el("tr", {}, el("td", {}, sevBadge((c.severity || "high").toLowerCase())), el("td", {class: "mono", text: c.rule || ""}), el("td", {text: c.message || ""})))); card.append(t); }
+  return card;
+}
+
+// ================================================================= compare view
+function compareView() {
+  const C = D.compare, wrap = el("div");
+  const labels = C.labels, names = C.names, S = ["--s1", "--s2", "--s3"];
+  const res = labels.map((l, i) => byKey[C.rels[i]]);
+  // grouped bars: one group per score, one bar per skill
+  const metrics = [["Security", "security"], ["Structure & quality", "quality"], ["Reputation", "reputation"], ["Live", "live"]];
+  const card = el("div", {class: "card"});
+  const legend = el("div", {class: "legend", style: "margin:0 0 10px"}, labels.map((l, i) => el("span", {}, el("i", {style: `background:${css(S[i])}`}), `${l}: ${names[i]}`)));
+  const bars = el("div", {class: "bars"});
+  for (const [label, key] of metrics) {
+    bars.append(el("div", {style: "font-size:12px;color:var(--ink-2);margin-top:10px", text: label}));
+    res.forEach((r, i) => {
+      const v = r.scores[key];
+      const track = el("div", {class: "track"}, v == null ? el("span", {class: "val muted", style: "left:0;padding-left:0", text: "not measured"}) :
+        [el("div", {class: "fill", style: `width:${0.85 * v}%;background:${css(S[i])}`}), el("span", {class: "val", style: `left:${0.85 * v}%`, text: fmt(v)})]);
+      bindTip(track, () => [el("b", {text: v == null ? "—" : fmt(v)}), el("div", {text: `${labels[i]}: ${names[i]} · ${label}`})]);
+      bars.append(el("div", {class: "bar-row"}, el("div", {class: "name", text: `${labels[i]} · ${res[i].verdict}`}), track));
+    });
+  }
+  card.append(cardHead("Side by side", "Same tools, same settings, run against each skill.", tableToggle(bars, () => {
+    const t = el("table"); t.append(el("tr", {}, el("th", {text: "Score"}), labels.map((l, i) => el("th", {class: "num", text: `${l}: ${names[i]}`}))));
+    for (const [label, key] of metrics) t.append(el("tr", {}, el("td", {text: label}), res.map(r => el("td", {class: "num", text: r.scores[key] == null ? "—" : fmt(r.scores[key])}))));
+    t.append(el("tr", {}, el("td", {text: "Verdict"}), res.map(r => el("td", {class: "num", text: r.verdict}))));
+    return t;
+  })), legend, bars);
+  wrap.append(card);
+
+  const tiles = [statTile(`Description similarity ${labels[0]}↔${labels[1]}`, null), statTile(`Instruction similarity ${labels[0]}↔${labels[1]}`, null)];
+  tiles[0].querySelector(".value").textContent = C.description_similarity[0][1].toFixed(2);
+  tiles[1].querySelector(".value").textContent = C.body_similarity[0][1].toFixed(2);
+  const extra = [];
+  if (C.merge_coverage) {
+    const m = C.merge_coverage;
+    extra.push(statTile(`${labels[2]} keeps of ${labels[0]}-only rules`, null, null, null, `${Math.round(m.from_a * 100)}% of all ${labels[0]} rules`),
+      statTile(`${labels[2]} keeps of ${labels[1]}-only rules`, null, null, null, `${Math.round(m.from_b * 100)}% of all ${labels[1]} rules`));
+    extra[0].querySelector(".value").textContent = `${Math.round(m.only_a_kept * 100)}%`;
+    extra[1].querySelector(".value").textContent = `${Math.round(m.only_b_kept * 100)}%`;
+  } else {
+    extra.push(statTile("Conflicting rules", C.conflicts.length, C.conflicts.length ? "--warning" : null, C.conflicts.length ? "!" : null, "Same rule, different numbers"),
+      statTile("Shared rules", C.shared.length));
+  }
+  wrap.append(el("div", {class: "grid4", style: "margin-bottom:16px"}, ...tiles, ...extra));
+
+  if (C.conflicts.length) {
+    const m = C.merge_coverage;
+    const t = el("table"); t.append(el("tr", {}, el("th", {text: `${labels[0]}: ${names[0]}`}), el("th", {text: `${labels[1]}: ${names[1]}`}),
+      m ? el("th", {text: `${labels[2]}: ${names[2]} (merge)`}) : null));
+    (m ? m.conflict_resolution : C.conflicts).forEach(c => t.append(el("tr", {}, el("td", {text: c.a}), el("td", {text: c.b}),
+      m ? el("td", {text: c.c || "✕ dropped both"}) : null)));
+    wrap.append(el("div", {class: "card"}, cardHead("Conflicts to resolve before merging", m ? "Matching rules that disagree on a number, and what the merge kept." : "Matching rules that disagree on a number. Keep one, delete the other."), t));
+  }
+  if (C.merge_coverage && (C.merge_coverage.dropped_a.length || C.merge_coverage.dropped_b.length)) {
+    const m = C.merge_coverage;
+    const lst = (title, items) => el("div", {}, el("h3", {text: `${title} (${items.length})`}), items.length ? items.map(u => el("div", {class: "unit"}, el("div", {class: "sec", text: u.section}), u.text)) : el("div", {class: "empty-state", text: "None"}));
+    wrap.append(el("div", {class: "card"}, cardHead(`Left out of ${labels[2]}`, "Unique rules from each source that the merge does not contain. Check each was dropped on purpose."),
+      el("div", {class: "cols3"}, lst(`From ${labels[0]}`, m.dropped_a), lst(`From ${labels[1]}`, m.dropped_b), el("div"))));
+  }
+  const col = (title, items, key = "text") => el("div", {}, el("h3", {text: `${title} (${items.length})`}),
+    items.length ? items.map(u => el("div", {class: "unit"}, el("div", {class: "sec", text: u.section || u.section_a || ""}), u[key] || u.a)) : el("div", {class: "empty-state", text: "None"}));
+  wrap.append(el("div", {class: "card"}, cardHead("Instruction-level diff", "Each list item or sentence matched across the two skills. The middle column is what both already say."),
+    el("div", {class: "cols3"}, col(`Only in ${labels[0]}`, C.only_a), col("In both", C.shared, "a"), col(`Only in ${labels[1]}`, C.only_b))));
+  const dcard = el("div", {class: "card"}, cardHead("Descriptions (the trigger)", "Agents choose skills from these alone. A merge should end with one."));
+  const dl = el("dl", {class: "kv"}); labels.forEach((l, i) => dl.append(el("dt", {text: `${l}: ${names[i]}`}), el("dd", {text: C.descriptions[i] || "(none)"})));
+  dcard.append(dl); wrap.append(dcard);
+  return wrap;
+}
+
+// ================================================================= tools appendix
+function toolsAppendix() {
+  const card = el("div", {class: "card"}, cardHead("Tool inventory", "What this machine had available for this run."));
+  const t = el("table");
+  t.append(el("tr", {}, ["Tool", "Kind", "Ran this time", "Opt-in", "How to enable"].map(h => el("th", {text: h}))));
+  for (const x of D.tools) t.append(el("tr", {},
+    el("td", {}, x.homepage ? el("a", {href: x.homepage, target: "_blank", rel: "noopener noreferrer", text: x.display}) : x.display, el("div", {class: "muted", style: "font-size:12px", text: x.description})),
+    el("td", {class: "muted", text: KIND[x.kind] || x.kind}),
+    el("td", {}, el("span", {class: "status"}, el("span", {class: "dot", style: `background:${x.will_run ? "var(--good)" : "var(--low)"}`}), x.will_run ? "Yes" : "No")),
+    el("td", {class: "muted", text: x.opt_in ? "--" + (x.opt_in === "upload" ? "allow-upload" : x.opt_in) : "—"}),
+    el("td", {class: "mono", text: x.will_run ? "" : (x.why_not || x.install)})));
+  card.append(el("div", {style: "overflow-x:auto"}, t));
+  return card;
+}
+
+// ================================================================= routing
+let detailHolder;
+function openSkill(r) {
+  detailHolder.replaceChildren(D.mode === "single" ? "" : el("div", {class: "filters"}, el("button", {onclick: () => showTab(D.mode === "compare" ? "compare" : "overview")}, "← Back"),
+    el("select", {"aria-label": "Skill", onchange: e => openSkill(byKey[e.target.value])}, D.results.map(x => el("option", {value: x.skill.rel || x.skill.name, selected: x === r, text: x.skill.rel || x.skill.name})))),
+    skillDetail(r));
+  showTab("skill");
+  window.scrollTo({top: 0});
+}
+const panes = {};
+let tabBar;
+function showTab(id) {
+  for (const [k, p] of Object.entries(panes)) p.classList.toggle("hidden", k !== id);
+  tabBar.querySelectorAll("button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === id)));
+}
+(function init() {
+  tabBar = el("div", {class: "tabs", role: "tablist"});
+  detailHolder = el("div");
+  const tabs = [];
+  if (D.mode === "compare") tabs.push(["compare", "Comparison", compareView()]);
+  if (D.mode !== "single") tabs.push(["overview", D.mode === "compare" ? "All skills" : "Library overview", libraryView()]);
+  tabs.push(["skill", D.mode === "single" ? "Skill" : "Skill detail", detailHolder]);
+  tabs.push(["tools", "Tools", toolsAppendix()]);
+  for (const [id, label, node] of tabs) {
+    panes[id] = el("div", {}, node);
+    tabBar.append(el("button", {role: "tab", "data-tab": id, onclick: () => id === "skill" && !detailHolder.firstChild ? openSkill(D.results[0]) : showTab(id)}, label));
+    app.append(panes[id]);
+  }
+  app.prepend(tabBar);
+  if (D.mode === "single") { openSkill(D.results[0]); } else showTab(tabs[0][0]);
+})();
+</script>
+</body>
+</html>
