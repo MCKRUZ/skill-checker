@@ -40,8 +40,9 @@ class Settings:
         return self.store.get_setting(key, DEFAULTS[key])
 
     def update(self, changes: dict) -> dict:
-        for key, value in changes.items():
-            self.store.set_setting(key, self._validate(key, value))
+        valid = {key: self._validate(key, value) for key, value in changes.items()}  # all or nothing
+        for key, value in valid.items():
+            self.store.set_setting(key, value)
         return self.all()
 
     @staticmethod

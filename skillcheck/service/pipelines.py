@@ -102,8 +102,8 @@ class Pipelines:
                 installed = self.installs.install(version["id"])
                 steps.append({"kind": "install", "version_id": version["id"], "install_id": installed["id"],
                               "target_path": installed["target_path"]})
-        except ApiError as e:
-            steps.append({"kind": "error", "error": str(e)})
+        except Exception as e:  # one skill's failure ends its workflow, not the whole run
+            steps.append({"kind": "error", "error": str(e) if isinstance(e, ApiError) else f"{type(e).__name__}: {e}"})
             outcome = "error"
         row = self.store.update("pipelines", pid, {"status": outcome, "steps": steps, "finished_at": now()})
         job.emit("skill.changed", {"skill_id": skill_id})

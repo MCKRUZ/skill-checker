@@ -87,6 +87,13 @@ class Improver:
                     new_version = self.workspace.add_version(
                         skill["id"], workdir, created_by=maker.id, parent_id=version_id,
                         note=_note(f"Improved by {maker.display}", result))
+        except BaseException as e:
+            # The skill must not stay "improving", nor the make "running", until the app restarts.
+            self.store.update("skills", skill["id"], {"stage": STAGE_FOR_VERDICT.get(check["verdict"], "needs_review"),
+                                                      "updated_at": now()})
+            self._finish_row(make_id, MakeResult(False, error=f"{type(e).__name__}: {e}"), None)
+            job.emit("skill.changed", {"skill_id": skill["id"]})
+            raise
         finally:
             shutil.rmtree(workdir.parent, ignore_errors=True)
         stage = "imported" if new_version else STAGE_FOR_VERDICT.get(check["verdict"], "needs_review")

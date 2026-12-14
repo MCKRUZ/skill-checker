@@ -63,7 +63,7 @@ def make_handler(service: Service, channel: BroadcastChannel, token: str):
         def _authorized(self) -> bool:
             q = parse_qs(urlparse(self.path).query)
             given = self.headers.get("X-Skillcheck-Token") or (q.get("token") or [""])[0]
-            return secrets.compare_digest(given, token)
+            return secrets.compare_digest(given.encode("utf-8", "replace"), token.encode("utf-8"))
 
         def _json(self, code: int, body: dict) -> None:
             data = json.dumps(body, default=str).encode("utf-8")
@@ -85,7 +85,13 @@ def make_handler(service: Service, channel: BroadcastChannel, token: str):
             if urlparse(self.path).path != "/rpc" or not self._authorized():
                 self._json(403, {"error": {"message": "forbidden", "type": "auth"}})
                 return
-            length = min(int(self.headers.get("Content-Length") or 0), 1_000_000)
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = -1
+            if not 0 <= length <= 1_000_000:
+                self._json(400, {"error": {"message": "bad Content-Length", "type": "protocol"}})
+                return
             try:
                 msg = json.loads(self.rfile.read(length) or b"{}")
             except ValueError:
