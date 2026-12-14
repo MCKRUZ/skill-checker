@@ -56,12 +56,14 @@ def digest(folder: Path) -> str:
     return h.hexdigest()
 
 
-def copy_skill(src: Path, dest: Path) -> list[str]:
-    """Copy a skill folder as `walk_skill` sees it into `dest`, which must not exist yet or be an empty folder
-    the caller made. The paths it skipped are returned so the caller can record them."""
+def copy_skill(src: Path, dest: Path, claimed: bool = False) -> list[str]:
+    """Copy a skill folder as `walk_skill` sees it into `dest`, which must not exist yet, so two writers can never
+    share it; `claimed` means the caller has just created `dest` itself and it is empty. The paths it skipped are
+    returned so the caller can record them."""
     skipped: list[str] = []
-    dest.mkdir(parents=True, exist_ok=True)
-    if any(dest.iterdir()):
+    if not claimed:
+        dest.mkdir(parents=True, exist_ok=False)
+    elif any(dest.iterdir()):
         raise FileExistsError(f"Not an empty folder: {dest}")
     for rel, p, kind in walk_skill(src):
         if kind == "skipped":

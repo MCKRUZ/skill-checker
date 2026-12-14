@@ -47,6 +47,15 @@ class CopySkillTest(unittest.TestCase):
         self.assertEqual(copied, ["SKILL.md", "fine (v2).md"])
         self.assertEqual(sorted(skipped), ["100%", "R&D notes.md"])
 
+    def test_a_copy_never_lands_in_an_existing_folder_unless_the_caller_claimed_it(self):
+        # Two writers picking the same new version folder must not both copy into it.
+        taken = self.tmp / "v2" / "tidy"
+        taken.mkdir(parents=True)
+        with self.assertRaises(FileExistsError):
+            copy_skill(self.src, taken)
+        copy_skill(self.src, taken, claimed=True)
+        self.assertTrue((taken / "SKILL.md").is_file())
+
     def test_the_workspace_folder_name_has_no_cmd_syntax(self):
         self.assertEqual(safe_folder_name("R&D^skill%x!"), "R_D_skill_x_")
         self.assertEqual(safe_folder_name("pdf-forms"), "pdf-forms")

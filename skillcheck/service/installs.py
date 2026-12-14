@@ -121,7 +121,7 @@ class Installs:
             kept = f"; what was there before is in {backup}" if backup else ""
             raise ApiError(f"{target} appeared during the install and was left alone{kept}") from None
         try:
-            copy_skill(self.workspace.version_dir(version), target)
+            copy_skill(self.workspace.version_dir(version), target, claimed=True)
         except BaseException:
             # Our own half-written copy goes; whatever was there before comes back.
             shutil.rmtree(target, ignore_errors=True)

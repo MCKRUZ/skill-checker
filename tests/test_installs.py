@@ -140,8 +140,7 @@ class InstallsTest(unittest.TestCase):
         (self.target() / "SKILL.md").write_text("the user's own tidy skill\n", encoding="utf-8")
         self.checked("PASS")
 
-        def broken_copy(src, dest):
-            dest.mkdir(parents=True, exist_ok=True)
+        def broken_copy(src, dest, claimed=False):
             (dest / "half.md").write_text("half", encoding="utf-8")
             raise OSError("disk full")
 
