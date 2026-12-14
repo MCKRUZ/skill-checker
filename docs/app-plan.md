@@ -109,6 +109,11 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   * Recorded, not fixed: `skills.import` claims no skill while it runs; recovery picks the newest checked version
     for the stage; install doesn't re-check the version digest. Rust unit tests compile but did not run (Avast
     holds the test exe).
+* 01:30–01:40 – Review round 2: SkillEvaluator could still find a batch shim on PATH for a skill with cmd
+  syntax in its names (it now runs with no shims at all), and re-import hashed files the copy skips, so an
+  unchanged skill gained a version each time (hash and copy now share one walk); an install no longer removes a
+  folder that appeared after its preview (3f35e0b). Round 3: nothing important; a copy guard loosened in round 2
+  is back (1de812c). Summary for Matt: `docs/morning-summary-2026-12-14.md`.
 * Not verified: the real desktop window. Avast's auto-sandbox virtualizes each newly built unsigned .exe
   (`AvastSvc.log`: "File is succesfully marked for virtualization" for `debug\skillcheck.exe` at 00:55 and the
   tauri build script at 00:52), and the process never starts. `tauri build` and `tauri dev` are untested for the
