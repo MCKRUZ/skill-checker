@@ -24,6 +24,7 @@ import { HistoryView } from './history-view';
 import { InstallPanel } from './install-panel';
 import { ReportView } from './report-view';
 import { UsagePanel } from './usage-panel';
+import { ReorgPanel } from './reorg-panel';
 import { offeredPlan, pickVersion } from './version-pick';
 
 type Tab = 'report' | 'files' | 'versions' | 'history';
@@ -40,6 +41,7 @@ type Tab = 'report' | 'files' | 'versions' | 'history';
     HistoryView,
     InstallPanel,
     UsagePanel,
+    ReorgPanel,
     AgoPipe,
     StagePipe,
     OutcomePipe,

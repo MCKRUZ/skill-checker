@@ -26,6 +26,9 @@ import { VerdictBadge } from '../../shared/verdict-badge';
           <span class="tag where" [class.project]="t.whereKey !== 'global'">{{ t.where }}</span>
         }
         <span class="tag">{{ t.from }}</span>
+        @if (s.returned) {
+          <span class="tag back" title="Retired, but back in your skills folder">Back in skills folder</span>
+        }
       </div>
       @if (use()) {
         <div class="use faint" [class.idle]="!s.usage">{{ use() }}</div>
@@ -109,6 +112,9 @@ import { VerdictBadge } from '../../shared/verdict-badge';
       flex-wrap: wrap;
       gap: 4px;
       margin-top: 4px;
+    }
+    .tag.back {
+      color: var(--critical-ink);
     }
     .use {
       margin-top: 5px;

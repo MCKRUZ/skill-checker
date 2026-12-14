@@ -27,6 +27,7 @@ const own = skill('tidy', { applies: 'global', via: 'own' });
 const plug = skill('deep-plan', { applies: 'global', via: 'plugin', plugin: 'deep-plan@pl' });
 const proj = skill('rota', { applies: 'project', project: 'C:\\Repos\\RotasAI', via: 'project' });
 const gh = skill('pdf', { type: 'github', owner: 'anthropics', repo: 'skills' });
+const gone = skill('old', { applies: 'retired', via: 'own' });
 const all = [own, plug, proj, gh];
 const none = { text: '', where: '', from: '', used: '' };
 const NOW = Date.parse('2026-12-14T12:00:00Z');
@@ -78,6 +79,15 @@ describe('board filter', () => {
       ['none', 'Not loaded by Claude Code', 1],
     ]);
     expect(fromOptions(all).map((o) => o.value)).toEqual(['own', 'plugin', 'project', 'github']);
+  });
+
+  it('should list retired skills after the projects and before skills Claude Code never loaded', () => {
+    expect(whereOptions([...all, gone]).map((o) => [o.value, o.label])).toEqual([
+      ['global', 'Global'],
+      ['project:C:\\Repos\\RotasAI', 'RotasAI'],
+      ['retired', 'Retired'],
+      ['none', 'Not loaded by Claude Code'],
+    ]);
   });
 
   it('should keep skills by how recently they ran, counting never-run skills as unused', () => {

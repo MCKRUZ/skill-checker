@@ -50,12 +50,19 @@ CREATE TABLE IF NOT EXISTS usage_events (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, at TEXT NOT NULL,
     cwd TEXT NOT NULL DEFAULT '', session TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS reorg_changes (
+    id TEXT PRIMARY KEY, skill_id TEXT NOT NULL REFERENCES skills(id) ON DELETE CASCADE, action TEXT NOT NULL,
+    mode TEXT NOT NULL DEFAULT '', project TEXT NOT NULL DEFAULT '', steps_json TEXT NOT NULL,
+    texts_json TEXT NOT NULL DEFAULT '[]', before_json TEXT NOT NULL, after_json TEXT NOT NULL, at TEXT NOT NULL,
+    undone_at TEXT
+);
 CREATE TABLE IF NOT EXISTS usage_files (
     path TEXT PRIMARY KEY, size INTEGER NOT NULL, mtime INTEGER NOT NULL, read_to INTEGER NOT NULL
 );
 """
 
-JSON_COLUMNS = {"origin_json", "scores_json", "reasons_json", "options_json", "policy_json", "steps_json"}
+JSON_COLUMNS = {"origin_json", "scores_json", "reasons_json", "options_json", "policy_json", "steps_json",
+                "texts_json", "before_json", "after_json"}
 
 
 def now() -> str:

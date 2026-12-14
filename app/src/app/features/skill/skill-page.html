@@ -69,6 +69,7 @@
         <button class="btn ghost" (click)="remove()" [disabled]="!!job()">Remove</button>
       </div>
     </div>
+    <sc-reorg-panel class="reorg" [skill]="s" />
 
     @if (installPlan(); as plan) {
       <sc-install-panel

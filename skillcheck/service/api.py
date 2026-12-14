@@ -20,6 +20,7 @@ from .recipes import Recipes
 from .pipelines import Pipelines
 from .protocol import ApiError, Channel
 from .recovery import recover
+from .reorg import ACTIONS, MODES, Reorg
 from .settings import Settings
 from .store import Store
 from .toolsetup import install as install_tool, installable
@@ -56,6 +57,7 @@ class Service:
         self.pipelines = Pipelines(self.store, self.workspace, self.checks, self.improver, self.settings,
                                    self.installs)
         user_home = claude_home or Path.home()
+        self.reorg = Reorg(self.store, self.workspace, self.installs, user_home, self.home)
         self.usage = Usage(self.store, user_home / ".claude" / "projects",
                            loaded=lambda: claude_code.find_skills(user_home))
 
@@ -72,6 +74,10 @@ class Service:
             "discover.search": lambda p: search_skills_sh(need(p, "query")),
             "skills.remove": self.skills_remove,
             "usage.scan": self.usage_scan,
+            "reorg.projects": lambda p: self.reorg.projects(),
+            "reorg.preview": lambda p: self.reorg.preview(need(p, "skill_id"), *self._change(p)),
+            "reorg.apply": self.reorg_apply,
+            "reorg.undo": self.reorg_undo,
             "usage.summary": lambda p: self.usage.summary(self._skill_rows()),
             "checks.start": self.checks_start,
             "checks.report": lambda p: self.checks.report(need(p, "check_id")),
@@ -137,7 +143,8 @@ class Service:
         check = self.checks.latest_for_version(latest["id"]) if latest else None
         pipeline = self.store.one("SELECT * FROM pipelines WHERE skill_id = ? ORDER BY started_at DESC LIMIT 1",
                                   skill["id"])
-        return {**skill, "latest_version": latest, "latest_check": check, "latest_pipeline": pipeline}
+        return {**skill, "latest_version": latest, "latest_check": check, "latest_pipeline": pipeline,
+                "returned": self.reorg.returned(skill)}
 
     def _skill_rows(self) -> list[dict]:
         return self.store.all("SELECT * FROM skills ORDER BY updated_at DESC")
@@ -154,7 +161,8 @@ class Service:
             v["checks"] = self.checks.for_version(v["id"])
         installs = self.store.all("SELECT * FROM installs WHERE skill_id = ? ORDER BY installed_at DESC", skill["id"])
         usage = self.usage.by_skill(self._skill_rows()).get(skill["id"])
-        return {**self._summary(skill), "usage": usage, "versions": versions, "installs": installs,
+        return {**self._summary(skill), "usage": usage, "changes": self.reorg.for_skill(skill["id"]),
+                "versions": versions, "installs": installs,
                 "makes": self.improver.for_skill(skill["id"]), "pipelines": self.pipelines.for_skill(skill["id"])}
 
     def skills_import(self, p: dict) -> dict:
@@ -198,6 +206,42 @@ class Service:
             return running[0]
         return self.jobs.start("usage-scan", "Read skill usage from Claude Code's logs", "usage",
                                self.usage.scan).view()
+
+    @staticmethod
+    def _change(p: dict) -> tuple[str, str | None, str]:
+        action, mode, project = need(p, "action"), p.get("mode") or "copy", p.get("project") or None
+        if action not in ACTIONS or mode not in MODES or (project is not None and not isinstance(project, str)):
+            raise ApiError("Invalid change: action must be retire or move, mode copy or link")
+        return action, project, mode
+
+    def reorg_apply(self, p: dict) -> dict:
+        skill = self.workspace.skill(need(p, "skill_id"))
+        action, project, mode = self._change(p)
+        self._free(skill["id"])
+        title = (f"Retire {skill['name']}" if action == "retire"
+                 else f"Move {skill['name']} into {Path(project or '').name} ({mode})")
+
+        def work(job):
+            change = self.reorg.apply(job, skill["id"], action, project, mode)
+            job.emit("skill.changed", {"skill_id": skill["id"]})
+            return change
+
+        return self.jobs.start("reorg", title, skill["id"], work, claims=[skill["id"]]).view()
+
+    def reorg_undo(self, p: dict) -> dict:
+        change = self.store.one("SELECT * FROM reorg_changes WHERE id = ?", need(p, "change_id"))
+        if not change:
+            raise ApiError("There is no such change to undo.")
+        skill = self.workspace.skill(change["skill_id"])
+        self._free(skill["id"])
+
+        def work(job):
+            undone = self.reorg.undo(job, change["id"])
+            job.emit("skill.changed", {"skill_id": skill["id"]})
+            return undone
+
+        return self.jobs.start("reorg", f"Undo: {change['action']} {skill['name']}", skill["id"], work,
+                               claims=[skill["id"]]).view()
 
     # ------------------------------------------------------------------ checks
     def checks_start(self, p: dict) -> dict:

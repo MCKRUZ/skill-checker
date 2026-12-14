@@ -39,6 +39,11 @@ describe('originTags', () => {
     expect(tags.fromKind).toBe('project');
   });
 
+  it('should label a retired skill, which Claude Code no longer loads', () => {
+    const t = originTags({ type: 'claude-code', applies: 'retired', via: 'own' });
+    expect([t.where, t.whereKey, t.fromKind]).toEqual(['Retired', 'retired', 'own']);
+  });
+
   it('should give no "where" label to skills Claude Code does not load', () => {
     expect(originTags({ type: 'github', owner: 'anthropics', repo: 'skills' })).toEqual({
       where: null,

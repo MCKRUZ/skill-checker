@@ -53,7 +53,7 @@ export function matches(s: SkillSummary, f: BoardFilter, now = Date.now()): bool
   return hay.toLowerCase().includes(q);
 }
 
-/** The "where" choices that some skill has: Global first, then each project by name, then the rest. */
+/** The "where" choices that some skill has: Global, each project by name, Retired, then the rest. */
 export function whereOptions(skills: readonly SkillSummary[]): FilterOption[] {
   const counts = new Map<string, { label: string; count: number }>();
   for (const s of skills) {
@@ -62,7 +62,8 @@ export function whereOptions(skills: readonly SkillSummary[]): FilterOption[] {
     const prev = counts.get(t.whereKey);
     counts.set(t.whereKey, { label, count: (prev?.count ?? 0) + 1 });
   }
-  const rank = (key: string): number => (key === 'global' ? 0 : key === 'none' ? 2 : 1);
+  const RANK: Record<string, number> = { global: 0, retired: 2, none: 3 };
+  const rank = (key: string): number => RANK[key] ?? 1;
   return [...counts.entries()]
     .map(([value, v]) => ({ value, ...v }))
     .sort((a, b) => rank(a.value) - rank(b.value) || a.label.localeCompare(b.label));

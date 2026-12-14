@@ -77,6 +77,36 @@ export interface SkillSummary {
   readonly latest_pipeline: Pipeline | null;
   /** Runs found in Claude Code's session logs; null when none were found. */
   readonly usage?: SkillUsage | null;
+  /** A retired skill that is back in the skills folder (its installer, or a person, put it back). */
+  readonly returned?: boolean;
+}
+
+/** A retire or move, kept so it can be undone. */
+export interface ReorgChange {
+  readonly id: string;
+  readonly skill_id: string;
+  readonly action: 'retire' | 'move';
+  /** copy | link for a move; empty for a retire. */
+  readonly mode: string;
+  readonly project: string;
+  /** What was done, step by step, in plain words. */
+  readonly texts: readonly string[];
+  readonly at: string;
+  readonly undone_at: string | null;
+}
+
+/** What a retire or move would do, made from the folders as they are now. */
+export interface ReorgPreview {
+  readonly allowed: boolean;
+  readonly reason: string;
+  readonly steps: readonly string[];
+  readonly notes: readonly string[];
+}
+
+/** A project Claude Code has opened, where a skill can be moved. */
+export interface ProjectChoice {
+  readonly path: string;
+  readonly name: string;
 }
 
 /** How a skill has been used, from Claude Code's session logs. */
@@ -124,6 +154,7 @@ export interface SkillDetail extends SkillSummary {
   readonly installs: readonly Install[];
   readonly makes: readonly Make[];
   readonly pipelines: readonly Pipeline[];
+  readonly changes: readonly ReorgChange[];
 }
 
 /** One maker run (improve a version, or write a new skill). */

@@ -208,3 +208,22 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   follows the skill), but a retire is not: a retired personal skill would keep the runs Claude Code now gives to
   a same-named project copy, or, if dropped, hand its past to that copy. Retire and move must record when they
   happened, so runs before go to the old place and runs after to the new.
+* 2026-12-14 – Retire and move. A global skill can be retired (taken out of Claude Code's skills folder) or moved
+  into one project, from its page, with a preview of every file step before anything changes and an Undo after
+  (`skillcheck/reorg_ops.py`, `service/reorg.py`, `features/skill/reorg-panel.ts`). Retiring your own folder moves
+  it to skillcheck's archive; retiring a link (a skills-installer pack skill or a link into a project) removes only
+  the link. A move copies by default, as Matt chose: the project gets its own copy and the global entry is retired.
+  Link is offered too, with the warning that OneDrive doesn't sync links, so the skill then works on this PC only;
+  your own folder moved by link goes to `~/.claude/skill-library`, outside OneDrive, and the project links to it.
+  Pack skills are changed only in `~/.claude/skills`; `~/.agents/skills` and the installer's lock are never
+  touched, because 12 other tools read them. Every step that fails rolls back the ones already done. Refused, with
+  the reason shown: plugin skills (a plugin is on or off as a whole), Claude.ai skills, project skills, a skill
+  skillcheck installed (uninstall it first), and a destination that already exists (never overwritten). Each
+  change is recorded with when it happened; usage credit now follows that record, so runs before a retire or move
+  go to the old place and runs after to the new (closes the open point above). A retired skill whose global entry
+  reappears (installer 1.8.1 re-creates pack links on update) is flagged "Back in skills folder".
+  Checks: 13 new engine tests (retire own/pack/link, move by copy and link, rollback, refusals, usage over time);
+  full Python suite 177 OK; Angular 37 tests pass, build clean. Click-through on a fake home only (never Matt's
+  real one): retire, undo, move into a project by copy, re-import (no duplicate row), plugin refusal shown. Fixed
+  in that pass: the preview named a placeholder archive subfolder, and long paths ran outside the panel, which now
+  sits below the page header at full width.

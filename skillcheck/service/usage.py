@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import ctypes
 import sys
+from bisect import bisect_right
 import time
 from collections import Counter
 from contextlib import contextmanager
@@ -117,22 +118,38 @@ class Usage:
         self.store.set_setting("usage.loaded", [{"ref": f.ref, "name": Path(f.rel).name or f.path.name,
                                                  "origin": f.origin} for f in found])
 
-    def _candidates(self, skills: list[dict]) -> list[dict]:
-        imported = {s.get("origin_ref") for s in skills}
-        return skills + [{"id": NOT_IMPORTED + f["ref"], "name": f["name"], "origin": f["origin"]}
-                         for f in self.store.get_setting("usage.loaded", []) if f["ref"] not in imported]
+    def _layouts(self, skills: list[dict]) -> tuple[list[datetime], list[list[dict]]]:
+        """Where each skill was over time. A retire or move changes where Claude Code finds a skill, so a run is
+        matched against the layout in force when it ran: layouts[i] holds after the first i changes."""
+        changes = self.store.all("SELECT skill_id, at, before_json FROM reorg_changes WHERE undone_at IS NULL "
+                                 "ORDER BY at, rowid")
+        layouts = [skills]
+        for c in reversed(changes):
+            earlier = {**c["before"]}
+            layouts.insert(0, [{**s, **earlier} if s["id"] == c["skill_id"] else s for s in layouts[0]])
+        return [_when(c["at"]) for c in changes], layouts
+
+    def _candidates(self, layout: list[dict], known_refs: set) -> list[dict]:
+        live = [s for s in layout if (s.get("origin") or {}).get("applies") != "retired"]
+        return live + [{"id": NOT_IMPORTED + f["ref"], "name": f["name"], "origin": f["origin"]}
+                       for f in self.store.get_setting("usage.loaded", []) if f["ref"] not in known_refs]
 
     # ------------------------------------------------------------------ what the board shows
     def _matched(self, skills: list[dict]) -> tuple[list[tuple[str, dict]], dict[str, Counter], list[dict]]:
         events = self.store.all("SELECT name, kind, at, cwd FROM usage_events")
-        candidates = self._candidates(skills)
-        cache: dict[tuple[str, str], tuple[str, str | None]] = {}
+        times, layouts = self._layouts(skills)
+        known = {s.get("origin_ref") for layout in layouts for s in layout}
+        candidates: dict[int, list[dict]] = {}
+        cache: dict[tuple[str, str, int], tuple[str, str | None]] = {}
         matched: list[tuple[str, dict]] = []
         missed: dict[str, Counter] = {"ambiguous": Counter(), "unmatched": Counter(), "not_imported": Counter()}
         for e in events:
-            key = (e["name"], session_logs.project_of(e["cwd"]))
+            era = bisect_right(times, _when(e["at"])) if times else 0
+            key = (e["name"], session_logs.project_of(e["cwd"]), era)
             if key not in cache:
-                cache[key] = session_logs.resolve(e["name"], e["cwd"], candidates)
+                if era not in candidates:
+                    candidates[era] = self._candidates(layouts[era], known)
+                cache[key] = session_logs.resolve(e["name"], e["cwd"], candidates[era])
             status, skill_id = cache[key]
             if skill_id and skill_id.startswith(NOT_IMPORTED):
                 missed["not_imported"][e["name"]] += 1
