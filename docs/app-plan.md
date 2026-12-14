@@ -132,7 +132,7 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   belongs to the version shown and late replies are dropped (06f4dc3).
 * 02:05 – Closing the app now ends scanners started with `run()`, which never saw a job's cancel and outlived a
   cleanly exiting engine: the runner tracks its children and `serve` stops them all on exit (3e9e959).
-* 02:10–02:30 – Review round 5 (fresh reviewer) on round-4 fixes and the shutdown change. Important: a failed hash
+* 02:05–02:15 – Review round 5 (fresh reviewer) on round-4 fixes and the shutdown change. Important: a failed hash
   or database write after a version's copy left a v<n> folder with no row, blocking every later version of that
   skill; clean-up now covers copy, hash and record, and new or maker-written skills that fail take their folder
   with them (4129630). Also fixed: git and gh calls in GitHub import and the reputation check now go through the
@@ -140,3 +140,9 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   any failure; a stopped clone no longer leaves a broken folder in the download cache (b0accf1). Recorded, not
   fixed (nits): a child started after shutdown's snapshot, serial kills at shutdown, a hidden install offer that
   reappears (the server re-checks it), a remove racing an import.
+* 02:15–02:25 – Review round 6 (round 2 of this set): Windows skips read-only files in
+  `shutil.rmtree(ignore_errors=True)` without a word, so the stopped-clone clean-up did nothing for git's pack
+  files, and a failed install's rollback nested the user's own folder inside its leftover copy (reproduced). One
+  `runner.remove_tree` now clears the flag and reports whether the folder is gone; installs, clones and the improve
+  step stop with a clear error when it is not; an AST test forbids rmtree elsewhere (90f13cb). A test fake had made
+  a stray `HEAD` folder in the repo while the fix was missing; removed, and the fake narrowed (02a24c7).

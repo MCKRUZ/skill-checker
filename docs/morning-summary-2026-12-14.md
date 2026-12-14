@@ -32,7 +32,7 @@ deliberately weak test skill:
   never deleted, and uninstalling undoes one step at a time, back to your own original folder. Tested against a
   scratch folder only; nothing was written to your real skills folder.
 - **Tool recipes.** A new checker or maker can be added with a small JSON file, no code needed.
-- **Tests.** 127 Python tests and 19 Angular tests pass, and the Angular build succeeds.
+- **Tests.** 130 Python tests and 19 Angular tests pass, and the Angular build succeeds.
 - **Closing the app** now also ends any scanner or GitHub download still running, with everything it started.
 
 ## Bugs found by using it, now fixed
@@ -50,7 +50,8 @@ Each important finding was reproduced with a failing test, then fixed.
 - **Round 1:** two reviewers, one looking for gaps and one for security.
 - **Rounds 2 and 3:** the security reviewer only, checking the fixes.
 - **Round 4:** a fresh reviewer, checking the later fixes.
-- **Round 5:** another fresh reviewer, checking round 4's fixes and the shutdown change.
+- **Round 5:** another fresh reviewer, checking round 4's fixes and the shutdown change, then two shorter
+  rounds on the fixes it led to.
 
 The main fixes:
 - A skill whose file names contain `&` or `%` could have made Windows run part of the name as a command.
@@ -60,6 +61,9 @@ The main fixes:
 - Two imports of the same skill at once could both create it, or race an improve on it.
 - A failure while saving a new version (for example Avast locking a just-copied file) left a folder behind that
   made every later version of that skill fail.
+- Windows quietly skipped read-only files when deleting a folder. If an install failed, your own skill could
+  end up inside the leftover copy instead of back in its place. Deletes now handle read-only files, and an
+  install that can't clean up stops and tells you where your folder is.
 
 ## One unplanned Claude call
 
