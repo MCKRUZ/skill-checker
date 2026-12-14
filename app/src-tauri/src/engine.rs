@@ -10,13 +10,18 @@ use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 use tokio::sync::oneshot;
 
 type Reply = Result<Value, String>;
-type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<Reply>>>>;
+/// Requests waiting for a reply, each tagged with the engine generation it was sent to.
+type Pending = Arc<Mutex<HashMap<u64, (u64, oneshot::Sender<Reply>)>>>;
+
+/// How long the engine gets to cancel its jobs and close its database before its process tree is ended.
+const SHUTDOWN_GRACE: Duration = Duration::from_secs(10);
 
 #[derive(Debug, PartialEq)]
 pub enum Line {
@@ -56,11 +61,17 @@ pub struct Engine {
     running: Mutex<Option<Running>>,
     pending: Pending,
     next_id: AtomicU64,
+    generation: AtomicU64,
 }
 
 impl Engine {
     pub fn new() -> Self {
-        Self { running: Mutex::new(None), pending: Arc::new(Mutex::new(HashMap::new())), next_id: AtomicU64::new(1) }
+        Self {
+            running: Mutex::new(None),
+            pending: Arc::new(Mutex::new(HashMap::new())),
+            next_id: AtomicU64::new(1),
+            generation: AtomicU64::new(0),
+        }
     }
 
     pub fn start(&self, app: &AppHandle) -> Result<(), String> {
@@ -84,13 +95,14 @@ impl Engine {
         let stderr = child.stderr.take().ok_or("engine stderr unavailable")?;
         let stdin = child.stdin.take().ok_or("engine stdin unavailable")?;
 
+        let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         let pending = Arc::clone(&self.pending);
         let out_app = app.clone();
         std::thread::spawn(move || {
             for line in BufReader::new(stdout).lines().map_while(Result::ok) {
                 match parse_line(&line) {
                     Line::Reply { id, reply } => {
-                        if let Some(tx) = pending.lock().expect("pending lock").remove(&id) {
+                        if let Some((_, tx)) = pending.lock().expect("pending lock").remove(&id) {
                             let _ = tx.send(reply);
                         }
                     }
@@ -100,7 +112,8 @@ impl Engine {
                     Line::Invalid => log::warn!("engine wrote a non-protocol line: {line}"),
                 }
             }
-            for (_, tx) in pending.lock().expect("pending lock").drain() {
+            // Only this engine's requests fail; a restarted engine may already have requests of its own.
+            for tx in take_generation(&pending, generation) {
                 let _ = tx.send(Err("The engine stopped".into()));
             }
             let _ = out_app.emit("engine-exit", json!({}));
@@ -119,7 +132,8 @@ impl Engine {
     pub async fn call(&self, method: &str, params: Value) -> Reply {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = oneshot::channel();
-        self.pending.lock().expect("pending lock").insert(id, tx);
+        let generation = self.generation.load(Ordering::SeqCst);
+        self.pending.lock().expect("pending lock").insert(id, (generation, tx));
         let line = json!({ "id": id, "method": method, "params": params }).to_string() + "\n";
         let written = {
             let mut guard = self.running.lock().expect("running lock");
@@ -136,12 +150,51 @@ impl Engine {
     }
 
     pub fn stop(&self) {
-        if let Some(mut r) = self.running.lock().expect("running lock").take() {
-            drop(r.stdin); // closing stdin asks the engine to exit cleanly
-            let _ = r.child.kill();
-            let _ = r.child.wait();
+        if let Some(r) = self.running.lock().expect("running lock").take() {
+            shutdown(r.child, r.stdin, SHUTDOWN_GRACE);
         }
     }
+}
+
+/// Remove and return the reply channels of requests sent to one engine generation.
+fn take_generation(pending: &Pending, generation: u64) -> Vec<oneshot::Sender<Reply>> {
+    let mut map = pending.lock().expect("pending lock");
+    let ids: Vec<u64> = map.iter().filter(|(_, (g, _))| *g == generation).map(|(id, _)| *id).collect();
+    ids.into_iter().filter_map(|id| map.remove(&id)).map(|(_, tx)| tx).collect()
+}
+
+/// Close the engine's stdin, which asks it to cancel its jobs (ending their process trees) and close its
+/// database, and wait up to `grace` for it to exit. Then end its whole process tree: on Windows the virtualenv's
+/// python.exe is a launcher with the real interpreter as its child, and `Child::kill` ends only the launcher.
+/// Returns true when the engine exited by itself.
+fn shutdown(mut child: Child, stdin: ChildStdin, grace: Duration) -> bool {
+    drop(stdin);
+    let deadline = Instant::now() + grace;
+    while Instant::now() < deadline {
+        match child.try_wait() {
+            Ok(Some(_)) => return true,
+            Ok(None) => std::thread::sleep(Duration::from_millis(50)),
+            Err(_) => break,
+        }
+    }
+    kill_tree(&mut child);
+    let _ = child.wait();
+    false
+}
+
+fn kill_tree(child: &mut Child) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let _ = Command::new("taskkill")
+            .args(["/T", "/F", "/PID", &child.id().to_string()])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW)
+            .status();
+    }
+    let _ = child.kill();
 }
 
 /// Which program runs the engine. `SKILLCHECK_ENGINE_PYTHON` overrides; debug builds use the repo's virtualenv;
@@ -189,6 +242,48 @@ mod tests {
     fn event_lines_go_to_the_ui() {
         let line = r#"{"event":"check.tool_done","data":{"tool":"cisco"}}"#;
         assert_eq!(parse_line(line), Line::Event(serde_json::from_str(line).unwrap()));
+    }
+
+    #[test]
+    fn only_the_stopped_engines_requests_are_failed() {
+        let pending: Pending = Arc::new(Mutex::new(HashMap::new()));
+        let (old_tx, _old_rx) = oneshot::channel();
+        let (new_tx, _new_rx) = oneshot::channel();
+        pending.lock().unwrap().insert(1, (1, old_tx));
+        pending.lock().unwrap().insert(2, (2, new_tx));
+        assert_eq!(take_generation(&pending, 1).len(), 1);
+        assert!(pending.lock().unwrap().contains_key(&2));
+    }
+
+    #[cfg(windows)]
+    fn piped(program: &str, args: &[&str]) -> (Child, ChildStdin) {
+        use std::os::windows::process::CommandExt;
+        let mut child = Command::new(program)
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(0x0800_0000)
+            .spawn()
+            .expect("spawn");
+        let stdin = child.stdin.take().unwrap();
+        (child, stdin)
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn an_engine_that_exits_when_stdin_closes_is_not_killed() {
+        let (child, stdin) = piped("findstr", &["x"]);
+        assert!(shutdown(child, stdin, Duration::from_secs(10)));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn an_engine_that_ignores_stdin_is_ended_after_the_grace_period() {
+        let (child, stdin) = piped("cmd", &["/c", "ping -n 30 127.0.0.1"]);
+        let started = Instant::now();
+        assert!(!shutdown(child, stdin, Duration::from_millis(300)));
+        assert!(started.elapsed() < Duration::from_secs(10));
     }
 
     #[test]
