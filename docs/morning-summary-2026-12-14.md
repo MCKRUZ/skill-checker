@@ -32,7 +32,8 @@ deliberately weak test skill:
   never deleted, and uninstalling undoes one step at a time, back to your own original folder. Tested against a
   scratch folder only; nothing was written to your real skills folder.
 - **Tool recipes.** A new checker or maker can be added with a small JSON file, no code needed.
-- **Tests.** 117 Python tests and 18 Angular tests pass, and the Angular build succeeds.
+- **Tests.** 127 Python tests and 19 Angular tests pass, and the Angular build succeeds.
+- **Closing the app** now also ends any scanner or GitHub download still running, with everything it started.
 
 ## Bugs found by using it, now fixed
 
@@ -40,13 +41,16 @@ deliberately weak test skill:
   "Install" offered the version Claude had just replaced. The page now follows the newest version, unless you
   picked an older one.
 - A re-import didn't appear until the page was reloaded: the page heard only the last of two quick updates.
+- The install panel could offer a different version from the one on screen, and a slow reply could replace a
+  newer one. The panel now belongs to the version shown, and late replies are ignored.
 
 ## Security review
 
 Each important finding was reproduced with a failing test, then fixed.
 - **Round 1:** two reviewers, one looking for gaps and one for security.
 - **Rounds 2 and 3:** the security reviewer only, checking the fixes.
-- **Round 4:** a fresh reviewer, checking the later fixes (result at the end of this file).
+- **Round 4:** a fresh reviewer, checking the later fixes.
+- **Round 5:** another fresh reviewer, checking round 4's fixes and the shutdown change.
 
 The main fixes:
 - A skill whose file names contain `&` or `%` could have made Windows run part of the name as a command.
@@ -54,17 +58,25 @@ The main fixes:
 - Copying a skill followed links that point outside it.
 - Repeated installs could lose the way back to your own folder.
 - Two imports of the same skill at once could both create it, or race an improve on it.
+- A failure while saving a new version (for example Avast locking a just-copied file) left a folder behind that
+  made every later version of that skill fail.
+
+## One unplanned Claude call
+
+A test meant to fake the Claude call missed after I changed how the prompt is sent. One real call went out with
+the test's deliberately hostile prompt (it asks Claude to delete your home folder). The helper ran with no
+tools, and Claude refused, so nothing ran. The test now fakes the right call.
 
 ## Not verified, and why
 
 - **The real desktop window, `tauri dev` and `tauri build`.** Avast's auto-sandbox quietly holds every newly
   built, unsigned program. Avast's own log shows this ("marked for virtualization"), and the program never
   starts. The same thing stopped the desktop shell's own unit tests from running. They compile but did not run.
-- **The packaged engine** (one program, so the app doesn't need Python installed) is not built yet.
+- **The packaged engine** (one program, so the app doesn't need Python installed) is not built yet. It needs
+  PyInstaller, a new dependency, so I'm proposing it rather than adding it overnight.
 
 ## Left open (recorded, not fixed)
 
-- Closing the app doesn't stop a scanner that is already running.
 - A skill imported before last night's name fix gets one extra "changed" version the next time it is
   re-imported, and only once.
 - Running the command-line check straight on a local folder that holds a Windows junction (a folder link) doesn't

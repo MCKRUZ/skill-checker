@@ -119,3 +119,24 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   tauri build script at 00:52), and the process never starts. `tauri build` and `tauri dev` are untested for the
   same reason; the packaged engine sidecar (PyInstaller) is not built. An Avast exception for the repo's
   `app\src-tauri\target` folder is Matt's decision.
+* 01:30–01:50 – Round-1 leftovers fixed: install refuses a version whose files changed since its check and
+  verifies the copy (01fe30c); `skills.import` claims the skills it changes (2947c1f). End-to-end re-test in the
+  browser against the restarted bridge found two UI bugs: the page stayed on v1 after an improve while the picker
+  showed v2, and a re-import only showed after a reload because the store kept the last event only (both fixed in
+  b352994). npm-installed Claude (`claude.cmd`) now gets its settings through files, never cmd-syntax arguments,
+  and the LLM checker sends its prompt on stdin (62bac77).
+* 01:50–02:05 – Review round 4 (fresh reviewer) on those fixes: concurrent imports raced on the GitHub cache, an
+  import refused when any of its skills was busy, the install panel heading and button could name different
+  versions, and stale replies could overwrite newer ones. Imports now run one at a time and claim only the skills
+  whose source changed; a failed copy leaves no half-made skill or version folder (d8f57bb); the install offer
+  belongs to the version shown and late replies are dropped (06f4dc3).
+* 02:05 – Closing the app now ends scanners started with `run()`, which never saw a job's cancel and outlived a
+  cleanly exiting engine: the runner tracks its children and `serve` stops them all on exit (3e9e959).
+* 02:10–02:30 – Review round 5 (fresh reviewer) on round-4 fixes and the shutdown change. Important: a failed hash
+  or database write after a version's copy left a v<n> folder with no row, blocking every later version of that
+  skill; clean-up now covers copy, hash and record, and new or maker-written skills that fail take their folder
+  with them (4129630). Also fixed: git and gh calls in GitHub import and the reputation check now go through the
+  runner, so shutdown reaches them (an AST test forbids direct subprocess calls elsewhere); run() kills its child on
+  any failure; a stopped clone no longer leaves a broken folder in the download cache (b0accf1). Recorded, not
+  fixed (nits): a child started after shutdown's snapshot, serial kills at shutdown, a hidden install offer that
+  reappears (the server re-checks it), a remove racing an import.
