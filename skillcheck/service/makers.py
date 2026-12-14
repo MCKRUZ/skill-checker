@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from ..claude_cli import locked_args
 from ..recipes import Recipe, fill, load_recipes
 from ..runner import stream, which
 
@@ -92,14 +94,12 @@ class ClaudeMaker(Maker):
     def available(self) -> tuple[bool, str]:
         return (True, "") if which("claude") else (False, "The claude CLI is not on PATH")
 
-    def command(self, req: MakeRequest) -> list[str]:
+    def command(self, req: MakeRequest, config_dir: Path) -> list[str]:
+        """The claude command line; its config files are written to `config_dir`, outside the working folder."""
         exe = which("claude") or "claude"
-        cmd = [exe, "-p", "--output-format", "stream-json", "--verbose",
-               "--setting-sources", "",                     # no user, project or local settings, hooks or plugins
-               "--settings", json.dumps({"disableAllHooks": True}),
+        cmd = [exe, "-p", "--output-format", "stream-json", "--verbose", *locked_args(config_dir),
                "--tools", ",".join(FILE_TOOLS),
                "--permission-mode", "dontAsk",             # anything not allowed below is refused, never asked
-               "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
                "--no-session-persistence",
                "--max-budget-usd", f"{req.budget_usd:.2f}"]
         if req.model:
@@ -131,8 +131,9 @@ class ClaudeMaker(Maker):
             elif kind == "result":
                 final = event
 
-        res = stream(self.command(req), input_text=req.brief, timeout=req.timeout, cwd=str(req.workdir),
-                     env=_child_env(), cancel=req.cancel, on_line=on_line)
+        with tempfile.TemporaryDirectory(prefix="skillcheck-claude-") as config_dir:
+            res = stream(self.command(req, Path(config_dir)), input_text=req.brief, timeout=req.timeout,
+                         cwd=str(req.workdir), env=_child_env(), cancel=req.cancel, on_line=on_line)
         cost = final.get("total_cost_usd")
         if res.cancelled:
             return MakeResult(False, error="Cancelled", cost_usd=cost, log=log)

@@ -245,9 +245,14 @@ class DecideTest(unittest.TestCase):
 
 
 class ClaudeMakerTest(unittest.TestCase):
+    def config_dir(self) -> Path:
+        folder = Path(tempfile.mkdtemp(prefix="skillcheck-claudecfg-"))
+        self.addCleanup(shutil.rmtree, folder, True)
+        return folder
+
     def test_command_limits_claude_to_file_tools_in_the_folder(self):
         cmd = ClaudeMaker().command(MakeRequest(workdir=Path("."), brief="", mode="improve", budget_usd=0.75,
-                                                model="sonnet"))
+                                                model="sonnet"), self.config_dir())
         self.assertEqual(cmd[cmd.index("--permission-mode") + 1], "dontAsk")
         self.assertEqual(cmd[cmd.index("--tools") + 1], "Read,Edit,Write,Glob,Grep")
         self.assertNotIn("Bash", " ".join(cmd))
@@ -257,16 +262,19 @@ class ClaudeMakerTest(unittest.TestCase):
 
     def test_command_loads_no_settings_and_runs_no_hooks(self):
         # A skill can ship its own .claude/settings.json; its hooks would run on this machine.
-        cmd = ClaudeMaker().command(MakeRequest(workdir=Path("."), brief="", mode="improve", budget_usd=1.0))
+        cmd = ClaudeMaker().command(MakeRequest(workdir=Path("."), brief="", mode="improve", budget_usd=1.0),
+                                    self.config_dir())
         self.assertEqual(cmd[cmd.index("--setting-sources") + 1], "")
-        self.assertTrue(json.loads(cmd[cmd.index("--settings") + 1])["disableAllHooks"])
+        settings = Path(cmd[cmd.index("--settings") + 1]).read_text(encoding="utf-8")
+        self.assertTrue(json.loads(settings)["disableAllHooks"])
         denied = cmd[cmd.index("--disallowedTools") + 1:]
         self.assertIn("Write(./.claude/**)", denied)
         self.assertIn("Write(./.mcp.json)", denied)
 
     def test_search_tools_get_no_blanket_permission(self):
         # A bare "Glob" or "Grep" allow rule matches any path, so searches could leave the working folder.
-        cmd = ClaudeMaker().command(MakeRequest(workdir=Path("."), brief="", mode="improve", budget_usd=1.0))
+        cmd = ClaudeMaker().command(MakeRequest(workdir=Path("."), brief="", mode="improve", budget_usd=1.0),
+                                    self.config_dir())
         allowed = cmd[cmd.index("--allowedTools") + 1:cmd.index("--disallowedTools")]
         self.assertTrue(allowed)
         self.assertTrue(all("(" in rule for rule in allowed), allowed)
