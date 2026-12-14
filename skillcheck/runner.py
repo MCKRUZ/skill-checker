@@ -225,6 +225,36 @@ def _batch_refusal(cmd: list[str]) -> str | None:
     return None
 
 
+# Every child still running, so the engine can end them all when the app closes. A scanner started with run()
+# can't see a job's cancel, and some run for an hour.
+_children: set[subprocess.Popen] = set()
+_children_lock = threading.Lock()
+
+
+def _track(p: subprocess.Popen) -> None:
+    with _children_lock:
+        _children.add(p)
+
+
+def _untrack(p: subprocess.Popen) -> None:
+    with _children_lock:
+        _children.discard(p)
+
+
+def running_children() -> list[int]:
+    """Process ids of the children this engine started that are still running."""
+    with _children_lock:
+        return [p.pid for p in _children if p.poll() is None]
+
+
+def stop_all_children() -> None:
+    """End every child this engine started, with everything each one started in turn."""
+    with _children_lock:
+        children = list(_children)
+    for p in children:
+        _kill_tree(p)
+
+
 def run(cmd: list[str], timeout: int = 300, cwd: str | None = None, env: dict | None = None,
         shims: bool = True) -> ProcResult:
     """Run a tool to completion. `env` values of None remove that variable from the child's environment."""
@@ -234,15 +264,31 @@ def run(cmd: list[str], timeout: int = 300, cwd: str | None = None, env: dict | 
     if refusal:
         return ProcResult(-3, "", refusal, 0.0)
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                           timeout=timeout, cwd=cwd, env=full_env, stdin=subprocess.DEVNULL,
-                           creationflags=NO_WINDOW)
-        return ProcResult(p.returncode, p.stdout or "", p.stderr or "", time.time() - start)
-    except subprocess.TimeoutExpired as e:
-        out = e.stdout.decode("utf-8", "replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
-        return ProcResult(-1, out, f"timed out after {timeout}s", time.time() - start, timed_out=True)
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
+                             text=True, encoding="utf-8", errors="replace", cwd=cwd, env=full_env,
+                             creationflags=NO_WINDOW, start_new_session=os.name != "nt")
     except FileNotFoundError as e:
         return ProcResult(-2, "", str(e), time.time() - start)
+    _track(p)
+    try:
+        try:
+            out, err = p.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            _kill_tree(p)
+            out, _err = _drain(p)
+            return ProcResult(-1, out, f"timed out after {timeout}s", time.time() - start, timed_out=True)
+        return ProcResult(p.returncode, out or "", err or "", time.time() - start)
+    finally:
+        _untrack(p)
+
+
+def _drain(p: subprocess.Popen) -> tuple[str, str]:
+    """What a killed child printed before it died."""
+    try:
+        out, err = p.communicate(timeout=10)
+        return out or "", err or ""
+    except (subprocess.TimeoutExpired, ValueError, OSError):
+        return "", ""
 
 
 def _kill_tree(p: subprocess.Popen) -> None:
@@ -279,6 +325,15 @@ def stream(cmd: list[str], *, input_text: str = "", timeout: int = 900, cwd: str
                              creationflags=NO_WINDOW, start_new_session=os.name != "nt")
     except OSError as e:
         return ProcResult(-2, "", str(e), time.time() - start)
+    _track(p)
+    try:
+        return _follow(p, start, input_text, timeout, cancel, on_line)
+    finally:
+        _untrack(p)
+
+
+def _follow(p: subprocess.Popen, start: float, input_text: str, timeout: int, cancel: threading.Event | None,
+            on_line: Callable[[str], None] | None) -> ProcResult:
     pin, pout, perr = p.stdin, p.stdout, p.stderr
     assert pin is not None and pout is not None and perr is not None
     out: list[str] = []

@@ -86,11 +86,19 @@ class ShimTest(unittest.TestCase):
     def test_run_puts_the_shim_folder_first_on_path(self):
         seen = {}
 
-        def fake(cmd, **kw):
-            seen.update(kw["env"])
-            return subprocess.CompletedProcess(cmd, 0, "", "")
+        class FakeChild:
+            pid, returncode = 1, 0
 
-        with mock.patch.object(runner.subprocess, "run", fake), \
+            def __init__(self, cmd, **kw):
+                seen.update(kw["env"])
+
+            def communicate(self, timeout=None):
+                return "", ""
+
+            def poll(self):
+                return 0
+
+        with mock.patch.object(runner.subprocess, "Popen", FakeChild), \
                 mock.patch.object(runner, "shim_dir", lambda: Path("C:/shims")):
             runner.run(["git", "--version"])
         self.assertTrue(seen["PATH"].startswith(str(Path("C:/shims")) + os.pathsep))

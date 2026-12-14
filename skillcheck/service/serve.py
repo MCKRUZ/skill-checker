@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 import sys
 
+from ..runner import stop_all_children
 from .api import Service
 from .protocol import Channel, Server
 
@@ -23,6 +24,7 @@ def main() -> int:
     for job in service.jobs.list():
         if job["status"] == "running":
             service.jobs.cancel(job["id"])
+    stop_all_children()            # scanners started with run() don't watch for a cancel
     service.jobs.wait_all(timeout=3)
     service.store.close()
     return 0
