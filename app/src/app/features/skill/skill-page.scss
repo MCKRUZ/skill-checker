@@ -1,0 +1,78 @@
+.back {
+  display: inline-block;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  margin-bottom: 10px;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.origin {
+  font-size: 12.5px;
+  color: var(--ink-3) !important;
+  font-family: var(--mono);
+}
+
+.desc {
+  max-width: 880px;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  align-self: flex-start;
+}
+
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid var(--grid);
+  margin-bottom: 16px;
+}
+
+.tabs button {
+  font: inherit;
+  font-weight: 500;
+  color: var(--ink-2);
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 8px 12px;
+  cursor: pointer;
+  margin-bottom: -1px;
+}
+
+.tabs button:hover {
+  color: var(--ink);
+}
+
+.tabs button[aria-selected='true'] {
+  color: var(--ink);
+  border-bottom-color: var(--accent);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.vpick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  padding-bottom: 4px;
+}
+
+.vpick select {
+  padding: 4px 8px;
+}
+
+.empty p {
+  margin: 0 0 14px;
+}

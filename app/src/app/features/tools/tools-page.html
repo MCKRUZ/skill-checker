@@ -1,0 +1,69 @@
+<div class="page">
+  <div class="page-head">
+    <div class="grow">
+      <h1>Tools</h1>
+      <p>
+        Every checker, evaluator and maker skillcheck can drive. {{ readyCount() }} of
+        {{ tools().length }} are ready. Missing ones are skipped with a reason, so a check never
+        fails because one tool is absent.
+      </p>
+    </div>
+    <a class="btn" routerLink="/recipes">Add a tool recipe</a>
+  </div>
+
+  @for (g of groups(); track g.id) {
+    <section class="card group">
+      <h2>{{ g.title }}</h2>
+      <p class="sub">{{ g.hint }}</p>
+      <table class="data">
+        <tbody>
+          @for (t of g.tools; track t.id) {
+            <tr [class.off]="t.skipped_by_user">
+              <td class="state">
+                <span
+                  class="pill"
+                  [class]="t.skipped_by_user ? 'unused' : t.state.replace(' ', '-')"
+                >
+                  {{ t.skipped_by_user ? 'not used' : t.state }}
+                </span>
+              </td>
+              <td class="what">
+                <strong>{{ t.display }}</strong>
+                @if (t.source === 'recipe') {
+                  <span class="chip">recipe</span>
+                }
+                <div class="muted desc">{{ t.description }}</div>
+                @if (!t.ready && t.why_not && !t.skipped_by_user) {
+                  <div class="why">{{ t.opt_in && t.installed ? optIn[t.opt_in] : t.why_not }}</div>
+                }
+              </td>
+              <td class="actions">
+                @if (!t.installed && t.installable) {
+                  <button
+                    class="btn small primary"
+                    (click)="install(t)"
+                    [disabled]="installing().has(t.id)"
+                  >
+                    {{ installing().has(t.id) ? 'Installing…' : 'Install' }}
+                  </button>
+                }
+                <button class="btn small ghost" (click)="toggle(t)">
+                  {{ t.skipped_by_user ? 'Use' : "Don't use" }}
+                </button>
+                @if (t.homepage) {
+                  <a
+                    class="btn small ghost"
+                    [href]="t.homepage"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >Docs</a
+                  >
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
+  }
+</div>

@@ -1,0 +1,105 @@
+import { DecimalPipe } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ToolRun } from '../../core/models';
+
+const KIND_LABEL: Record<string, string> = {
+  security: 'Security',
+  quality: 'Quality',
+  dedup: 'Duplication',
+  reputation: 'Reputation',
+  live: 'Live',
+  recipe: 'Recipe',
+};
+
+/** One row per checker: did it run, what did it say, how long did it take. */
+@Component({
+  selector: 'sc-tools-table',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <table class="data">
+      <thead>
+        <tr>
+          <th>Checker</th>
+          <th>Kind</th>
+          <th>Result</th>
+          <th class="num">Critical/high</th>
+          <th class="num">Findings</th>
+          <th class="num">Score</th>
+          <th class="num">Time</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (r of ordered(); track r.tool) {
+          <tr [class.dim]="r.status !== 'ok'">
+            <td>
+              <strong>{{ r.display }}</strong>
+            </td>
+            <td class="muted">{{ kind(r.kind) }}</td>
+            <td>
+              @switch (r.status) {
+                @case ('ok') {
+                  <span class="st ok">{{ r.verdict || 'ran' }}</span>
+                }
+                @case ('error') {
+                  <span class="st err">error</span> <span class="reason">{{ r.reason }}</span>
+                }
+                @default {
+                  <span class="st skip">skipped</span> <span class="reason">{{ r.reason }}</span>
+                }
+              }
+            </td>
+            <td class="num">{{ r.status === 'ok' ? r.counts.critical + r.counts.high : '' }}</td>
+            <td class="num">{{ r.status === 'ok' ? r.findings.length : '' }}</td>
+            <td class="num">{{ r.score === null ? '' : (r.score | number: '1.0-0') }}</td>
+            <td class="num muted">
+              {{ r.duration_s ? (r.duration_s | number: '1.0-1') + 's' : '' }}
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  `,
+  styles: `
+    tr.dim td {
+      color: var(--ink-3);
+    }
+    .st {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 1px 7px;
+      border-radius: 4px;
+      background: var(--hover);
+    }
+    .st.ok {
+      color: var(--good-ink);
+      background: color-mix(in srgb, var(--good) 12%, transparent);
+    }
+    .st.err {
+      color: var(--critical-ink);
+      background: color-mix(in srgb, var(--critical) 12%, transparent);
+    }
+    .st.skip {
+      color: var(--ink-3);
+    }
+    .reason {
+      display: block;
+      font-size: 12px;
+      margin-top: 3px;
+      color: var(--ink-3);
+      max-width: 520px;
+      word-break: break-word;
+    }
+  `,
+  imports: [DecimalPipe],
+})
+export class ToolsTable {
+  readonly runs = input.required<readonly ToolRun[]>();
+  protected readonly ordered = computed(() => {
+    const rank = (r: ToolRun) => (r.status === 'ok' ? 0 : r.status === 'error' ? 1 : 2);
+    return [...this.runs()].sort((a, b) => rank(a) - rank(b));
+  });
+
+  protected kind(k: string): string {
+    return KIND_LABEL[k] ?? k;
+  }
+}

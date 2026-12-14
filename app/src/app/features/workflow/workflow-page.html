@@ -1,0 +1,57 @@
+<div class="page wide">
+  <div class="page-head">
+    <div class="grow">
+      <h1>Workflow</h1>
+      <p>
+        Every skill moves left to right: imported, checked by every checker, improved if needed,
+        then installed.
+      </p>
+    </div>
+    @if (store.skills().length) {
+      <input
+        type="search"
+        placeholder="Filter skills"
+        [value]="filter()"
+        (input)="filter.set($any($event.target).value)"
+        aria-label="Filter skills"
+      />
+      @if (waiting().length) {
+        <button class="btn" (click)="checkWaiting()" [disabled]="busy()">
+          Check {{ waiting().length }} waiting
+        </button>
+      }
+    }
+    <a class="btn primary" routerLink="/discover">Find & import</a>
+  </div>
+
+  @if (store.loaded() && !store.skills().length) {
+    <div class="card start">
+      <h2>Nothing in the workflow yet</h2>
+      <p class="muted">
+        Bring in skills to check. skillcheck copies each one into its own workspace, so the original
+        is never edited.
+      </p>
+      <div class="actions">
+        <button class="btn primary" (click)="importLibrary()">Import my Claude Code skills</button>
+        <a class="btn" routerLink="/discover">From GitHub or a folder</a>
+      </div>
+    </div>
+  } @else {
+    <div class="board" [style.grid-template-columns]="gridTemplate()">
+      @for (col of columns(); track col.id) {
+        <section class="column" [class]="col.id" [class.empty]="!col.skills.length" [attr.aria-label]="col.title">
+          <header>
+            <h2>{{ col.title }}</h2>
+            <span class="n">{{ col.skills.length }}</span>
+          </header>
+          <p class="hint faint">{{ col.hint }}</p>
+          <div class="cards">
+            @for (s of col.skills; track s.id) {
+              <sc-skill-card [skill]="s" />
+            }
+          </div>
+        </section>
+      }
+    </div>
+  }
+</div>

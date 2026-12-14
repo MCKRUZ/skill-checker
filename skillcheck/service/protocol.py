@@ -41,6 +41,25 @@ class Channel:
 Handler = Callable[[dict], Any]
 
 
+def invoke(handlers: dict[str, Handler], msg: dict) -> dict:
+    """Run one request and build its reply. Every failure becomes an error reply, never an exception."""
+    rid = msg.get("id")
+    method = msg.get("method")
+    handler = handlers.get(method) if isinstance(method, str) else None
+    if handler is None:
+        return {"id": rid, "error": {"message": f"Unknown method: {method}", "type": "unknown_method"}}
+    params = msg.get("params") or {}
+    try:
+        if not isinstance(params, dict):
+            raise ApiError("params must be an object")
+        return {"id": rid, "result": handler(params)}
+    except ApiError as e:
+        return {"id": rid, "error": {"message": str(e), "type": "api"}}
+    except Exception as e:  # noqa: BLE001 - report every failure to the caller instead of dying
+        traceback.print_exc(file=sys.stderr)
+        return {"id": rid, "error": {"message": f"{type(e).__name__}: {e}", "type": "internal"}}
+
+
 class Server:
     def __init__(self, channel: Channel, handlers: dict[str, Handler], workers: int = 6) -> None:
         self.channel = channel
@@ -61,23 +80,7 @@ class Server:
         self._pool.submit(self._dispatch, msg)
 
     def _dispatch(self, msg: dict) -> None:
-        rid = msg.get("id")
-        method = msg.get("method")
-        handler = self.handlers.get(method) if isinstance(method, str) else None
-        if handler is None:
-            self.channel.send({"id": rid, "error": {"message": f"Unknown method: {method}", "type": "unknown_method"}})
-            return
-        params = msg.get("params") or {}
-        try:
-            if not isinstance(params, dict):
-                raise ApiError("params must be an object")
-            result = handler(params)
-            self.channel.send({"id": rid, "result": result})
-        except ApiError as e:
-            self.channel.send({"id": rid, "error": {"message": str(e), "type": "api"}})
-        except Exception as e:  # noqa: BLE001 - report every failure to the caller instead of dying
-            traceback.print_exc(file=sys.stderr)
-            self.channel.send({"id": rid, "error": {"message": f"{type(e).__name__}: {e}", "type": "internal"}})
+        self.channel.send(invoke(self.handlers, msg))
 
     def serve(self, stdin: TextIO) -> None:
         for line in stdin:

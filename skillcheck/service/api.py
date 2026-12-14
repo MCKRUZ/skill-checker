@@ -9,10 +9,12 @@ from typing import Any, Callable
 from .. import __version__
 from ..adapters import ALL_ADAPTERS, Context
 from .checks import Checks
+from .discover import search_skills_sh
 from .jobs import Jobs
 from .protocol import ApiError, Channel
 from .settings import Settings
 from .store import Store
+from .toolsetup import install as install_tool, installable
 from .workspace import Workspace, app_home
 
 MAX_FILE_BYTES = 512_000
@@ -42,9 +44,11 @@ class Service:
             "settings.get": lambda p: self.settings.all(),
             "settings.update": lambda p: self.settings.update(need(p, "changes", dict)),
             "tools.list": self.tools_list,
+            "tools.install": self.tools_install,
             "skills.list": self.skills_list,
             "skills.get": self.skills_get,
             "skills.import": self.skills_import,
+            "discover.search": lambda p: search_skills_sh(need(p, "query")),
             "skills.remove": self.skills_remove,
             "checks.start": self.checks_start,
             "checks.report": lambda p: self.checks.report(need(p, "check_id")),
@@ -56,7 +60,9 @@ class Service:
 
     # ------------------------------------------------------------------ app & tools
     def app_info(self, _p: dict) -> dict:
-        return {"version": __version__, "home": str(self.home), "pid": os.getpid()}
+        examples = Path(__file__).resolve().parents[2] / "examples" / "library"
+        return {"version": __version__, "home": str(self.home), "pid": os.getpid(),
+                "examples": str(examples) if examples.is_dir() else ""}
 
     def tools_list(self, _p: dict) -> list[dict]:
         s = self.settings.all()
@@ -71,8 +77,16 @@ class Service:
             info["state"] = "ready" if ok else ("missing" if not info["installed"] else "off" if a.opt_in else "needs setup")
             info["skipped_by_user"] = a.id in s["skip"]
             info["source"] = "adapter"
+            info["installable"] = installable(a.id)
             rows.append(info)
         return rows
+
+    def tools_install(self, p: dict) -> dict:
+        tool_id = need(p, "tool_id")
+        if not installable(tool_id):
+            raise ApiError(f"{tool_id} can't be installed from the app")
+        return self.jobs.start("install-tool", f"Install {tool_id}", tool_id,
+                               lambda job: install_tool(job, tool_id)).view()
 
     # ------------------------------------------------------------------ skills
     def _summary(self, skill: dict) -> dict:
@@ -94,10 +108,13 @@ class Service:
     def skills_import(self, p: dict) -> dict:
         source = need(p, "source").strip()
         refresh = bool(p.get("refresh", False))
+        names = p.get("names") or None
+        if names is not None and (not isinstance(names, list) or not all(isinstance(n, str) for n in names)):
+            raise ApiError("names must be a list of skill names")
 
         def work(job):
             job.step(f"Looking for skills in {source}")
-            rows = self.workspace.import_source(source, refresh=refresh)
+            rows = self.workspace.import_source(source, refresh=refresh, names=names)
             job.step(f"Imported {len(rows)} skill(s)")
             for row in rows:
                 job.emit("skill.changed", {"skill_id": row["id"]})

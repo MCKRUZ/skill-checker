@@ -18,6 +18,28 @@ from .workspace import Workspace
 STAGE_FOR_VERDICT = {"PASS": "approved", "REVIEW": "needs_review", "BLOCK": "blocked", "INCOMPLETE": "needs_review"}
 
 
+def _tracking_emit(job: Job, check_id: str):
+    """Forwards check events and keeps a snapshot of progress on the job, so a UI that opens (or reloads)
+    mid-check can show where it is from `jobs.list`."""
+    state: dict = {"check": check_id, "total": 0, "done": 0, "tools": {}}
+
+    def emit(event: str, d: dict) -> None:
+        if event == "check.started":
+            state["total"] = d["total"]
+        elif event == "check.tool_started":
+            state["tools"][d["tool"]] = {"tool": d["tool"], "display": d["display"], "status": "running",
+                                         "findings": 0, "reason": "", "duration": 0}
+        elif event == "check.tool_done":
+            state["done"] = d["done"]
+            state["tools"][d["tool"]] = {"tool": d["tool"], "display": d["display"], "status": d["status"],
+                                         "findings": d["findings"], "reason": d["reason"],
+                                         "duration": d["duration_s"]}
+        job.progress = {**job.progress, "check": {**state, "tools": list(state["tools"].values())}}
+        job.emit(event, {"check": check_id, **d})
+
+    return emit
+
+
 class Checks:
     def __init__(self, store: Store, workspace: Workspace, settings: Settings, home: Path) -> None:
         self.store = store
@@ -43,7 +65,7 @@ class Checks:
         path = str(self.workspace.version_dir(version))
         try:
             report = run_check([path], ctx, mode="single", workers=opts["workers"],
-                               emit=lambda e, d: job.emit(e, {"check": check_id, **d}))
+                               emit=_tracking_emit(job, check_id))
         except Exception:
             self.store.update("checks", check_id, {"status": "error", "finished_at": now()})
             self.store.update("skills", version["skill_id"], {"stage": "imported", "updated_at": now()})

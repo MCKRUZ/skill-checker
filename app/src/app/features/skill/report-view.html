@@ -1,0 +1,134 @@
+@let r = result();
+<section class="hero card">
+  <div class="verdict">
+    <sc-verdict [verdict]="r.verdict" size="lg" />
+    <p class="faint when">
+      Checked {{ check().finished_at | ago }} · {{ ran() }} checkers ran, {{ skipped() }} skipped{{
+        errored() ? ', ' + errored() + ' failed' : ''
+      }}
+    </p>
+  </div>
+  <div class="why">
+    <h3>Why</h3>
+    @if (r.verdict_reasons.length) {
+      <ul>
+        @for (reason of r.verdict_reasons; track $index) {
+          <li>{{ reason }}</li>
+        }
+      </ul>
+    } @else {
+      <p class="muted">
+        No scanner found a known problem. A pass is not a guarantee: read the scripts of anything
+        you install.
+      </p>
+    }
+  </div>
+</section>
+
+<section class="scores">
+  <div class="card"><sc-score label="Security" [value]="r.scores.security" /></div>
+  <div class="card"><sc-score label="Quality" [value]="r.scores.quality" /></div>
+  <div class="card"><sc-score label="Reputation" [value]="r.scores.reputation" /></div>
+  <div class="card"><sc-score label="Live evaluation" [value]="r.scores.live" /></div>
+</section>
+
+<section class="card">
+  <h2>Security issues, merged across scanners</h2>
+  <p class="sub">
+    The same kind of issue in the same place, reported by different scanners, counts once. More dots
+    means more scanners agree.
+  </p>
+  @if (clusters().length) {
+    <table class="data">
+      <thead>
+        <tr>
+          <th>Issue</th>
+          <th>Where</th>
+          <th>Severity</th>
+          <th>Agreement</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (c of clusters(); track $index) {
+          <tr>
+            <td>
+              <strong>{{ category(c.category) }}</strong>
+              <div class="faint small">{{ c.titles[0] }}</div>
+            </td>
+            <td class="mono muted">{{ c.display_file || '—' }}{{ c.line ? ':' + c.line : '' }}</td>
+            <td class="sev-{{ c.severity }}">
+              <span class="sevtag"><i [style.background]="'var(--sev)'"></i>{{ c.severity }}</span>
+            </td>
+            <td>
+              <span class="dots" [title]="c.tools.join(', ')">
+                @for (t of c.tools; track t) {
+                  <i class="on"></i>
+                }
+              </span>
+              <span class="faint small"
+                >{{ c.confirmations }} scanner{{ c.confirmations === 1 ? '' : 's' }}</span
+              >
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  } @else {
+    <p class="empty">No security issues reported by any scanner.</p>
+  }
+</section>
+
+@if (grid().rows.length) {
+  <section class="card">
+    <h2>Consensus grid</h2>
+    <p class="sub">Each cell is the worst severity a checker reported for that kind of issue.</p>
+    <div class="grid-wrap">
+      <table class="grid">
+        <thead>
+          <tr>
+            <th></th>
+            @for (t of grid().tools; track t) {
+              <th class="tool">
+                <span>{{ names()[t] || t }}</span>
+              </th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of grid().rows; track row.cat) {
+            <tr>
+              <th class="cat">{{ row.label }}</th>
+              @for (t of grid().tools; track t) {
+                <td
+                  [class]="row.cells[t] ? 'sev-' + row.cells[t] : ''"
+                  [title]="row.cells[t] || 'nothing reported'"
+                >
+                  @if (row.cells[t]) {
+                    <span class="cell" [style.background]="'var(--sev)'">{{
+                      row.cells[t].slice(0, 1).toUpperCase()
+                    }}</span>
+                  }
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+}
+
+<section class="card">
+  <h2>Checkers</h2>
+  <p class="sub">Every checker skillcheck knows about, and what each one said.</p>
+  <sc-tools-table [runs]="r.runs" />
+</section>
+
+<section class="card">
+  <h2>All findings</h2>
+  <p class="sub">
+    {{ r.scores.total_findings ?? 0 }} in total. Informational findings are hidden until you turn
+    them on.
+  </p>
+  <sc-findings-table [runs]="r.runs" />
+</section>

@@ -1,0 +1,107 @@
+<div class="page narrow">
+  <div class="page-head">
+    <div class="grow">
+      <h1>Settings</h1>
+      <p>What checks may do, how hard they run, and where approved skills are installed.</p>
+    </div>
+  </div>
+
+  @if (settings(); as s) {
+    <section class="card">
+      <h2>What checks may do</h2>
+      <p class="sub">
+        Everything here is off until you turn it on, because each one sends data out or costs money.
+      </p>
+      @for (t of toggles; track t.key) {
+        <label class="toggle">
+          <input
+            type="checkbox"
+            [checked]="s[t.key]"
+            (change)="setFlag(t.key, $any($event.target).checked)"
+          />
+          <span>
+            <strong>{{ t.title }}</strong>
+            <span class="detail">{{ t.detail }}</span>
+            <span class="cost">{{ t.cost }}</span>
+          </span>
+        </label>
+      }
+    </section>
+
+    <section class="card">
+      <h2>Workflow</h2>
+      <div class="fields">
+        <label>
+          <span>Checkers run at once</span>
+          <input
+            type="number"
+            min="1"
+            max="16"
+            [value]="s.workers"
+            (change)="saveNumber('workers', $any($event.target).value)"
+          />
+          <small class="faint">Higher is faster but heavier on this computer.</small>
+        </label>
+        <label>
+          <span>Time limit per checker (seconds)</span>
+          <input
+            type="number"
+            min="30"
+            max="3600"
+            [value]="s.timeout"
+            (change)="saveNumber('timeout', $any($event.target).value)"
+          />
+        </label>
+        <label>
+          <span>Improvement attempts per skill</span>
+          <input
+            type="number"
+            min="0"
+            max="5"
+            [value]="s.max_improve_attempts"
+            (change)="saveNumber('max_improve_attempts', $any($event.target).value)"
+          />
+          <small class="faint"
+            >How many times the workflow may improve and re-check one skill.</small
+          >
+        </label>
+        <label>
+          <span>Maker model</span>
+          <input
+            type="text"
+            placeholder="Claude CLI default"
+            [value]="s.maker_model"
+            (change)="save({ maker_model: $any($event.target).value })"
+          />
+          <small class="faint"
+            >Model name passed to the Claude CLI maker, e.g. claude-sonnet-5-5. Empty uses its
+            default.</small
+          >
+        </label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Install</h2>
+      <div class="fields">
+        <label class="wide">
+          <span>Install approved skills into</span>
+          <input
+            type="text"
+            [value]="s.install_root"
+            (change)="save({ install_root: $any($event.target).value })"
+          />
+          <small class="faint"
+            >Claude Code loads skills from ~/.claude/skills. A skill that already exists there is
+            backed up before it is replaced.</small
+          >
+        </label>
+      </div>
+    </section>
+
+    <p class="faint small">
+      skillcheck keeps its workspace, reports and database in <span class="mono">{{ home() }}</span
+      >.
+    </p>
+  }
+</div>

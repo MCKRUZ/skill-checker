@@ -1,0 +1,78 @@
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { Engine } from '../../core/engine';
+import { Settings } from '../../core/models';
+import { Notifier } from '../../core/notifier';
+
+interface Toggle {
+  readonly key: 'llm' | 'live' | 'upload' | 'auto_improve';
+  readonly title: string;
+  readonly detail: string;
+  readonly cost: string;
+}
+
+const TOGGLES: readonly Toggle[] = [
+  {
+    key: 'llm',
+    title: 'Use LLM analysis',
+    detail:
+      'Adds the trigger-routing test, SkillScan predict, SkillSpector LLM review and SkillEvaluator dedup.',
+    cost: 'Sends skill text to a model (your Claude Code sign-in when available). Costs tokens.',
+  },
+  {
+    key: 'live',
+    title: 'Run live evaluations',
+    detail:
+      'Runs the skill with a real agent inside Docker, with and without the skill, to measure what it changes.',
+    cost: 'Slow (minutes per skill), needs Docker, costs tokens.',
+  },
+  {
+    key: 'upload',
+    title: 'Allow uploads to vendors',
+    detail: 'Lets tools that scan in the cloud (Snyk Agent Scan) run.',
+    cost: 'The full skill contents leave this computer.',
+  },
+  {
+    key: 'auto_improve',
+    title: 'Improve automatically in the workflow',
+    detail:
+      'When a workflow run finds issues (verdict Review), a maker writes a fixed version and it is checked again.',
+    cost: 'Uses the maker below; each attempt costs tokens.',
+  },
+];
+
+@Component({
+  selector: 'sc-settings-page',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './settings-page.html',
+  styleUrl: './settings-page.scss',
+})
+export class SettingsPage {
+  private readonly engine = inject(Engine);
+  private readonly notify = inject(Notifier);
+  protected readonly toggles = TOGGLES;
+  protected readonly settings = signal<Settings | null>(null);
+  protected readonly home = signal('');
+
+  constructor() {
+    void this.engine.call<Settings>('settings.get').then((s) => this.settings.set(s));
+    void this.engine.call<{ home: string }>('app.info').then((i) => this.home.set(i.home));
+  }
+
+  protected async save(changes: Partial<Settings>): Promise<void> {
+    try {
+      this.settings.set(await this.engine.call<Settings>('settings.update', { changes }));
+    } catch (e) {
+      this.notify.error('Setting not saved', e);
+      this.settings.set(await this.engine.call<Settings>('settings.get'));
+    }
+  }
+
+  protected setFlag(key: Toggle['key'], value: boolean): void {
+    void this.save({ [key]: value });
+  }
+
+  protected saveNumber(key: 'workers' | 'timeout' | 'max_improve_attempts', raw: string): void {
+    const n = Number(raw);
+    if (Number.isInteger(n)) void this.save({ [key]: n });
+  }
+}

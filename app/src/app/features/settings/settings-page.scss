@@ -1,0 +1,72 @@
+.page.narrow {
+  max-width: 860px;
+}
+
+.card {
+  margin-bottom: 14px;
+}
+
+.sub {
+  color: var(--ink-2);
+  font-size: 12.5px;
+  margin: 3px 0 12px;
+}
+
+.toggle {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 10px 0;
+  border-top: 1px solid var(--grid);
+  cursor: pointer;
+}
+
+.toggle input {
+  margin-top: 3px;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+
+.toggle > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.detail {
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.cost {
+  color: var(--warning-ink);
+  font-size: 12px;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 20px;
+  margin-top: 10px;
+}
+
+.fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-weight: 500;
+}
+
+.fields label.wide {
+  grid-column: 1 / -1;
+}
+
+.fields small {
+  font-weight: 400;
+  font-size: 12px;
+}
+
+.small {
+  font-size: 12px;
+}

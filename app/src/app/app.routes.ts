@@ -1,3 +1,31 @@
 import { Routes } from '@angular/router';
 
-export const routes: Routes = [];
+export const routes: Routes = [
+  { path: '', pathMatch: 'full', redirectTo: 'workflow' },
+  {
+    path: 'workflow',
+    title: 'Workflow · skillcheck',
+    loadComponent: () => import('./features/workflow/workflow-page').then((m) => m.WorkflowPage),
+  },
+  {
+    path: 'skills/:id',
+    title: 'Skill · skillcheck',
+    loadComponent: () => import('./features/skill/skill-page').then((m) => m.SkillPage),
+  },
+  {
+    path: 'discover',
+    title: 'Find & import · skillcheck',
+    loadComponent: () => import('./features/discover/discover-page').then((m) => m.DiscoverPage),
+  },
+  {
+    path: 'tools',
+    title: 'Tools · skillcheck',
+    loadComponent: () => import('./features/tools/tools-page').then((m) => m.ToolsPage),
+  },
+  {
+    path: 'settings',
+    title: 'Settings · skillcheck',
+    loadComponent: () => import('./features/settings/settings-page').then((m) => m.SettingsPage),
+  },
+  { path: '**', redirectTo: 'workflow' },
+];

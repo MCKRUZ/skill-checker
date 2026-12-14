@@ -89,10 +89,16 @@ class Workspace:
         return load_skill(d, d.parent)
 
     # ------------------------------------------------------------------ import
-    def import_source(self, source: str, refresh: bool = False) -> list[dict]:
-        """Import every skill found at a local folder, GitHub target or 'library'. Re-importing an unchanged
-        skill returns the existing entry; a changed one becomes a new version."""
+    def import_source(self, source: str, refresh: bool = False, names: list[str] | None = None) -> list[dict]:
+        """Import every skill found at a local folder, GitHub target or 'library' (or only those whose name or
+        folder is in `names`). Re-importing an unchanged skill returns the existing entry; a changed one becomes
+        a new version."""
         _root, skills, meta = resolve(source, refresh=refresh)
+        if names:
+            wanted = {n.lower() for n in names}
+            skills = [s for s in skills if s.name.lower() in wanted or Path(s.path).name.lower() in wanted]
+            if not skills:
+                raise ApiError(f"No skill named {', '.join(names)} in {source}")
         imported = []
         for s in skills:
             origin_type = meta.get("type", "local")

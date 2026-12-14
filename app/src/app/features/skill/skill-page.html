@@ -1,0 +1,101 @@
+<div class="page">
+  <a routerLink="/workflow" class="back">← Workflow</a>
+  @if (missing()) {
+    <div class="card empty">This skill is no longer in the workspace.</div>
+  } @else if (skill(); as s) {
+    <div class="page-head">
+      <div class="grow">
+        <div class="title">
+          <h1>{{ s.name }}</h1>
+          <sc-verdict [verdict]="s.latest_check?.verdict" />
+          <span class="chip">{{ s.stage | stage }}</span>
+        </div>
+        <p class="origin" [title]="s.origin_ref">{{ origin() }}</p>
+        @if (s.description) {
+          <p class="desc">{{ s.description }}</p>
+        }
+      </div>
+      <div class="actions">
+        @if (job(); as j) {
+          <button class="btn" (click)="activity.cancel(j.id)">Cancel {{ j.kind }}</button>
+        } @else {
+          <button class="btn primary" (click)="checkNow()">
+            {{ lastCheck() ? 'Check again' : 'Check now' }}
+          </button>
+        }
+        <button class="btn ghost" (click)="remove()" [disabled]="!!job()">Remove</button>
+      </div>
+    </div>
+
+    <div class="tabs" role="tablist">
+      <button role="tab" [attr.aria-selected]="tab() === 'report'" (click)="tab.set('report')">
+        Report
+      </button>
+      <button role="tab" [attr.aria-selected]="tab() === 'files'" (click)="tab.set('files')">
+        Files
+      </button>
+      <button role="tab" [attr.aria-selected]="tab() === 'versions'" (click)="tab.set('versions')">
+        Versions <span class="faint">{{ s.versions.length }}</span>
+      </button>
+      <span class="spacer"></span>
+      @if (s.versions.length > 1) {
+        <label class="vpick">
+          <span class="faint">Version</span>
+          <select [value]="version()?.id" (change)="versionId.set($any($event.target).value)">
+            @for (v of s.versions; track v.id) {
+              <option [value]="v.id">v{{ v.number }} · {{ v.created_by }}</option>
+            }
+          </select>
+        </label>
+      }
+    </div>
+
+    @switch (tab()) {
+      @case ('report') {
+        @if (progress(); as p) {
+          <sc-check-progress [progress]="p" />
+        } @else if (report(); as rep) {
+          <sc-report-view [result]="rep.report.results[0]" [check]="rep.check" />
+        } @else if (!lastCheck()) {
+          <div class="card empty">
+            <p>Version {{ version()?.number }} hasn't been checked yet.</p>
+            <button class="btn primary" (click)="checkNow()" [disabled]="!!job()">Check now</button>
+          </div>
+        }
+      }
+      @case ('files') {
+        @if (version(); as v) {
+          <sc-files-view [versionId]="v.id" />
+        }
+      }
+      @case ('versions') {
+        <div class="card">
+          <table class="data">
+            <thead>
+              <tr>
+                <th>Version</th>
+                <th>Made by</th>
+                <th>Verdict</th>
+                <th>Note</th>
+                <th>Created</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (v of s.versions; track v.id) {
+                <tr class="click" (click)="versionId.set(v.id); tab.set('report')">
+                  <td>
+                    <strong>v{{ v.number }}</strong>
+                  </td>
+                  <td>{{ v.created_by }}</td>
+                  <td><sc-verdict [verdict]="v.checks?.[0]?.verdict" /></td>
+                  <td class="muted">{{ v.note }}</td>
+                  <td class="muted">{{ v.created_at | ago }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    }
+  }
+</div>

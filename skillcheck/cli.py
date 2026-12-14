@@ -142,6 +142,14 @@ def cmd_install(args: argparse.Namespace) -> int:
     return 1 if rc else 0
 
 
+def cmd_serve(args: argparse.Namespace) -> int:
+    if args.http:
+        from .service.devhttp import main as http_main
+        return http_main(args.http)
+    from .service.serve import main as serve_main
+    return serve_main()
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="skillcheck", description="Run every agent-skill checker at once; get one report.")
     p.add_argument("--version", action="version", version=f"skillcheck {__version__}")
@@ -175,7 +183,9 @@ def main(argv: list[str] | None = None) -> int:
     i.set_defaults(func=cmd_install)
 
     s = sub.add_parser("serve", help="Run the engine for the desktop app (JSON lines on stdin/stdout)")
-    s.set_defaults(func=lambda a: __import__("skillcheck.service.serve", fromlist=["main"]).main())
+    s.add_argument("--http", type=int, metavar="PORT",
+                   help="Developer bridge: serve the same API over HTTP on 127.0.0.1:PORT instead of stdin/stdout")
+    s.set_defaults(func=cmd_serve)
 
     for stream in (sys.stdout, sys.stderr):      # Windows consoles / redirects may not be UTF-8
         try:
