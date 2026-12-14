@@ -75,6 +75,34 @@ export interface SkillSummary {
   readonly latest_version: Version | null;
   readonly latest_check: Check | null;
   readonly latest_pipeline: Pipeline | null;
+  /** Runs found in Claude Code's session logs; null when none were found. */
+  readonly usage?: SkillUsage | null;
+}
+
+/** How a skill has been used, from Claude Code's session logs. */
+export interface SkillUsage {
+  readonly uses: number;
+  readonly uses_30d: number;
+  readonly uses_90d: number;
+  /** Claude chose the skill itself. */
+  readonly by_claude: number;
+  /** Someone typed it as a slash command. */
+  readonly by_command: number;
+  readonly last_used: string;
+  readonly projects: readonly { readonly project: string; readonly uses: number }[];
+}
+
+/** How complete the usage history is. */
+export interface UsageSummary {
+  readonly runs: number;
+  readonly matched: number;
+  readonly first_run: string;
+  readonly last_scan: string;
+  readonly files: number;
+  /** Runs whose name fits several skills, so none is credited. */
+  readonly ambiguous: readonly { readonly name: string; readonly uses: number }[];
+  /** Built-in commands, and skills that are not imported. */
+  readonly unmatched: readonly { readonly name: string; readonly uses: number }[];
 }
 
 export interface Install {

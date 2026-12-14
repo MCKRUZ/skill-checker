@@ -21,9 +21,14 @@
   max-width: 240px;
 }
 
-.shown {
+.shown,
+.usage-note {
   font-size: 12px;
   white-space: nowrap;
+}
+
+.usage-note {
+  margin-left: auto;
 }
 
 .start {

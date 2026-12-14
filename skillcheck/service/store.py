@@ -5,9 +5,10 @@ import json
 import sqlite3
 import threading
 import uuid
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS skills (
@@ -45,6 +46,13 @@ CREATE TABLE IF NOT EXISTS makes (
     started_at TEXT NOT NULL, finished_at TEXT
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS usage_events (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, at TEXT NOT NULL,
+    cwd TEXT NOT NULL DEFAULT '', session TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS usage_files (
+    path TEXT PRIMARY KEY, size INTEGER NOT NULL, mtime INTEGER NOT NULL, read_to INTEGER NOT NULL
+);
 """
 
 JSON_COLUMNS = {"origin_json", "scores_json", "reasons_json", "options_json", "policy_json", "steps_json"}
@@ -119,6 +127,18 @@ class Store:
     def delete(self, table: str, row_id: str) -> None:
         with self._lock:
             self._db.execute(f"DELETE FROM {table} WHERE id = ?", (row_id,))
+
+    @contextmanager
+    def transaction(self) -> Iterator[sqlite3.Connection]:
+        """Several statements that land together or not at all."""
+        with self._lock:
+            self._db.execute("BEGIN")
+            try:
+                yield self._db
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                raise
+            self._db.execute("COMMIT")
 
     # ------------------------------------------------------------------ settings
     def get_setting(self, key: str, default: Any = None) -> Any:

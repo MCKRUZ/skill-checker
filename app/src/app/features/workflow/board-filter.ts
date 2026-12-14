@@ -1,11 +1,39 @@
 import { SkillSummary } from '../../core/models';
 import { FROM_KIND_LABEL, FromKind, originTags } from '../../shared/origin-tags';
 
-/** What the board shows: free text, plus where a skill applies and where it came from ('' means any). */
+/** What the board shows: free text, where a skill applies, where it came from, how recently it ran ('' = any). */
 export interface BoardFilter {
   readonly text: string;
   readonly where: string;
   readonly from: string;
+  readonly used: string;
+}
+
+const DAY = 86_400_000;
+
+/** Usage choices. A skill with no runs found counts as unused. */
+export const USED_LABEL: Record<string, string> = {
+  recent: 'Used in the last 30 days',
+  idle30: 'Not used in 30 days',
+  idle90: 'Not used in 90 days',
+  never: 'No runs found',
+};
+
+function usedAs(s: SkillSummary, used: string, now: number): boolean {
+  const last = s.usage ? Date.parse(s.usage.last_used) : Number.NaN;
+  const age = Number.isNaN(last) ? Infinity : now - last;
+  switch (used) {
+    case 'recent':
+      return age <= 30 * DAY;
+    case 'idle30':
+      return age > 30 * DAY;
+    case 'idle90':
+      return age > 90 * DAY;
+    case 'never':
+      return !s.usage;
+    default:
+      return true;
+  }
 }
 
 export interface FilterOption {
@@ -14,10 +42,11 @@ export interface FilterOption {
   readonly count: number;
 }
 
-export function matches(s: SkillSummary, f: BoardFilter): boolean {
+export function matches(s: SkillSummary, f: BoardFilter, now = Date.now()): boolean {
   const tags = originTags(s.origin);
   if (f.where && tags.whereKey !== f.where) return false;
   if (f.from && tags.fromKind !== f.from) return false;
+  if (f.used && !usedAs(s, f.used, now)) return false;
   const q = f.text.trim().toLowerCase();
   if (!q) return true;
   const hay = [s.name, s.description, s.origin_ref, tags.where ?? '', tags.from].join(' ');
@@ -49,4 +78,13 @@ export function fromOptions(skills: readonly SkillSummary[]): FilterOption[] {
   return (Object.keys(FROM_KIND_LABEL) as FromKind[])
     .filter((k) => counts.has(k))
     .map((k) => ({ value: k, label: FROM_KIND_LABEL[k], count: counts.get(k) ?? 0 }));
+}
+
+/** The usage choices, each with how many skills it keeps. */
+export function usedOptions(skills: readonly SkillSummary[], now = Date.now()): FilterOption[] {
+  return Object.entries(USED_LABEL).map(([value, label]) => ({
+    value,
+    label,
+    count: skills.filter((s) => usedAs(s, value, now)).length,
+  }));
 }

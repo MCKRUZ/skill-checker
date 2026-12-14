@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { ActivityStore } from '../../core/activity.store';
 import { SkillSummary, Stage } from '../../core/models';
 import { Notifier } from '../../core/notifier';
 import { SkillsStore } from '../../core/skills.store';
-import { fromOptions, matches, whereOptions } from './board-filter';
+import { fromOptions, matches, usedOptions, whereOptions } from './board-filter';
 import { SkillCard } from './skill-card';
 
 interface Column {
@@ -46,7 +47,7 @@ const COLUMNS: readonly Column[] = [
 
 @Component({
   selector: 'sc-workflow-page',
-  imports: [SkillCard, RouterLink],
+  imports: [SkillCard, RouterLink, DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './workflow-page.html',
   styleUrl: './workflow-page.scss',
@@ -58,16 +59,30 @@ export class WorkflowPage {
   protected readonly filter = signal('');
   protected readonly where = signal('');
   protected readonly from = signal('');
+  protected readonly used = signal('');
   protected readonly busy = signal(false);
 
   protected readonly whereChoices = computed(() => whereOptions(this.store.skills()));
   protected readonly fromChoices = computed(() => fromOptions(this.store.skills()));
+  protected readonly usedChoices = computed(() => usedOptions(this.store.skills()));
   protected readonly filtered = computed(
-    () => !!(this.filter().trim() || this.where() || this.from()),
+    () => !!(this.filter().trim() || this.where() || this.from() || this.used()),
   );
+  /** Hover text for the usage note: the runs that could not be credited to one skill. */
+  protected readonly usageGaps = computed(() => {
+    const u = this.store.usage();
+    if (!u) return '';
+    const list = (xs: readonly { name: string; uses: number }[]) =>
+      xs.slice(0, 8).map((x) => `${x.name} (${x.uses})`).join(', ') || 'none';
+    return (
+      `${u.matched} of ${u.runs} runs credited to a skill, read from ${u.files} logs.\n` +
+      `Fit several skills, so not counted: ${list(u.ambiguous)}\n` +
+      `Built in or not imported: ${list(u.unmatched)}`
+    );
+  });
 
   protected readonly visible = computed(() => {
-    const f = { text: this.filter(), where: this.where(), from: this.from() };
+    const f = { text: this.filter(), where: this.where(), from: this.from(), used: this.used() };
     return this.store.skills().filter((s) => matches(s, f));
   });
 

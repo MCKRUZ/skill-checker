@@ -1,6 +1,6 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { Engine } from './engine';
-import { JobView, SkillSummary } from './models';
+import { JobView, SkillSummary, UsageSummary } from './models';
 import { Notifier } from './notifier';
 
 /** The skills in the workspace, kept fresh as jobs change them. */
@@ -12,6 +12,12 @@ export class SkillsStore {
   readonly loaded = signal(false);
   /** Bumped on every change to any skill, for views that list several. */
   readonly changed = signal(0);
+  /** How complete the usage history is; null until the engine has answered. */
+  readonly usage = signal<UsageSummary | null>(null);
+  /** True while the engine reads Claude Code's session logs for new skill runs. */
+  readonly readingUsage = signal(false);
+  /** Usage on the cards means something only once the logs have been read at least once. */
+  readonly usageRead = computed(() => !!this.usage()?.last_scan);
   /**
    * How often each skill has changed, so a detail view reloads for its own skill. Counted per skill, because
    * events arrive in bursts (an import's "skill changed" is followed at once by "job finished" about its
@@ -30,8 +36,32 @@ export class SkillsStore {
         this.bump(changedSkills(e.data));
         this.refreshSoon();
       }
+      if (e.data['kind'] === 'usage-scan') {
+        this.readingUsage.set(e.event !== 'job.finished');
+        if (e.event === 'job.finished') void this.loadUsage();
+      }
     });
     void this.refresh();
+    void this.readUsage();
+  }
+
+  /** Read the session logs for runs since last time (the first read covers every log, so it takes a while). */
+  async readUsage(): Promise<void> {
+    try {
+      const job = await this.engine.call<JobView>('usage.scan');
+      this.readingUsage.set(job.status === 'running');
+    } catch (e) {
+      this.notify.error('Could not read skill usage', e);
+    }
+    await this.loadUsage();
+  }
+
+  private async loadUsage(): Promise<void> {
+    try {
+      this.usage.set(await this.engine.call<UsageSummary>('usage.summary'));
+    } catch (e) {
+      this.notify.error('Could not load skill usage', e);
+    }
   }
 
   /** Read inside a computed or effect to react to one skill's changes only. */

@@ -23,6 +23,7 @@ from .recovery import recover
 from .settings import Settings
 from .store import Store
 from .toolsetup import install as install_tool, installable
+from .usage import Usage
 from .workspace import Workspace, app_home
 
 MAX_FILE_BYTES = 512_000
@@ -36,7 +37,8 @@ def need(params: dict, key: str, kind: type = str) -> Any:
 
 
 class Service:
-    def __init__(self, channel: Channel, home: Path | None = None, makers: list[Maker] | None = None) -> None:
+    def __init__(self, channel: Channel, home: Path | None = None, makers: list[Maker] | None = None,
+                 claude_logs: Path | None = None) -> None:
         self.home = home or app_home()
         self.home.mkdir(parents=True, exist_ok=True)
         self.channel = channel
@@ -53,6 +55,7 @@ class Service:
         self.installs = Installs(self.store, self.workspace, self.checks, self.settings, self.home)
         self.pipelines = Pipelines(self.store, self.workspace, self.checks, self.improver, self.settings,
                                    self.installs)
+        self.usage = Usage(self.store, claude_logs or Path.home() / ".claude" / "projects")
 
     def handlers(self) -> dict[str, Callable[[dict], Any]]:
         return {
@@ -66,6 +69,8 @@ class Service:
             "skills.import": self.skills_import,
             "discover.search": lambda p: search_skills_sh(need(p, "query")),
             "skills.remove": self.skills_remove,
+            "usage.scan": self.usage_scan,
+            "usage.summary": lambda p: self.usage.summary(self._skill_rows()),
             "checks.start": self.checks_start,
             "checks.report": lambda p: self.checks.report(need(p, "check_id")),
             "makers.list": lambda p: self.improver.list_makers(),
@@ -132,8 +137,13 @@ class Service:
                                   skill["id"])
         return {**skill, "latest_version": latest, "latest_check": check, "latest_pipeline": pipeline}
 
+    def _skill_rows(self) -> list[dict]:
+        return self.store.all("SELECT * FROM skills ORDER BY updated_at DESC")
+
     def skills_list(self, _p: dict) -> list[dict]:
-        return [self._summary(s) for s in self.store.all("SELECT * FROM skills ORDER BY updated_at DESC")]
+        rows = self._skill_rows()
+        usage = self.usage.by_skill(rows)
+        return [{**self._summary(s), "usage": usage.get(s["id"])} for s in rows]
 
     def skills_get(self, p: dict) -> dict:
         skill = self.workspace.skill(need(p, "skill_id"))
@@ -141,7 +151,8 @@ class Service:
         for v in versions:
             v["checks"] = self.checks.for_version(v["id"])
         installs = self.store.all("SELECT * FROM installs WHERE skill_id = ? ORDER BY installed_at DESC", skill["id"])
-        return {**self._summary(skill), "versions": versions, "installs": installs,
+        usage = self.usage.by_skill(self._skill_rows()).get(skill["id"])
+        return {**self._summary(skill), "usage": usage, "versions": versions, "installs": installs,
                 "makes": self.improver.for_skill(skill["id"]), "pipelines": self.pipelines.for_skill(skill["id"])}
 
     def skills_import(self, p: dict) -> dict:
@@ -177,6 +188,14 @@ class Service:
                            "first, so the folder it replaced is put back.")
         self.workspace.remove(p["skill_id"])
         return {"removed": p["skill_id"]}
+
+    def usage_scan(self, _p: dict) -> dict:
+        """Read the session logs for new skill runs; a scan already under way is joined, not doubled."""
+        running = [j for j in self.jobs.list() if j["kind"] == "usage-scan" and j["status"] == "running"]
+        if running:
+            return running[0]
+        return self.jobs.start("usage-scan", "Read skill usage from Claude Code's logs", "usage",
+                               self.usage.scan).view()
 
     # ------------------------------------------------------------------ checks
     def checks_start(self, p: dict) -> dict:

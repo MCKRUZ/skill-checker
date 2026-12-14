@@ -180,3 +180,21 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   Open: `design@synced` is off in settings.json, yet this desktop session loads its 7 skills, so the scan
   (which follows the setting) leaves out skills the desktop app loads; `test_close_ends_scanners` failed once
   in a slow full run (126 s) and passed three times after.
+* 2026-12-14 – Usage history. Matt wants to retire some global skills or move them into projects, and to see when
+  each was last used and how often. The engine now reads Claude Code's session logs (`~/.claude/projects`, main
+  and helper-agent logs) for skill runs: Claude's Skill tool calls and typed slash commands
+  (`skillcheck/session_logs.py`, `service/usage.py`). Runs are stored as logged, so history survives Claude Code
+  deleting old logs and follows a skill that is later moved; each log is read only past where the last read
+  stopped, at background CPU and disk priority. A run is credited to one skill by Claude Code's own rules:
+  `plugin:name` to that plugin, `anthropic-skills:name` to the Claude.ai skill, a bare name to the personal
+  skill first (Claude Code's documented order), else the project skill of the folder it ran in (worktrees count
+  for their project); a name that fits several skills is counted as ambiguous, never guessed. The board shows
+  "N runs · last run … · N in 30 days" on each card, a usage filter, and a note with the history's start; the skill
+  page shows the counts, how it was started and per-project use. Matt chose (2026-12-14) that a move into a project
+  will offer both copying and linking.
+  Real run: 5,920 logs (13 GB) read in 159 s, again in 0.7 s; 799 runs since 2026-09-18, 451 credited to a
+  skill, 346 to built-in commands or skills not imported (simplify 115, loop 67, clear 60, compact 58, …),
+  2 ambiguous (pluralsight-skill). 41 of 328 skills ran at least once; 287 have no run found. Controls: the
+  2026-11-12 `humanizer` call and `/ps-outline` command, both from a github-copilot-governence worktree, land on
+  the personal skill, as Claude Code's order says. Because the oldest log is 87 days old, "not used in 90 days"
+  equals "no runs found" for now.

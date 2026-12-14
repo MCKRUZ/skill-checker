@@ -17,6 +17,7 @@
         @if (s.description) {
           <p class="desc">{{ s.description }}</p>
         }
+        <sc-usage-panel class="usage" [usage]="s.usage" [summary]="store.usage()" />
       </div>
       <div class="actions">
         @if (job(); as j) {

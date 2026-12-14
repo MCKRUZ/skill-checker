@@ -23,6 +23,7 @@ import { DiffView } from './diff-view';
 import { HistoryView } from './history-view';
 import { InstallPanel } from './install-panel';
 import { ReportView } from './report-view';
+import { UsagePanel } from './usage-panel';
 import { offeredPlan, pickVersion } from './version-pick';
 
 type Tab = 'report' | 'files' | 'versions' | 'history';
@@ -38,6 +39,7 @@ type Tab = 'report' | 'files' | 'versions' | 'history';
     DiffView,
     HistoryView,
     InstallPanel,
+    UsagePanel,
     AgoPipe,
     StagePipe,
     OutcomePipe,
@@ -50,7 +52,7 @@ export class SkillPage {
   /** Route parameter (component input binding). */
   readonly id = input.required<string>();
   private readonly engine = inject(Engine);
-  private readonly store = inject(SkillsStore);
+  protected readonly store = inject(SkillsStore);
   private readonly notify = inject(Notifier);
   private readonly router = inject(Router);
   protected readonly activity = inject(ActivityStore);

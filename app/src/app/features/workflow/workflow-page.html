@@ -56,9 +56,30 @@
           <option [value]="o.value">{{ o.label }} ({{ o.count }})</option>
         }
       </select>
+      @if (store.usageRead()) {
+        <select
+          [value]="used()"
+          (change)="used.set($any($event.target).value)"
+          aria-label="How recently the skill ran"
+        >
+          <option value="">Any usage</option>
+          @for (o of usedChoices(); track o.value) {
+            <option [value]="o.value">{{ o.label }} ({{ o.count }})</option>
+          }
+        </select>
+      }
       @if (filtered()) {
         <span class="faint shown">Showing {{ visible().length }} of {{ store.skills().length }}</span>
       }
+      <span class="faint usage-note" [title]="usageGaps()">
+        @if (store.readingUsage()) {
+          Reading Claude Code's logs for skill runs…
+        } @else if (store.usage(); as u) {
+          @if (u.last_scan && u.first_run) {
+            Usage: {{ u.matched }} runs since {{ u.first_run | date: 'd MMM y' }}, this computer only
+          }
+        }
+      </span>
     </div>
   }
 

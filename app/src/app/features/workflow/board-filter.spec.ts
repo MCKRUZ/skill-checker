@@ -1,7 +1,11 @@
-import { SkillSummary } from '../../core/models';
-import { fromOptions, matches, whereOptions } from './board-filter';
+import { SkillSummary, SkillUsage } from '../../core/models';
+import { fromOptions, matches, usedOptions, whereOptions } from './board-filter';
 
-function skill(name: string, origin: Record<string, unknown>): SkillSummary {
+function skill(
+  name: string,
+  origin: Record<string, unknown>,
+  usage: SkillUsage | null = null,
+): SkillSummary {
   return {
     id: name,
     name,
@@ -15,6 +19,7 @@ function skill(name: string, origin: Record<string, unknown>): SkillSummary {
     latest_version: null,
     latest_check: null,
     latest_pipeline: null,
+    usage,
   };
 }
 
@@ -23,7 +28,25 @@ const plug = skill('deep-plan', { applies: 'global', via: 'plugin', plugin: 'dee
 const proj = skill('rota', { applies: 'project', project: 'C:\\Repos\\RotasAI', via: 'project' });
 const gh = skill('pdf', { type: 'github', owner: 'anthropics', repo: 'skills' });
 const all = [own, plug, proj, gh];
-const none = { text: '', where: '', from: '' };
+const none = { text: '', where: '', from: '', used: '' };
+const NOW = Date.parse('2026-12-14T12:00:00Z');
+
+function used(last: string, uses30: number, uses90: number): SkillUsage {
+  return {
+    uses: uses90 + 1,
+    uses_30d: uses30,
+    uses_90d: uses90,
+    by_claude: 1,
+    by_command: 0,
+    last_used: last,
+    projects: [],
+  };
+}
+const recent = skill('recent', { applies: 'global', via: 'own' }, used('2026-12-10T00:00:00Z', 2, 3));
+const quiet = skill('quiet', { applies: 'global', via: 'own' }, used('2026-10-20T00:00:00Z', 0, 1));
+const old = skill('old', { applies: 'global', via: 'own' }, used('2026-06-01T00:00:00Z', 0, 0));
+const never = skill('never', { applies: 'global', via: 'own' });
+const byUse = [recent, quiet, old, never];
 
 describe('board filter', () => {
   it('should keep every skill when nothing is chosen', () => {
@@ -55,5 +78,22 @@ describe('board filter', () => {
       ['none', 'Not loaded by Claude Code', 1],
     ]);
     expect(fromOptions(all).map((o) => o.value)).toEqual(['own', 'plugin', 'project', 'github']);
+  });
+
+  it('should keep skills by how recently they ran, counting never-run skills as unused', () => {
+    const pick = (u: string) => byUse.filter((s) => matches(s, { ...none, used: u }, NOW));
+    expect(pick('recent')).toEqual([recent]);
+    expect(pick('idle30')).toEqual([quiet, old, never]);
+    expect(pick('idle90')).toEqual([old, never]);
+    expect(pick('never')).toEqual([never]);
+  });
+
+  it('should count each usage choice', () => {
+    expect(usedOptions(byUse, NOW).map((o) => [o.value, o.count])).toEqual([
+      ['recent', 1],
+      ['idle30', 3],
+      ['idle90', 2],
+      ['never', 1],
+    ]);
   });
 });
