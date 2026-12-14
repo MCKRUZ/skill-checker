@@ -280,3 +280,7 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   out of the table, an empty Skills section on plugins with none, raw hook regexes overflowing into the next
   column, and the detail pane running wider than the window below 860 px. Open: tool servers' own tool lists are
   not counted in the context estimate.
+  Same evening, click-through on a fake home with a stand-in for `claude`: p1 off in proj-a only, Confirm (panel
+  closes, p1 stays selected, "On everywhere except proj-a", "differs" in the list, a history row with Undo), Undo
+  (back on everywhere, row marked undone). Open: the Website and Source code links use target="_blank" like the
+  Tools page; the desktop shell has no opener plugin, so they may do nothing there (not checked in the shell).
