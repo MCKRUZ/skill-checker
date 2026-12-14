@@ -2,7 +2,7 @@
 version, and stop at a clear outcome.
 
 Outcomes:
-  approved      the latest version passed
+  approved      the latest version passed (and, with auto_install on, was installed)
   blocked       a checker found a security problem (never improved automatically)
   incomplete    too few checkers could run to judge it; improving the skill wouldn't help
   needs_review  still REVIEW and auto-improve is off or out of attempts
@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from .checks import Checks
 from .improve import Improver
+from .installs import Installs
 from .jobs import Job
 from .protocol import ApiError
 from .settings import Settings
@@ -32,17 +33,18 @@ def overall(scores: dict | None) -> float | None:
 
 class Pipelines:
     def __init__(self, store: Store, workspace: Workspace, checks: Checks, improver: Improver,
-                 settings: Settings) -> None:
+                 settings: Settings, installs: Installs) -> None:
         self.store = store
         self.workspace = workspace
         self.checks = checks
         self.improver = improver
         self.settings = settings
+        self.installs = installs
 
     def policy(self, overrides: dict) -> dict:
         s = self.settings.all()
         policy = {"auto_improve": s["auto_improve"], "max_improve_attempts": s["max_improve_attempts"],
-                  "maker": s["maker"]}
+                  "maker": s["maker"], "auto_install": s["auto_install"]}
         for key in policy:
             if key in overrides:
                 policy[key] = self.settings._validate(key, overrides[key])
@@ -94,6 +96,11 @@ class Pipelines:
                 version = self.workspace.version(make["to_version_id"])
             if job.cancelled():
                 outcome = "cancelled"
+            elif outcome == "approved" and policy["auto_install"]:
+                job.step("Installing the approved version")
+                installed = self.installs.install(version["id"])
+                steps.append({"kind": "install", "version_id": version["id"], "install_id": installed["id"],
+                              "target_path": installed["target_path"]})
         except ApiError as e:
             steps.append({"kind": "error", "error": str(e)})
             outcome = "error"

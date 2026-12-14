@@ -11,6 +11,7 @@ from ..adapters import ALL_ADAPTERS, Context
 from .checks import Checks
 from .discover import search_skills_sh
 from .improve import Improver
+from .installs import Installs
 from .jobs import Jobs
 from .makers import BUILTIN_MAKERS, Maker
 from .pipelines import Pipelines
@@ -42,7 +43,9 @@ class Service:
         self.checks = Checks(self.store, self.workspace, self.settings, self.home)
         self.improver = Improver(self.store, self.workspace, self.checks, self.settings, self.home,
                                  BUILTIN_MAKERS if makers is None else makers)
-        self.pipelines = Pipelines(self.store, self.workspace, self.checks, self.improver, self.settings)
+        self.installs = Installs(self.store, self.workspace, self.checks, self.settings, self.home)
+        self.pipelines = Pipelines(self.store, self.workspace, self.checks, self.improver, self.settings,
+                                   self.installs)
 
     def handlers(self) -> dict[str, Callable[[dict], Any]]:
         return {
@@ -62,6 +65,10 @@ class Service:
             "improve.start": self.improve_start,
             "make.create": self.make_create,
             "pipeline.start": self.pipeline_start,
+            "installs.list": lambda p: self.installs.list(),
+            "installs.preview": lambda p: self.installs.preview(self._version_id(p)),
+            "installs.apply": self.installs_apply,
+            "installs.uninstall": self.installs_uninstall,
             "jobs.list": lambda p: self.jobs.list(),
             "jobs.cancel": lambda p: self.jobs.cancel(need(p, "job_id")),
             "versions.files": self.versions_files,
@@ -208,6 +215,23 @@ class Service:
         subject = ids[0] if len(ids) == 1 else "workflow"
         return self.jobs.start("pipeline", f"Run workflow on {names}", subject,
                                lambda job: self.pipelines.run_many(job, ids, overrides)).view()
+
+    # ------------------------------------------------------------------ install
+    def _version_id(self, p: dict) -> str:
+        return p.get("version_id") or self.workspace.latest_version(need(p, "skill_id"))["id"]
+
+    def installs_apply(self, p: dict) -> dict:
+        row = self.installs.install(self._version_id(p), override=p.get("override") is True)
+        self.channel.event("skill.changed", {"skill_id": row["skill_id"]})
+        return row
+
+    def installs_uninstall(self, p: dict) -> dict:
+        install_id = need(p, "install_id")
+        result = self.installs.uninstall(install_id)
+        row = self.store.one("SELECT skill_id FROM installs WHERE id = ?", install_id)
+        if row:
+            self.channel.event("skill.changed", {"skill_id": row["skill_id"]})
+        return result
 
     # ------------------------------------------------------------------ files
     def _version_root(self, p: dict) -> Path:

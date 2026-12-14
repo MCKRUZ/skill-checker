@@ -16,6 +16,7 @@ DEFAULTS: dict[str, Any] = {
     "skip": [],                   # tool ids never to run
     "install_root": str(Path.home() / ".claude" / "skills"),
     "auto_improve": True,         # pipeline: improve skills whose verdict is REVIEW
+    "auto_install": False,        # pipeline: install skills that PASS into install_root
     "max_improve_attempts": 2,
     "maker": "claude-improver",   # default maker for Make & improve
     "maker_model": "",            # empty = the claude CLI's own default
@@ -23,7 +24,7 @@ DEFAULTS: dict[str, Any] = {
     "maker_budget_usd": 1.0,      # spending cap per maker run (claude --max-budget-usd)
 }
 
-BOOLS = {"llm", "live", "upload", "auto_improve"}
+BOOLS = {"llm", "live", "upload", "auto_improve", "auto_install"}
 INTS = {"workers": (1, 16), "timeout": (30, 3600), "max_improve_attempts": (0, 5), "maker_timeout": (60, 7200)}
 FLOATS = {"maker_budget_usd": (0.05, 25.0)}
 
