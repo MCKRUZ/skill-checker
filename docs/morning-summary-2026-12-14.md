@@ -34,7 +34,7 @@ deliberately weak test skill:
   never deleted, and uninstalling undoes one step at a time, back to your own original folder. Tested against a
   scratch folder only; nothing was written to your real skills folder.
 - **Tool recipes.** A new checker or maker can be added with a small JSON file, no code needed.
-- **Tests.** 132 Python tests and 19 Angular tests pass, and the Angular build succeeds.
+- **Tests.** 133 Python tests and 19 Angular tests pass, and the Angular build succeeds.
 - **Closing the app** now also ends a scanner or GitHub download still running. A test starts a real engine,
   runs a stand-in scanner, closes the app's side of the connection and checks the scanner stops. Two rare
   gaps remain (see Left open).
