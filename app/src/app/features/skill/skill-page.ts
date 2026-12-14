@@ -22,7 +22,7 @@ import { DiffView } from './diff-view';
 import { HistoryView } from './history-view';
 import { InstallPanel } from './install-panel';
 import { ReportView } from './report-view';
-import { pickVersion } from './version-pick';
+import { offeredPlan, pickVersion } from './version-pick';
 
 type Tab = 'report' | 'files' | 'versions' | 'history';
 
@@ -61,7 +61,9 @@ export class SkillPage {
   protected readonly compareId = signal<string>('');
   protected readonly report = signal<{ check: Check; report: Report } | null>(null);
   protected readonly missing = signal(false);
-  protected readonly installPlan = signal<InstallPreview | null>(null);
+  /** The install offer the user opened; shown only while its version is the one on screen. */
+  protected readonly openedPlan = signal<InstallPreview | null>(null);
+  private loads = 0;
 
   protected readonly version = computed<Version | undefined>(() => {
     const s = this.skill();
@@ -85,6 +87,9 @@ export class SkillPage {
   });
   /** Changes whenever the engine reports a change to this skill. */
   private readonly revision = computed(() => this.store.revisionOf(this.id()));
+  protected readonly installPlan = computed(() =>
+    offeredPlan(this.openedPlan(), this.version()?.id ?? ''),
+  );
   protected readonly activeInstall = computed(() =>
     this.skill()?.installs.find((i) => !i.removed_at),
   );
@@ -103,8 +108,12 @@ export class SkillPage {
   }
 
   protected async load(id: string): Promise<void> {
+    // Replies can arrive out of order; only the newest load, for the skill still on screen, counts.
+    const n = ++this.loads;
+    const current = () => n === this.loads && id === untracked(this.id);
     try {
       const s = await this.engine.call<SkillDetail>('skills.get', { skill_id: id });
+      if (!current()) return;
       const before = untracked(this.skill);
       const shown = pickVersion(
         before?.id === s.id ? before.versions : undefined,
@@ -114,10 +123,8 @@ export class SkillPage {
       this.versionId.set(shown);
       this.skill.set(s);
       this.missing.set(false);
-      // An open install offer is for the version it was opened on; never leave it beside another one.
-      if (untracked(this.installPlan)?.version_id !== shown) this.installPlan.set(null);
     } catch {
-      this.missing.set(true);
+      if (current()) this.missing.set(true);
     }
   }
 
@@ -147,7 +154,7 @@ export class SkillPage {
 
   protected async openInstall(): Promise<void> {
     try {
-      this.installPlan.set(
+      this.openedPlan.set(
         await this.engine.call<InstallPreview>('installs.preview', {
           version_id: this.version()?.id,
         }),
@@ -174,7 +181,7 @@ export class SkillPage {
   }
 
   protected installed(): void {
-    this.installPlan.set(null);
+    this.openedPlan.set(null);
     void this.load(this.id());
   }
 

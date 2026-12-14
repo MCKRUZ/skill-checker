@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pickVersion } from './version-pick';
+import { offeredPlan, pickVersion } from './version-pick';
 
 const v = (...ids: string[]) => ids.map((id) => ({ id }));
 
@@ -19,5 +19,16 @@ describe('pickVersion', () => {
 
   it('should fall back to the newest when the shown version is gone', () => {
     expect(pickVersion(v('v2', 'v1'), 'v1', v('v2'))).toBe('v2');
+  });
+});
+
+describe('offeredPlan', () => {
+  const plan = { version_id: 'v2' };
+
+  it('should show an install offer only for the version on screen', () => {
+    // Switching to v1 with the v2 offer open showed "Install v1" but installed v2.
+    expect(offeredPlan(plan, 'v1')).toBeNull();
+    expect(offeredPlan(plan, 'v2')).toBe(plan);
+    expect(offeredPlan(null, 'v2')).toBeNull();
   });
 });

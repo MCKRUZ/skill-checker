@@ -73,7 +73,7 @@
       <sc-install-panel
         [plan]="plan"
         [versionNumber]="version()?.number ?? 0"
-        (closed)="installPlan.set(null)"
+        (closed)="openedPlan.set(null)"
         (installed)="installed()"
       />
     }

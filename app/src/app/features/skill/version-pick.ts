@@ -12,3 +12,11 @@ export function pickVersion(
   if (wasNewest || !after.some((v) => v.id === shown)) return newest;
   return shown;
 }
+
+/** An open install offer, only while the version it was made for is the one on screen. */
+export function offeredPlan<P extends { readonly version_id: string }>(
+  plan: P | null,
+  shown: string,
+): P | null {
+  return plan?.version_id === shown ? plan : null;
+}
