@@ -199,11 +199,15 @@ def remove_tree(folder: str | Path) -> bool:
     pack files read-only and copies keep the flag; shutil.rmtree(ignore_errors=True) skips those on Windows without
     a word. A link is removed itself, never followed."""
     def writable_then_retry(func, path, _exc):
+        # Only a file or folder delete is retried: on Linux and macOS rmtree also reports os.open and os.close,
+        # which take more than a path. A link's flag is left alone, since chmod would change its target.
+        if func not in (os.unlink, os.remove, os.rmdir) or is_link(Path(path)):
+            return                                     # the check below reports it
         try:
             os.chmod(path, stat.S_IWRITE | stat.S_IREAD | stat.S_IEXEC)
             func(path)
         except OSError:
-            pass                                       # the check below reports it
+            pass
 
     path = Path(folder)
     if is_link(path):

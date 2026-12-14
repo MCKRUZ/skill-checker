@@ -32,6 +32,39 @@ class RemoveTreeTest(unittest.TestCase):
     def test_a_missing_folder_counts_as_removed(self):
         self.assertTrue(runner.remove_tree(self.tmp / "never-made"))
 
+    def test_a_failure_rmtree_reports_with_another_call_is_reported_not_raised(self):
+        # On Linux and macOS rmtree reports failures of os.open and os.close too; retrying those with a path alone
+        # would raise TypeError, and recovery at engine start would then fail.
+        from unittest import mock
+
+        folder = self.tmp / "locked"
+        folder.mkdir()
+
+        def posix_rmtree(path, onexc=None, onerror=None):
+            handler = onexc or onerror
+            for func in (os.open, os.close, os.scandir, os.lstat):
+                handler(func, str(path), PermissionError("denied"))
+
+        with mock.patch.object(runner.shutil, "rmtree", posix_rmtree):
+            self.assertFalse(runner.remove_tree(folder))
+
+    def test_a_link_inside_the_tree_is_removed_not_followed(self):
+        outside = self.tmp / "outside"
+        outside.mkdir()
+        (outside / "keep.md").write_text("keep", encoding="utf-8")
+        tree = self.tmp / "tree"
+        tree.mkdir()
+        link = tree / "to-outside"
+        try:
+            os.symlink(outside, link, target_is_directory=True)
+        except OSError:
+            import subprocess
+            subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(outside)], capture_output=True,
+                           creationflags=runner.NO_WINDOW, check=True)
+
+        self.assertTrue(runner.remove_tree(tree))
+        self.assertEqual((outside / "keep.md").read_text(encoding="utf-8"), "keep")
+
     def test_no_module_deletes_a_folder_any_other_way(self):
         package = Path(runner.__file__).resolve().parent
         offenders = []
@@ -46,10 +79,6 @@ class RemoveTreeTest(unittest.TestCase):
                         any(a.name == "rmtree" for a in node.names):
                     offenders.append(f"{path.relative_to(package.parent)}:{node.lineno}")
         self.assertEqual(offenders, [])
-
-
-def read_only(path: Path) -> None:
-    os.chmod(path, stat.S_IREAD)
 
 
 if __name__ == "__main__":
