@@ -26,7 +26,7 @@ class Job:
     result: Any = None
     progress: dict = field(default_factory=dict)
     cancel: threading.Event = field(default_factory=threading.Event)
-    claims: tuple[str, ...] = ()      # skills (and import sources) this job holds; no other job may take them
+    claims: tuple[str, ...] = ()      # skills this job holds; no other job may take them
 
     def emit(self, event: str, data: dict | None = None) -> None:
         self.channel.event(event, {"job": self.id, "subject": self.subject, **(data or {})})
