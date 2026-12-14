@@ -52,6 +52,34 @@ export function stateLine(p: PluginInfo): string {
   return p.differs_in.length ? `${base} except ${p.differs_in.join(', ')}` : base;
 }
 
+/** Where it is installed, short: "Every project", "proj-b · shared". */
+export function scopeTag(p: PluginInfo): string {
+  switch (p.scope) {
+    case 'project':
+      return `${folderName(p.project)} · shared`;
+    case 'local':
+      return `${folderName(p.project)} · this computer`;
+    case 'account':
+      return 'Claude account';
+    case 'user':
+      return 'Every project';
+  }
+}
+
+/** Where it is installed, in full, with Claude Code's own name for the scope. */
+export function scopeLine(p: PluginInfo): string {
+  switch (p.scope) {
+    case 'project':
+      return `Only ${folderName(p.project)}, through its shared settings, so everyone who uses that repo gets it (project scope)`;
+    case 'local':
+      return `Only ${folderName(p.project)}, and only on this computer (local scope)`;
+    case 'account':
+      return 'Every project, synced from your Claude.ai account';
+    case 'user':
+      return 'Every project on this computer (user scope)';
+  }
+}
+
 export interface PluginUsage {
   readonly uses: number;
   readonly uses30: number;

@@ -284,3 +284,17 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   closes, p1 stays selected, "On everywhere except proj-a", "differs" in the list, a history row with Undo), Undo
   (back on everywhere, row marked undone). Open: the Website and Source code links use target="_blank" like the
   Tools page; the desktop shell has no opener plugin, so they may do nothing there (not checked in the shell).
+* 2026-12-14 – Web links and install scope on the Plugins page. Links to the web (a plugin's Website and Source
+  code, a tool's Docs) now open in the system browser from the desktop app, through Tauri's opener plugin; in a
+  plain browser they open a new tab as before. One `scExternal` directive covers every such link and passes on
+  only http and https addresses. The shell's permissions grant only opening web, mail and phone links
+  (`opener:allow-open-url`, `opener:allow-default-urls`), not showing files in Explorer. Each plugin now says
+  where it is installed: every project (user scope), one project through its shared settings (project scope),
+  one project on this computer only (local scope), or synced from the Claude.ai account. The list tags every
+  plugin that is not installed for every project; the detail pane always shows the tag and an "Installed for"
+  line. The detail header now stacks when the pane itself is narrow, not only when the window is. Checks:
+  Python 203 OK; Angular 52 tests pass; build clean; `cargo check` clean. Fake home with all four scopes looked
+  right at 800 and 1400 px. Desktop app on Matt's real data (nothing switched): epic-infographics shows
+  "matthewkruczek-ai · shared", and its Website link opened the plugin's GitHub page in Chrome while the app
+  stayed put. Open: a plugin installed both for every project and for one project would appear twice under one
+  id; none is installed that way today.

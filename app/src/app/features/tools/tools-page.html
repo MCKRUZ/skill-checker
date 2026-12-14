@@ -51,13 +51,7 @@
                   {{ t.skipped_by_user ? 'Use' : "Don't use" }}
                 </button>
                 @if (t.homepage) {
-                  <a
-                    class="btn small ghost"
-                    [href]="t.homepage"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    >Docs</a
-                  >
+                  <a class="btn small ghost" scExternal [href]="t.homepage">Docs</a>
                 }
               </td>
             </tr>

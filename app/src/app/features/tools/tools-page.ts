@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { Engine } from '../../core/engine';
 import { Settings, ToolInfo } from '../../core/models';
 import { Notifier } from '../../core/notifier';
+import { ExternalLink } from '../../shared/external-link';
 
 const KINDS: ReadonlyArray<{ readonly id: string; readonly title: string; readonly hint: string }> =
   [
@@ -40,7 +41,7 @@ type Tool = ToolInfo & { readonly installable?: boolean };
 
 @Component({
   selector: 'sc-tools-page',
-  imports: [RouterLink],
+  imports: [RouterLink, ExternalLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './tools-page.html',
   styleUrl: './tools-page.scss',

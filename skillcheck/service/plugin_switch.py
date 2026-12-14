@@ -74,7 +74,7 @@ class PluginSwitch:
                 differs = [q.name for q in projects if self._on(snap, p, q) != on]
             name, _, market = p.id.partition("@")
             out.append({"id": p.id, "name": name, "marketplace": market, "synced": p.synced,
-                        "project": str(p.project or ""), "on": on, "differs_in": differs,
+                        "project": str(p.project or ""), "scope": p.scope, "on": on, "differs_in": differs,
                         "skills": by_plugin.get(p.id, []), "skill_names": claude_code.plugin_skill_names(p),
                         "warning": SYNCED_WARNING if p.synced else "",
                         "details": plugin_details.details(p, self.home),

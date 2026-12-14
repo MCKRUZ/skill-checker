@@ -1,6 +1,7 @@
 :host {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  container-type: inline-size;
   gap: 22px;
   padding: 22px 26px 30px;
 }
@@ -43,6 +44,10 @@ h2 {
   border-radius: var(--radius-sm);
   background: var(--hover);
   color: var(--ink-2);
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .about {
@@ -346,7 +351,10 @@ li .what {
   :host {
     padding: 18px 16px 24px;
   }
+}
 
+/* The pane's own width, not the window's: the list beside it decides how much room it gets. */
+@container (max-width: 520px) {
   .head {
     grid-template-columns: 1fr;
   }

@@ -7,6 +7,8 @@ import {
   matchesText,
   partsLine,
   pluginUsage,
+  scopeLine,
+  scopeTag,
   shows,
   sortPlugins,
   stateLine,
@@ -53,6 +55,7 @@ function plugin(
     marketplace: 'm',
     synced: false,
     project: '',
+    scope: 'user',
     on: true,
     differs_in: [],
     skills: [],
@@ -123,6 +126,25 @@ describe('plugin words', () => {
     expect(stateLine(plugin('a@m', { project: 'C:\\R\\proj-b' }))).toBe(
       'On in proj-b, the only project it is installed for',
     );
+  });
+
+  it('should say where a plugin is installed, short and in full', () => {
+    const user = plugin('a@m');
+    const shared = plugin('a@m', { scope: 'project', project: 'C:\\R\\proj-b' });
+    const local = plugin('a@m', { scope: 'local', project: 'C:\\R\\proj-b' });
+    const account = plugin('a@synced', { scope: 'account', synced: true });
+    expect([user, shared, local, account].map(scopeTag)).toEqual([
+      'Every project',
+      'proj-b · shared',
+      'proj-b · this computer',
+      'Claude account',
+    ]);
+    expect(scopeLine(user)).toBe('Every project on this computer (user scope)');
+    expect(scopeLine(shared)).toBe(
+      'Only proj-b, through its shared settings, so everyone who uses that repo gets it (project scope)',
+    );
+    expect(scopeLine(local)).toBe('Only proj-b, and only on this computer (local scope)');
+    expect(scopeLine(account)).toBe('Every project, synced from your Claude.ai account');
   });
 
   it('should add up runs and flagged checks across its skills', () => {

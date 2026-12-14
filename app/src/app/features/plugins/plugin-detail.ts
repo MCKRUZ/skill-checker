@@ -14,12 +14,22 @@ import { Engine } from '../../core/engine';
 import { ProjectChoice, ReorgPreview, SkillSummary } from '../../core/models';
 import { Notifier } from '../../core/notifier';
 import { PluginInfo } from '../../core/plugin-models';
+import { ExternalLink } from '../../shared/external-link';
 import { AgoPipe } from '../../shared/format';
 import { folderName } from '../../shared/origin-tags';
 import { undoable } from '../../shared/reorg';
 import { switchSummary } from '../../shared/switches';
 import { VerdictBadge } from '../../shared/verdict-badge';
-import { PluginUsage, hookLine, hookTools, idle, stateLine, webLink } from './plugin-words';
+import {
+  PluginUsage,
+  hookLine,
+  hookTools,
+  idle,
+  scopeLine,
+  scopeTag,
+  stateLine,
+  webLink,
+} from './plugin-words';
 
 type Turn = 'off' | 'on';
 const EVERYWHERE = 'everywhere';
@@ -27,7 +37,7 @@ const EVERYWHERE = 'everywhere';
 /** Everything about one plugin, and its on/off switch: preview first, confirm, then Undo. */
 @Component({
   selector: 'sc-plugin-detail',
-  imports: [DatePipe, DecimalPipe, RouterLink, AgoPipe, VerdictBadge],
+  imports: [DatePipe, DecimalPipe, RouterLink, AgoPipe, VerdictBadge, ExternalLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './plugin-detail.html',
   styleUrl: './plugin-detail.scss',
@@ -54,6 +64,8 @@ export class PluginDetail {
   private readonly pluginId = computed(() => this.plugin().id);
   protected readonly d = computed(() => this.plugin().details);
   protected readonly state = computed(() => stateLine(this.plugin()));
+  protected readonly scopeTag = computed(() => scopeTag(this.plugin()));
+  protected readonly scopeLine = computed(() => scopeLine(this.plugin()));
   protected readonly idle = computed(() => idle(this.plugin(), this.usage()));
   protected readonly latest = computed(() => undoable(this.plugin().changes)?.id ?? '');
   /** The plugin's skills, each with its board row when it has one. */

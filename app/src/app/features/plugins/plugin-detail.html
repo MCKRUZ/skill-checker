@@ -13,12 +13,7 @@
       @if (info.category) {
         <span class="tag">{{ info.category }}</span>
       }
-      @if (p.synced) {
-        <span class="tag">Synced from Claude.ai</span>
-      }
-      @if (p.project) {
-        <span class="tag">Project: {{ folder(p.project) }}</span>
-      }
+      <span class="tag" [title]="scopeLine()">{{ scopeTag() }}</span>
     </div>
     @if (info.description) {
       <p class="about">{{ info.description }}</p>
@@ -26,10 +21,10 @@
     @if (link(info.homepage) || link(info.repository)) {
       <p class="links">
         @if (link(info.homepage); as url) {
-          <a [href]="url" target="_blank" rel="noopener noreferrer">Website</a>
+          <a scExternal [href]="url">Website</a>
         }
         @if (link(info.repository); as url) {
-          <a [href]="url" target="_blank" rel="noopener noreferrer">Source code</a>
+          <a scExternal [href]="url">Source code</a>
         }
       </p>
     }
@@ -161,6 +156,10 @@
       <dd>{{ info.license }}</dd>
     </div>
   }
+  <div>
+    <dt>Installed for</dt>
+    <dd>{{ scopeLine() }}</dd>
+  </div>
   <div>
     <dt>Comes from</dt>
     <dd class="wrap">{{ info.source }}</dd>

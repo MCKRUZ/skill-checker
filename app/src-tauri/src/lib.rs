@@ -22,6 +22,7 @@ fn engine_restart(app: AppHandle, engine: State<'_, Arc<Engine>>) -> Result<(), 
 pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .manage(Arc::new(Engine::new()))
         .setup(|app| {
             if cfg!(debug_assertions) {

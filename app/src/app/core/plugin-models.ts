@@ -2,6 +2,12 @@
  * skillcheck/plugin_details.py. */
 import { SwitchChange } from './models';
 
+/**
+ * Where a plugin is installed: every project on this computer (user), one project through its shared settings
+ * (project), one project on this computer only (local), or synced from the Claude.ai account (account).
+ */
+export type PluginScope = 'user' | 'project' | 'local' | 'account';
+
 /** A plugin Claude Code has installed, for the Plugins page. */
 export interface PluginInfo {
   readonly id: string;
@@ -10,6 +16,7 @@ export interface PluginInfo {
   readonly synced: boolean;
   /** The project it is installed for, or '' when it is installed for every project. */
   readonly project: string;
+  readonly scope: PluginScope;
   readonly on: boolean;
   /** Projects where it is switched the other way. */
   readonly differs_in: readonly string[];
@@ -42,13 +49,21 @@ export interface PluginDetails {
   readonly commands: readonly NamedPart[];
   readonly agents: readonly NamedPart[];
   /** Events it runs code on, with the tools or patterns each matches. */
-  readonly hooks: readonly { readonly event: string; readonly matchers: readonly string[]; readonly count: number }[];
+  readonly hooks: readonly {
+    readonly event: string;
+    readonly matchers: readonly string[];
+    readonly count: number;
+  }[];
   /** True when it changes Claude's interface (a mod) rather than hooking events. */
   readonly mod: boolean;
   /** Tool (MCP) servers: the command line or URL each runs. */
   readonly servers: readonly { readonly name: string; readonly runs: string }[];
   /** Settings it asks the user for. */
-  readonly settings: readonly { readonly key: string; readonly title: string; readonly description: string }[];
+  readonly settings: readonly {
+    readonly key: string;
+    readonly title: string;
+    readonly description: string;
+  }[];
   /** Estimated tokens its skill, command and agent descriptions add to every session while it is on. */
   readonly context_tokens: number;
 }

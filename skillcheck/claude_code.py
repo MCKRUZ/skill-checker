@@ -151,6 +151,9 @@ class Plugin:
     install: Path
     project: Path | None        # set for a plugin installed for one project
     synced: bool                # synced from the Claude.ai account: on unless switched off
+    # Where it is installed: "user" (every project), "project" (one project's shared settings), "local" (one
+    # project, this computer only) or "account" (synced from the Claude.ai account).
+    scope: str = "user"
 
     def on_by_default(self) -> bool:
         return self.synced
@@ -166,16 +169,18 @@ def plugins(home: Path) -> list[Plugin]:
             if not isinstance(entry, dict) or not entry.get("installPath"):
                 continue
             project = None
-            if entry.get("scope", "user") != "user":
+            scope = entry.get("scope", "user")
+            if scope != "user":
                 if not entry.get("projectPath") or not Path(entry["projectPath"]).is_dir():
                     continue
                 project = Path(entry["projectPath"]).resolve()
-            out.append(Plugin(plugin_id, Path(entry["installPath"]), project, False))
+                scope = "local" if scope == "local" else "project"
+            out.append(Plugin(plugin_id, Path(entry["installPath"]), project, False, scope))
     root = home / ".claude" / "plugins" / "synced"
     for account in sorted(c for c in root.iterdir() if c.is_dir()) if root.is_dir() else []:
         for install in sorted(c for c in account.iterdir() if c.is_dir() and not c.name.startswith(".")):
             name = _read_json(install / ".claude-plugin" / "plugin.json").get("name") or install.name.split("~")[0]
-            out.append(Plugin(f"{name}@synced", install, None, True))
+            out.append(Plugin(f"{name}@synced", install, None, True, "account"))
     return out
 
 

@@ -74,8 +74,8 @@
                   <span class="main">
                     <span class="title">
                       <span class="name">{{ p.details.display_name }}</span>
-                      @if (p.synced) {
-                        <span class="tag">synced</span>
+                      @if (p.scope !== 'user') {
+                        <span class="tag" [title]="scopeLine(p)">{{ scopeTag(p) }}</span>
                       }
                       @if (p.differs_in.length) {
                         <span class="tag">differs</span>

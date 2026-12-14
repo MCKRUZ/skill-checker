@@ -22,6 +22,8 @@ import {
   matchesText,
   partsLine,
   pluginUsage,
+  scopeLine,
+  scopeTag,
   shows,
   sortPlugins,
 } from './plugin-words';
@@ -50,6 +52,8 @@ export class PluginsPage {
   protected readonly showLabels = Object.entries(SHOW_LABEL) as [PluginShow, string][];
   protected readonly sortLabels = Object.entries(SORT_LABEL) as [PluginSort, string][];
   protected readonly parts = partsLine;
+  protected readonly scopeTag = scopeTag;
+  protected readonly scopeLine = scopeLine;
 
   /** The board's skills by id, for runs and check results. */
   protected readonly byId = computed(

@@ -279,6 +279,19 @@ class PluginSwitchTest(SwitchBase):
         self.assertEqual(listed["p3@m"]["skill_names"], ["p3"], "a SKILL.md at the plugin's root, not its folder")
         self.assertEqual(sorted(listed["p1@m"]["skill_names"]), ["d1", "e1"])
 
+    def test_each_plugin_says_where_it_is_installed(self) -> None:
+        path = self.home / ".claude" / "plugins" / "installed_plugins.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["plugins"]["mine@m"] = [{"scope": "local", "projectPath": str(self.fake.proj_a),
+                                      "installPath": str(self.fake.plugins / "p3" / "1.0"), "version": "1.0"}]
+        path.write_text(json.dumps(data), encoding="utf-8")
+        listed = {p["id"]: p for p in self.sw.plugins.list(self.rows())}
+        self.assertEqual(listed["p1@m"]["scope"], "user", "every project on this computer")
+        self.assertEqual(listed["projplug@m"]["scope"], "project", "one project, in its shared settings")
+        self.assertEqual(listed["mine@m"]["scope"], "local", "one project, on this computer only")
+        self.assertEqual(listed["mine@m"]["project"], str(self.fake.proj_a.resolve()))
+        self.assertEqual(listed["design@synced"]["scope"], "account", "synced from the Claude.ai account")
+
     def test_off_in_one_project_only_and_undo_removes_the_entry_it_added(self) -> None:
         change = self.sw.plugins.apply(FakeJob(), "p1@m", "off", str(self.fake.proj_a))
         self.assertEqual(self.claude.calls[0][1], self.fake.proj_a.resolve())
