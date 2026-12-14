@@ -94,8 +94,12 @@ def do(step: dict) -> None:
         raise StepError(f"Unknown step {op}")
 
 
-def undo(step: dict) -> None:
+def undo(step: dict) -> bool:
+    """Reverse one step. False when its result is already in place (an installer put the same link back), so
+    there is nothing to do, and nothing to reverse if a later step fails."""
     op = step["op"]
+    if op == "unlink" and is_link(Path(step["src"])) and same_place(step["src"], step["target"]):
+        return False
     if op == "move":
         do({"op": "move", "src": step["dst"], "dst": step["src"]})
     elif op == "copy":
@@ -107,6 +111,7 @@ def undo(step: dict) -> None:
         do({"op": "link", "dst": step["src"], "target": step["target"], "kind": step["kind"]})
     else:
         raise StepError(f"Unknown step {op}")
+    return True
 
 
 def _run(steps: list[dict], forward, backward) -> None:
@@ -114,8 +119,8 @@ def _run(steps: list[dict], forward, backward) -> None:
     done: list[dict] = []
     try:
         for step in steps:
-            forward(step)
-            done.append(step)
+            if forward(step) is not False:
+                done.append(step)
     except (OSError, StepError) as e:
         stuck = []
         for step in reversed(done):

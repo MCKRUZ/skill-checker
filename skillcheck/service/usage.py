@@ -120,14 +120,18 @@ class Usage:
 
     def _layouts(self, skills: list[dict]) -> tuple[list[datetime], list[list[dict]]]:
         """Where each skill was over time. A retire or move changes where Claude Code finds a skill, so a run is
-        matched against the layout in force when it ran: layouts[i] holds after the first i changes."""
-        changes = self.store.all("SELECT skill_id, at, before_json FROM reorg_changes WHERE undone_at IS NULL "
-                                 "ORDER BY at, rowid")
+        matched against the layout in force when it ran: layouts[i] holds after the first i events. An undo is an
+        event of its own, so the time a change was in effect keeps its runs."""
+        events = []
+        for c in self.store.all("SELECT skill_id, at, undone_at, before_json, after_json FROM reorg_changes"):
+            events.append((_when(c["at"]), c["skill_id"], c["before"]))
+            if c["undone_at"]:
+                events.append((_when(c["undone_at"]), c["skill_id"], c["after"]))
+        events.sort(key=lambda e: e[0])
         layouts = [skills]
-        for c in reversed(changes):
-            earlier = {**c["before"]}
-            layouts.insert(0, [{**s, **earlier} if s["id"] == c["skill_id"] else s for s in layouts[0]])
-        return [_when(c["at"]) for c in changes], layouts
+        for _at, skill_id, earlier in reversed(events):
+            layouts.insert(0, [{**s, **earlier} if s["id"] == skill_id else s for s in layouts[0]])
+        return [e[0] for e in events], layouts
 
     def _candidates(self, layout: list[dict], known_refs: set) -> list[dict]:
         live = [s for s in layout if (s.get("origin") or {}).get("applies") != "retired"]

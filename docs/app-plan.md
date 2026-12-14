@@ -227,3 +227,10 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   real one): retire, undo, move into a project by copy, re-import (no duplicate row), plugin refusal shown. Fixed
   in that pass: the preview named a placeholder archive subfolder, and long paths ran outside the panel, which now
   sits below the page header at full width.
+  Review fix, same day: an import overwrote a retired skill whose link the installer had put back, re-labelling
+  it Global while the record and usage still said retired, and leaving it stuck (Retire refused "already retired",
+  Undo refused because the link existed). Now an import leaves a retired row alone (listed as skipped, with the
+  reason), a returned skill can be retired again, and Undo accepts the same link already back without touching
+  it. Usage history also keeps the time an undone change was in effect, instead of erasing it. 4 tests written
+  first and seen failing; full suite 181 OK. Open: the app has no component tests (all 8 specs test plain
+  functions), so the panel itself is covered only by the click-through.

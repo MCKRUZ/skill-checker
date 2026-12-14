@@ -29,7 +29,8 @@ type Action = 'retire' | 'move';
     @if (s.returned) {
       <p class="warn">
         This skill is retired, but it is back in your skills folder, so Claude Code loads it again.
-        Its installer may have put it back on an update.
+        Its installer may have put it back on an update. Retire it again to take it out, or undo the
+        retirement to keep it.
       </p>
     }
     @if (canChange()) {

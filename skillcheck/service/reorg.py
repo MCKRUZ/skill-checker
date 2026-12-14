@@ -62,10 +62,10 @@ class Reorg:
         if o.get("applies") == "project":
             raise ApiError(f"This skill already belongs to the project at {o.get('project')}; only global skills "
                            "are retired or moved here.")
-        if o.get("applies") == "retired":
+        if o.get("applies") == "retired" and not self.returned(row):
             raise ApiError("This skill is already retired. Undo the retirement to bring it back.")
         entry = self.personal / str(o.get("rel") or "")
-        if o.get("applies") != "global" or entry.parent != self.personal:
+        if o.get("applies") not in ("global", "retired") or entry.parent != self.personal:
             raise ApiError("Claude Code doesn't load this skill from your skills folder, so there is nothing to change.")
         if not os.path.lexists(entry):
             raise ApiError(f"It is no longer at {entry}. Import your Claude Code skills again to refresh the board.")
