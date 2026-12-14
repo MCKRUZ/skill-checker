@@ -115,6 +115,7 @@
                 <th>Verdict</th>
                 <th>Note</th>
                 <th>Created</th>
+                <th><span class="sr-only">Changes</span></th>
               </tr>
             </thead>
             <tbody>
@@ -127,11 +128,25 @@
                   <td><sc-verdict [verdict]="v.checks?.[0]?.verdict" /></td>
                   <td class="muted">{{ v.note }}</td>
                   <td class="muted">{{ v.created_at | ago }}</td>
+                  <td>
+                    @if (v.parent_id) {
+                      <button
+                        class="btn"
+                        [attr.aria-pressed]="compareId() === v.id"
+                        (click)="$event.stopPropagation(); compareId.set(compareId() === v.id ? '' : v.id)"
+                      >
+                        What changed
+                      </button>
+                    }
+                  </td>
                 </tr>
               }
             </tbody>
           </table>
         </div>
+        @if (compareId()) {
+          <sc-diff-view [versionId]="compareId()" />
+        }
       }
     }
   }

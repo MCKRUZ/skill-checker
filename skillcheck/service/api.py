@@ -9,6 +9,7 @@ from typing import Any, Callable
 from .. import __version__
 from ..adapters import ALL_ADAPTERS, Context
 from .checks import Checks
+from .diffs import diff_folders
 from .discover import search_skills_sh
 from .improve import Improver
 from .installs import Installs
@@ -83,6 +84,7 @@ class Service:
             "jobs.cancel": lambda p: self.jobs.cancel(need(p, "job_id")),
             "versions.files": self.versions_files,
             "versions.read_file": self.versions_read_file,
+            "versions.diff": self.versions_diff,
         }
 
     # ------------------------------------------------------------------ app & tools
@@ -266,6 +268,19 @@ class Service:
         root = self._version_root(p)
         return [{"path": f.relative_to(root).as_posix(), "size": f.stat().st_size}
                 for f in sorted(root.rglob("*")) if f.is_file()]
+
+    def versions_diff(self, p: dict) -> dict:
+        """What changed from `base_id` (default: the version's parent) to `version_id`."""
+        version = self.workspace.version(need(p, "version_id"))
+        base_id = p.get("base_id") or version.get("parent_id")
+        if not base_id:
+            raise ApiError("This is the first version; there is nothing to compare it with")
+        base = self.workspace.version(base_id)
+        if base["skill_id"] != version["skill_id"]:
+            raise ApiError("Those versions belong to different skills")
+        d = diff_folders(self.workspace.version_dir(base), self.workspace.version_dir(version))
+        return {"base_id": base["id"], "base_number": base["number"], "version_id": version["id"],
+                "version_number": version["number"], **d}
 
     def versions_read_file(self, p: dict) -> dict:
         root = self._version_root(p).resolve()

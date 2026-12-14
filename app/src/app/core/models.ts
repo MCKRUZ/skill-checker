@@ -306,3 +306,26 @@ export interface EngineEvent {
     readonly subject?: string;
   };
 }
+
+export interface FileChange {
+  readonly path: string;
+  readonly status: 'added' | 'removed' | 'changed';
+  readonly binary: boolean;
+  readonly added: number;
+  readonly removed: number;
+  /** Unified diff text; empty for binary or very large files. */
+  readonly diff: string;
+  readonly truncated?: boolean;
+  /** The file switched between Windows and Unix line endings (not shown as line changes). */
+  readonly line_endings_changed?: boolean;
+}
+
+/** What changed from one version of a skill to another (by default, from its parent). */
+export interface VersionDiff {
+  readonly base_id: string;
+  readonly base_number: number;
+  readonly version_id: string;
+  readonly version_number: number;
+  readonly files: readonly FileChange[];
+  readonly summary: { readonly added: number; readonly removed: number; readonly changed: number };
+}

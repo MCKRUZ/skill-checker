@@ -18,6 +18,7 @@ import { AgoPipe, OutcomePipe, StagePipe, originLabel } from '../../shared/forma
 import { VerdictBadge } from '../../shared/verdict-badge';
 import { CheckProgressView } from './check-progress';
 import { FilesView } from './files-view';
+import { DiffView } from './diff-view';
 import { HistoryView } from './history-view';
 import { InstallPanel } from './install-panel';
 import { ReportView } from './report-view';
@@ -32,6 +33,7 @@ type Tab = 'report' | 'files' | 'versions' | 'history';
     ReportView,
     CheckProgressView,
     FilesView,
+    DiffView,
     HistoryView,
     InstallPanel,
     AgoPipe,
@@ -54,6 +56,8 @@ export class SkillPage {
   protected readonly skill = signal<SkillDetail | null>(null);
   protected readonly versionId = signal<string>('');
   protected readonly tab = signal<Tab>('report');
+  /** The version whose changes (against its parent) are open in the Versions tab. */
+  protected readonly compareId = signal<string>('');
   protected readonly report = signal<{ check: Check; report: Report } | null>(null);
   protected readonly missing = signal(false);
   protected readonly installPlan = signal<InstallPreview | null>(null);
