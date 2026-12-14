@@ -1,0 +1,119 @@
+"""The engine's own state: imported skills, their versions, checks, pipeline runs and installs (stdlib sqlite3)."""
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+import uuid
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS skills (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
+    origin_type TEXT NOT NULL, origin_ref TEXT NOT NULL, origin_json TEXT NOT NULL DEFAULT '{}',
+    stage TEXT NOT NULL DEFAULT 'imported', created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS versions (
+    id TEXT PRIMARY KEY, skill_id TEXT NOT NULL REFERENCES skills(id) ON DELETE CASCADE,
+    number INTEGER NOT NULL, path TEXT NOT NULL, parent_id TEXT, created_by TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '', digest TEXT NOT NULL, created_at TEXT NOT NULL,
+    UNIQUE (skill_id, number)
+);
+CREATE TABLE IF NOT EXISTS checks (
+    id TEXT PRIMARY KEY, version_id TEXT NOT NULL REFERENCES versions(id) ON DELETE CASCADE,
+    status TEXT NOT NULL, verdict TEXT NOT NULL DEFAULT '', scores_json TEXT NOT NULL DEFAULT '{}',
+    reasons_json TEXT NOT NULL DEFAULT '[]', report_dir TEXT NOT NULL, options_json TEXT NOT NULL DEFAULT '{}',
+    started_at TEXT NOT NULL, finished_at TEXT
+);
+CREATE TABLE IF NOT EXISTS pipelines (
+    id TEXT PRIMARY KEY, skill_id TEXT NOT NULL REFERENCES skills(id) ON DELETE CASCADE,
+    status TEXT NOT NULL, policy_json TEXT NOT NULL, steps_json TEXT NOT NULL DEFAULT '[]',
+    started_at TEXT NOT NULL, finished_at TEXT
+);
+CREATE TABLE IF NOT EXISTS installs (
+    id TEXT PRIMARY KEY, skill_id TEXT NOT NULL REFERENCES skills(id) ON DELETE CASCADE,
+    version_id TEXT NOT NULL, target_path TEXT NOT NULL, backup_path TEXT NOT NULL DEFAULT '',
+    verdict TEXT NOT NULL, digest TEXT NOT NULL, installed_at TEXT NOT NULL, removed_at TEXT
+);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL);
+"""
+
+JSON_COLUMNS = {"origin_json", "scores_json", "reasons_json", "options_json", "policy_json", "steps_json"}
+
+
+def now() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def new_id(prefix: str) -> str:
+    return f"{prefix}_{uuid.uuid4().hex[:12]}"
+
+
+def _row(row: sqlite3.Row | None) -> dict | None:
+    if row is None:
+        return None
+    out: dict[str, Any] = {}
+    for key in row.keys():
+        val = row[key]
+        if key in JSON_COLUMNS:
+            out[key.removesuffix("_json")] = json.loads(val) if val else None
+        else:
+            out[key] = val
+    return out
+
+
+class Store:
+    def __init__(self, path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.RLock()
+        self._db = sqlite3.connect(str(path), check_same_thread=False, isolation_level=None)
+        self._db.row_factory = sqlite3.Row
+        self._db.execute("PRAGMA journal_mode=WAL")
+        self._db.execute("PRAGMA foreign_keys=ON")
+        self._db.executescript(SCHEMA)
+
+    def close(self) -> None:
+        with self._lock:
+            self._db.close()
+
+    # ------------------------------------------------------------------ generic helpers
+    def one(self, sql: str, *args: Any) -> dict | None:
+        with self._lock:
+            return _row(self._db.execute(sql, args).fetchone())
+
+    def all(self, sql: str, *args: Any) -> list[dict]:
+        with self._lock:
+            return [_row(r) for r in self._db.execute(sql, args).fetchall()]  # type: ignore[misc]
+
+    def insert(self, table: str, values: dict) -> dict:
+        cols = {k + "_json" if k + "_json" in JSON_COLUMNS else k: v for k, v in values.items()}
+        cols = {k: json.dumps(v) if k in JSON_COLUMNS else v for k, v in cols.items()}
+        names = ", ".join(cols)
+        marks = ", ".join("?" for _ in cols)
+        with self._lock:
+            self._db.execute(f"INSERT INTO {table} ({names}) VALUES ({marks})", tuple(cols.values()))
+        return self.one(f"SELECT * FROM {table} WHERE id = ?", values["id"])  # type: ignore[return-value]
+
+    def update(self, table: str, row_id: str, values: dict) -> dict | None:
+        cols = {k + "_json" if k + "_json" in JSON_COLUMNS else k: v for k, v in values.items()}
+        cols = {k: json.dumps(v) if k in JSON_COLUMNS else v for k, v in cols.items()}
+        sets = ", ".join(f"{k} = ?" for k in cols)
+        with self._lock:
+            self._db.execute(f"UPDATE {table} SET {sets} WHERE id = ?", (*cols.values(), row_id))
+        return self.one(f"SELECT * FROM {table} WHERE id = ?", row_id)
+
+    def delete(self, table: str, row_id: str) -> None:
+        with self._lock:
+            self._db.execute(f"DELETE FROM {table} WHERE id = ?", (row_id,))
+
+    # ------------------------------------------------------------------ settings
+    def get_setting(self, key: str, default: Any = None) -> Any:
+        row = self.one("SELECT value_json FROM settings WHERE key = ?", key)
+        return json.loads(row["value_json"]) if row else default
+
+    def set_setting(self, key: str, value: Any) -> None:
+        with self._lock:
+            self._db.execute("INSERT INTO settings (key, value_json) VALUES (?, ?) "
+                             "ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json", (key, json.dumps(value)))

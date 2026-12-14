@@ -1,0 +1,79 @@
+"""User settings for the app, with defaults and validation (the UI sends whatever the user typed)."""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from .protocol import ApiError
+from .store import Store
+
+DEFAULTS: dict[str, Any] = {
+    "llm": False,                 # LLM-backed analyzers + trigger test (sends skill text to a model)
+    "live": False,                # Docker sandboxed agent runs (slow, costs tokens)
+    "upload": False,              # tools that send skill contents to a vendor API (Snyk)
+    "workers": 4,                 # checkers run in parallel
+    "timeout": 300,               # per-tool timeout, seconds
+    "skip": [],                   # tool ids never to run
+    "install_root": str(Path.home() / ".claude" / "skills"),
+    "auto_improve": True,         # pipeline: improve skills whose verdict is REVIEW
+    "max_improve_attempts": 2,
+    "maker": "claude-improver",   # default maker for Make & improve
+    "maker_model": "",            # empty = the claude CLI's own default
+}
+
+BOOLS = {"llm", "live", "upload", "auto_improve"}
+INTS = {"workers": (1, 16), "timeout": (30, 3600), "max_improve_attempts": (0, 5)}
+
+
+class Settings:
+    def __init__(self, store: Store) -> None:
+        self.store = store
+
+    def all(self) -> dict:
+        return {k: self.store.get_setting(k, v) for k, v in DEFAULTS.items()}
+
+    def get(self, key: str) -> Any:
+        return self.store.get_setting(key, DEFAULTS[key])
+
+    def update(self, changes: dict) -> dict:
+        for key, value in changes.items():
+            self.store.set_setting(key, self._validate(key, value))
+        return self.all()
+
+    @staticmethod
+    def _validate(key: str, value: Any) -> Any:
+        if key not in DEFAULTS:
+            raise ApiError(f"Unknown setting: {key}")
+        if key in BOOLS:
+            if not isinstance(value, bool):
+                raise ApiError(f"{key} must be true or false")
+            return value
+        if key in INTS:
+            lo, hi = INTS[key]
+            if not isinstance(value, int) or isinstance(value, bool) or not lo <= value <= hi:
+                raise ApiError(f"{key} must be a whole number from {lo} to {hi}")
+            return value
+        if key == "skip":
+            if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+                raise ApiError("skip must be a list of tool ids")
+            return value
+        if not isinstance(value, str):
+            raise ApiError(f"{key} must be text")
+        if key == "install_root":
+            if not value.strip():
+                raise ApiError("install_root can't be empty")
+            return str(Path(value).expanduser())
+        return value.strip()
+
+    def check_options(self, overrides: dict) -> dict:
+        s = self.all()
+        opts = {"llm": s["llm"], "live": s["live"], "upload": s["upload"], "workers": s["workers"],
+                "timeout": s["timeout"], "skip": list(s["skip"]), "only": []}
+        for key in ("llm", "live", "upload"):
+            if key in overrides:
+                opts[key] = self._validate(key, overrides[key])
+        if "only" in overrides:
+            if not isinstance(overrides["only"], list):
+                raise ApiError("only must be a list of tool ids")
+            opts["only"] = [str(x) for x in overrides["only"]]
+        return opts

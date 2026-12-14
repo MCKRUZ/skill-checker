@@ -1,0 +1,147 @@
+"""The methods the desktop app can call. Each one validates its params (they come from the UI) and either
+answers at once or starts a background job and returns its id."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Any, Callable
+
+from .. import __version__
+from ..adapters import ALL_ADAPTERS, Context
+from .checks import Checks
+from .jobs import Jobs
+from .protocol import ApiError, Channel
+from .settings import Settings
+from .store import Store
+from .workspace import Workspace, app_home
+
+MAX_FILE_BYTES = 512_000
+
+
+def need(params: dict, key: str, kind: type = str) -> Any:
+    value = params.get(key)
+    if not isinstance(value, kind) or (kind is str and not value.strip()):
+        raise ApiError(f"Missing or invalid '{key}'")
+    return value
+
+
+class Service:
+    def __init__(self, channel: Channel, home: Path | None = None) -> None:
+        self.home = home or app_home()
+        self.home.mkdir(parents=True, exist_ok=True)
+        self.channel = channel
+        self.store = Store(self.home / "app.db")
+        self.settings = Settings(self.store)
+        self.workspace = Workspace(self.store, self.home)
+        self.jobs = Jobs(channel)
+        self.checks = Checks(self.store, self.workspace, self.settings, self.home)
+
+    def handlers(self) -> dict[str, Callable[[dict], Any]]:
+        return {
+            "app.info": self.app_info,
+            "settings.get": lambda p: self.settings.all(),
+            "settings.update": lambda p: self.settings.update(need(p, "changes", dict)),
+            "tools.list": self.tools_list,
+            "skills.list": self.skills_list,
+            "skills.get": self.skills_get,
+            "skills.import": self.skills_import,
+            "skills.remove": self.skills_remove,
+            "checks.start": self.checks_start,
+            "checks.report": lambda p: self.checks.report(need(p, "check_id")),
+            "jobs.list": lambda p: self.jobs.list(),
+            "jobs.cancel": lambda p: self.jobs.cancel(need(p, "job_id")),
+            "versions.files": self.versions_files,
+            "versions.read_file": self.versions_read_file,
+        }
+
+    # ------------------------------------------------------------------ app & tools
+    def app_info(self, _p: dict) -> dict:
+        return {"version": __version__, "home": str(self.home), "pid": os.getpid()}
+
+    def tools_list(self, _p: dict) -> list[dict]:
+        s = self.settings.all()
+        ctx = Context(out_dir=self.home, llm=s["llm"], live=s["live"], upload=s["upload"])
+        rows = []
+        for cls in ALL_ADAPTERS:
+            a = cls()
+            info = a.info(ctx)
+            ok, why = a.available(ctx)
+            info["ready"] = ok
+            info["why_not"] = why
+            info["state"] = "ready" if ok else ("missing" if not info["installed"] else "off" if a.opt_in else "needs setup")
+            info["skipped_by_user"] = a.id in s["skip"]
+            info["source"] = "adapter"
+            rows.append(info)
+        return rows
+
+    # ------------------------------------------------------------------ skills
+    def _summary(self, skill: dict) -> dict:
+        latest = self.store.one("SELECT * FROM versions WHERE skill_id = ? ORDER BY number DESC LIMIT 1", skill["id"])
+        check = self.checks.latest_for_version(latest["id"]) if latest else None
+        return {**skill, "latest_version": latest, "latest_check": check}
+
+    def skills_list(self, _p: dict) -> list[dict]:
+        return [self._summary(s) for s in self.store.all("SELECT * FROM skills ORDER BY updated_at DESC")]
+
+    def skills_get(self, p: dict) -> dict:
+        skill = self.workspace.skill(need(p, "skill_id"))
+        versions = self.store.all("SELECT * FROM versions WHERE skill_id = ? ORDER BY number DESC", skill["id"])
+        for v in versions:
+            v["checks"] = self.checks.for_version(v["id"])
+        installs = self.store.all("SELECT * FROM installs WHERE skill_id = ? ORDER BY installed_at DESC", skill["id"])
+        return {**self._summary(skill), "versions": versions, "installs": installs}
+
+    def skills_import(self, p: dict) -> dict:
+        source = need(p, "source").strip()
+        refresh = bool(p.get("refresh", False))
+
+        def work(job):
+            job.step(f"Looking for skills in {source}")
+            rows = self.workspace.import_source(source, refresh=refresh)
+            job.step(f"Imported {len(rows)} skill(s)")
+            for row in rows:
+                job.emit("skill.changed", {"skill_id": row["id"]})
+            return {"skill_ids": [r["id"] for r in rows]}
+
+        return self.jobs.start("import", f"Import {source}", source, work).view()
+
+    def skills_remove(self, p: dict) -> dict:
+        self.workspace.remove(need(p, "skill_id"))
+        return {"removed": p["skill_id"]}
+
+    # ------------------------------------------------------------------ checks
+    def checks_start(self, p: dict) -> dict:
+        version_id = p.get("version_id")
+        if not version_id:
+            version_id = self.workspace.latest_version(need(p, "skill_id"))["id"]
+        version = self.workspace.version(version_id)
+        skill = self.workspace.skill(version["skill_id"])
+        overrides = p.get("options") or {}
+        if not isinstance(overrides, dict):
+            raise ApiError("options must be an object")
+
+        def work(job):
+            row = self.checks.run(job, version_id, overrides)
+            job.emit("skill.changed", {"skill_id": skill["id"]})
+            return row
+
+        return self.jobs.start("check", f"Check {skill['name']} v{version['number']}", skill["id"], work).view()
+
+    # ------------------------------------------------------------------ files
+    def _version_root(self, p: dict) -> Path:
+        return self.workspace.version_dir(self.workspace.version(need(p, "version_id")))
+
+    def versions_files(self, p: dict) -> list[dict]:
+        root = self._version_root(p)
+        return [{"path": f.relative_to(root).as_posix(), "size": f.stat().st_size}
+                for f in sorted(root.rglob("*")) if f.is_file()]
+
+    def versions_read_file(self, p: dict) -> dict:
+        root = self._version_root(p).resolve()
+        target = (root / need(p, "path")).resolve()
+        if root not in target.parents or not target.is_file():
+            raise ApiError("That file is not part of this version")
+        data = target.read_bytes()[:MAX_FILE_BYTES]
+        text = data.decode("utf-8", errors="replace")
+        return {"path": p["path"], "text": text, "truncated": target.stat().st_size > MAX_FILE_BYTES,
+                "binary": b"\0" in data[:4096]}

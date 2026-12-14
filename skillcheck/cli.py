@@ -3,6 +3,7 @@
   skillcheck check <target> [--compare <target2> [<target3>]] [--llm] [--live] [--open]
   skillcheck tools
   skillcheck install-tools [--dry-run]
+  skillcheck serve            (engine for the desktop app)
 """
 from __future__ import annotations
 
@@ -44,6 +45,24 @@ def _c(text: str, code: str) -> str:
     return f"{code}{text}\033[0m" if sys.stdout.isatty() and os.environ.get("NO_COLOR") is None else text
 
 
+def _printer(quiet: bool):
+    """Turns the engine's structured progress events into the CLI's progress lines on stderr."""
+    def emit(event: str, d: dict) -> None:
+        if quiet:
+            return
+        if event == "check.message":
+            text = f"  {d['text']}"
+        elif event == "check.started":
+            text = f"Found {len(d['skills'])} skill(s). Mode: {d['mode']}."
+        elif event == "check.tool_done":
+            tag = {"ok": f"{d['findings']} findings", "skipped": "skipped", "error": "error"}[d["status"]]
+            text = f"  [{d['done']}/{d['total']}] {d['skill_name']} · {d['display']}: {tag}"
+        else:
+            return
+        print(text, file=sys.stderr, flush=True)
+    return emit
+
+
 def cmd_check(args: argparse.Namespace) -> int:
     targets = [args.target] + (args.compare or [])
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -53,9 +72,8 @@ def cmd_check(args: argparse.Namespace) -> int:
     ctx = Context(out_dir=out, llm=args.llm, live=args.live, upload=args.allow_upload, timeout=args.timeout,
                   only=set(filter(None, (args.only or "").split(","))),
                   skip=set(filter(None, (args.skip or "").split(","))))
-    say = (lambda m: None) if args.quiet else (lambda m: print(m, file=sys.stderr, flush=True))
     try:
-        report = run_check(targets, ctx, refresh=args.refresh, workers=args.workers, progress=say)
+        report = run_check(targets, ctx, refresh=args.refresh, workers=args.workers, emit=_printer(args.quiet))
     except TargetError as e:
         print(f"skillcheck: {e}", file=sys.stderr)
         return 2
@@ -155,6 +173,9 @@ def main(argv: list[str] | None = None) -> int:
     i.add_argument("--dry-run", action="store_true")
     i.add_argument("--with-tier3", action="store_true", help="Also install SkillEvaluator's live-eval extras")
     i.set_defaults(func=cmd_install)
+
+    s = sub.add_parser("serve", help="Run the engine for the desktop app (JSON lines on stdin/stdout)")
+    s.set_defaults(func=lambda a: __import__("skillcheck.service.serve", fromlist=["main"]).main())
 
     for stream in (sys.stdout, sys.stderr):      # Windows consoles / redirects may not be UTF-8
         try:

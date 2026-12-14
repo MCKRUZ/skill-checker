@@ -1,4 +1,8 @@
-"""Runs every adapter against every skill (in parallel) and assembles the Report."""
+"""Runs every adapter against every skill (in parallel) and assembles the Report.
+
+Progress is reported as structured events through `emit(event, data)`, so the CLI can print them and the
+desktop app can stream them live. Event names: check.message, check.started, check.tool_started,
+check.tool_done, check.skill_scored."""
 from __future__ import annotations
 
 import os
@@ -8,6 +12,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
 from typing import Callable
+
+Emit = Callable[[str, dict], None]
 
 from . import __version__
 from .adapters import Context, build
@@ -20,7 +26,7 @@ from .targets import resolve
 
 
 def run_check(targets: list[str], ctx: Context, mode: str | None = None, refresh: bool = False,
-              workers: int = 4, progress: Callable[[str], None] = lambda m: None) -> Report:
+              workers: int = 4, emit: Emit = lambda e, d: None) -> Report:
     skills: list[Skill] = []
     sources = []
     for i, t in enumerate(targets):
@@ -28,8 +34,8 @@ def run_check(targets: list[str], ctx: Context, mode: str | None = None, refresh
         sources.append(source)
         if len(targets) > 1:          # compare mode: each target must be exactly one skill
             if len(found) > 1:
-                progress(f"  {t} holds {len(found)} skills; using the first ({found[0].rel}). "
-                         f"Point at the skill folder to choose another.")
+                emit("check.message", {"text": f"{t} holds {len(found)} skills; using the first ({found[0].rel}). "
+                                                f"Point at the skill folder to choose another."})
             s = found[0]
             s.label = chr(65 + i)
             s.rel = f"{s.label}: {s.name}"
@@ -40,7 +46,6 @@ def run_check(targets: list[str], ctx: Context, mode: str | None = None, refresh
     if mode is None:
         mode = "compare" if len(targets) > 1 else ("library" if len(skills) > 1 else "single")
     ctx.library_skills = skills
-    progress(f"Found {len(skills)} skill(s). Mode: {mode}.")
 
     adapters = build(ctx)
     per_skill = [a for a in adapters if a.scope == "skill"]
@@ -48,16 +53,31 @@ def run_check(targets: list[str], ctx: Context, mode: str | None = None, refresh
     results = {s.rel or s.name: SkillResult(skill=s) for s in skills}
 
     jobs = [(s, a) for s in skills for a in per_skill]
+    tool_list = []
+    for a in adapters:
+        ok, why = a.available(ctx)
+        tool_list.append({"id": a.id, "display": a.display, "kind": a.kind, "scope": a.scope, "will_run": ok,
+                          "why_not": why})
+    emit("check.started", {"mode": mode, "skills": [{"key": s.rel or s.name, "name": s.name} for s in skills],
+                           "tools": tool_list, "total": len(jobs)})
+
+    def execute(s: Skill, a) -> ToolRun:
+        if not ctx.cancelled():
+            emit("check.tool_started", {"skill": s.rel or s.name, "tool": a.id, "display": a.display})
+        return a.execute(s, ctx)
+
     done = 0
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        futs = {pool.submit(a.execute, s, ctx): (s, a) for s, a in jobs}
+        futs = {pool.submit(execute, s, a): (s, a) for s, a in jobs}
         for fut in as_completed(futs):
             s, a = futs[fut]
             r: ToolRun = fut.result()
             results[s.rel or s.name].runs.append(r)
             done += 1
-            tag = {"ok": f"{len(r.findings)} findings", "skipped": "skipped", "error": "error"}[r.status]
-            progress(f"  [{done}/{len(jobs)}] {s.name} · {a.display}: {tag}")
+            emit("check.tool_done", {"skill": s.rel or s.name, "skill_name": s.name, "tool": a.id,
+                                     "display": a.display, "kind": a.kind, "status": r.status, "reason": r.reason,
+                                     "findings": len(r.findings), "counts": r.counts(), "verdict": r.verdict,
+                                     "score": r.score, "duration_s": r.duration_s, "done": done, "total": len(jobs)})
 
     order = {a.id: i for i, a in enumerate(adapters)}
     lib_meta: dict = {}
@@ -69,7 +89,7 @@ def run_check(targets: list[str], ctx: Context, mode: str | None = None, refresh
                 tr.status, tr.reason = "skipped", why
                 res.runs.append(tr)
             continue
-        progress(f"  Running {a.display} across {len(skills)} skill(s)...")
+        emit("check.message", {"text": f"Running {a.display} across {len(skills)} skill(s)..."})
         try:
             runs, meta = a.run_library(skills, ctx)   # type: ignore[attr-defined]
             lib_meta[a.id] = meta
@@ -87,7 +107,7 @@ def run_check(targets: list[str], ctx: Context, mode: str | None = None, refresh
 
     library: dict = {}
     if mode in ("library", "compare") and len(skills) > 1:
-        progress("  Library checks: overlap, name clashes, cross-skill privilege chains...")
+        emit("check.message", {"text": "Library checks: overlap, name clashes, cross-skill privilege chains..."})
         library, extra = analyze_library(skills, ctx)
         library.update(lib_meta)
         for key, fs in extra.items():
@@ -98,9 +118,11 @@ def run_check(targets: list[str], ctx: Context, mode: str | None = None, refresh
     elif lib_meta:
         library.update(lib_meta)
 
-    for res in results.values():
+    for key, res in results.items():
         res.runs.sort(key=lambda r: order.get(r.tool, 999))
         score(res)
+        emit("check.skill_scored", {"skill": key, "verdict": res.verdict, "scores": res.scores,
+                                    "reasons": res.verdict_reasons})
 
     comp = compare_skills(skills) if mode == "compare" and len(skills) >= 2 else {}
     tool_info = [a.info(ctx) for a in adapters]

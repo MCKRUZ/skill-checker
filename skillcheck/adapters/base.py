@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import re
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -21,6 +22,10 @@ class Context:
     skip: set[str] = field(default_factory=set)
     library_skills: list[Skill] = field(default_factory=list)  # all skills in this run (for overlap checks)
     target_root: Path | None = None
+    cancel: threading.Event = field(default_factory=threading.Event)  # set to stop a run early
+
+    def cancelled(self) -> bool:
+        return self.cancel.is_set()
 
     def raw_path(self, skill: Skill, tool: str, ext: str = "json") -> Path:
         safe = re.sub(r"[^A-Za-z0-9._-]+", "_", skill.rel or skill.name)[:80]
@@ -65,6 +70,10 @@ class Adapter:
         return ToolRun(tool=self.id, display=self.display, kind=self.kind)
 
     def execute(self, skill: Skill, ctx: Context) -> ToolRun:
+        if ctx.cancelled():
+            r = self.new_run()
+            r.status, r.reason = "skipped", "Cancelled"
+            return r
         ok, why = self.available(ctx)
         if not ok:
             r = self.new_run()
