@@ -13,7 +13,9 @@ from .discover import search_skills_sh
 from .improve import Improver
 from .installs import Installs
 from .jobs import Jobs
-from .makers import BUILTIN_MAKERS, Maker
+from ..recipes import recipe_adapters
+from .makers import Maker, all_makers
+from .recipes import Recipes
 from .pipelines import Pipelines
 from .protocol import ApiError, Channel
 from .recovery import recover
@@ -43,8 +45,10 @@ class Service:
         self.jobs = Jobs(channel)
         recover(self.store, self.workspace)
         self.checks = Checks(self.store, self.workspace, self.settings, self.home)
+        self.recipes = Recipes(self.home / "recipes")
+        fixed = makers
         self.improver = Improver(self.store, self.workspace, self.checks, self.settings, self.home,
-                                 BUILTIN_MAKERS if makers is None else makers)
+                                 (lambda: all_makers(self.recipes.folder)) if fixed is None else (lambda: fixed))
         self.installs = Installs(self.store, self.workspace, self.checks, self.settings, self.home)
         self.pipelines = Pipelines(self.store, self.workspace, self.checks, self.improver, self.settings,
                                    self.installs)
@@ -64,6 +68,10 @@ class Service:
             "checks.start": self.checks_start,
             "checks.report": lambda p: self.checks.report(need(p, "check_id")),
             "makers.list": lambda p: self.improver.list_makers(),
+            "recipes.list": lambda p: self.recipes.list(),
+            "recipes.save": lambda p: self.recipes.save(need(p, "text")),
+            "recipes.delete": lambda p: self.recipes.delete(need(p, "id")),
+            "recipes.templates": lambda p: self.recipes.templates(),
             "improve.start": self.improve_start,
             "make.create": self.make_create,
             "pipeline.start": self.pipeline_start,
@@ -87,15 +95,17 @@ class Service:
         s = self.settings.all()
         ctx = Context(out_dir=self.home, llm=s["llm"], live=s["live"], upload=s["upload"])
         rows = []
-        for cls in ALL_ADAPTERS:
-            a = cls()
+        builtin = {cls.id for cls in ALL_ADAPTERS}
+        adapters = [cls() for cls in ALL_ADAPTERS] + [a for a in recipe_adapters(self.recipes.folder)
+                                                      if a.id not in builtin]
+        for a in adapters:
             info = a.info(ctx)
             ok, why = a.available(ctx)
             info["ready"] = ok
             info["why_not"] = why
             info["state"] = "ready" if ok else ("missing" if not info["installed"] else "off" if a.opt_in else "needs setup")
             info["skipped_by_user"] = a.id in s["skip"]
-            info["source"] = "adapter"
+            info["source"] = "adapter" if a.id in builtin else "recipe"
             info["installable"] = installable(a.id)
             rows.append(info)
         return rows

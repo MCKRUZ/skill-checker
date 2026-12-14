@@ -22,8 +22,9 @@ ALL_ADAPTERS: list[type[Adapter]] = [
 
 def build(ctx: Context) -> list[Adapter]:
     out = []
-    for cls in ALL_ADAPTERS:
-        a = cls()
+    builtin_ids = {cls.id for cls in ALL_ADAPTERS}
+    extras = [a for a in ctx.extra_adapters if a.id not in builtin_ids]   # a recipe can't replace a built-in
+    for a in [cls() for cls in ALL_ADAPTERS] + extras:
         if ctx.only and a.id not in ctx.only:
             continue
         if a.id in ctx.skip:

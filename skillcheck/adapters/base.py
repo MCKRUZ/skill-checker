@@ -23,6 +23,7 @@ class Context:
     library_skills: list[Skill] = field(default_factory=list)  # all skills in this run (for overlap checks)
     target_root: Path | None = None
     cancel: threading.Event = field(default_factory=threading.Event)  # set to stop a run early
+    extra_adapters: list = field(default_factory=list)   # adapters from tool recipes, run beside the built-ins
 
     def cancelled(self) -> bool:
         return self.cancel.is_set()

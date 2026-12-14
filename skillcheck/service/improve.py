@@ -10,6 +10,7 @@ import json
 import re
 import shutil
 from pathlib import Path
+from typing import Callable
 
 from .briefs import create_brief, improve_brief
 from .checks import STAGE_FOR_VERDICT, Checks
@@ -25,15 +26,19 @@ SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 
 class Improver:
     def __init__(self, store: Store, workspace: Workspace, checks: Checks, settings: Settings, home: Path,
-                 makers: list[Maker]) -> None:
+                 makers: Callable[[], list[Maker]]) -> None:
         self.store = store
         self.workspace = workspace
         self.checks = checks
         self.settings = settings
         self.logs = home / "makes"
-        self.makers = {m.id: m for m in makers}
+        self._makers = makers
 
     # ------------------------------------------------------------------ queries
+    @property
+    def makers(self) -> dict[str, Maker]:
+        return {m.id: m for m in self._makers()}
+
     def list_makers(self) -> list[dict]:
         return [m.info() for m in self.makers.values()]
 

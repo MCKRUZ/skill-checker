@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from ..recipes import Recipe, fill, load_recipes
 from ..runner import stream, which
 
 Progress = Callable[[str], None]
@@ -137,4 +138,47 @@ class ClaudeMaker(Maker):
         return MakeResult(True, summary=summary, cost_usd=cost, log=log)
 
 
+class RecipeMaker(Maker):
+    """A maker defined by a tool recipe: runs in the working folder with the brief on stdin; exit code 0 means
+    it finished, and whatever it printed last is its summary."""
+    source = "recipe"
+
+    def __init__(self, recipe: Recipe) -> None:
+        self.recipe = recipe
+        self.id = recipe.id
+        self.display = recipe.name
+        self.description = recipe.description
+
+    def available(self) -> tuple[bool, str]:
+        missing = [b for b in (self.recipe.requires or self.recipe.command[:1]) if not which(b)]
+        return (False, f"Not installed: {', '.join(missing)}") if missing else (True, "")
+
+    def make(self, req: MakeRequest) -> MakeResult:
+        cmd = fill(self.recipe.command, {"workdir": str(req.workdir)})
+        cmd[0] = which(cmd[0]) or cmd[0]
+        lines: list[str] = []
+
+        def on_line(line: str) -> None:
+            if line.strip():
+                lines.append(line)
+                req.progress(line.strip()[:160])
+
+        res = stream(cmd, input_text=req.brief, timeout=self.recipe.timeout or req.timeout, cwd=str(req.workdir),
+                     cancel=req.cancel, on_line=on_line)
+        if res.cancelled:
+            return MakeResult(False, error="Cancelled", log=lines)
+        if res.timed_out or res.rc != 0:
+            why = f"Timed out after {self.recipe.timeout or req.timeout}s" if res.timed_out else \
+                f"Exited with code {res.rc}: {(res.stderr.strip() or res.stdout.strip())[-400:]}"
+            return MakeResult(False, error=why, log=lines)
+        return MakeResult(True, summary="\n".join(lines[-8:])[-2000:], log=lines)
+
+
 BUILTIN_MAKERS: list[Maker] = [ClaudeMaker()]
+
+
+def all_makers(recipe_dir: Path) -> list[Maker]:
+    """The built-in makers plus every maker recipe, read fresh so a new recipe works without a restart."""
+    builtin = {m.id for m in BUILTIN_MAKERS}
+    recipes = [RecipeMaker(r) for r in load_recipes(recipe_dir)[0] if r.role == "maker" and r.id not in builtin]
+    return [*BUILTIN_MAKERS, *recipes]

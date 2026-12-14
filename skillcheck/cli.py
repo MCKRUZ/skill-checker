@@ -22,8 +22,10 @@ from . import __version__
 from .adapters import ALL_ADAPTERS, Context
 from .engine import run_check
 from .models import to_dict
+from .recipes import recipe_adapters
 from .report.html import write_html
 from .runner import NO_WINDOW
+from .service.workspace import app_home
 from .targets import TargetError
 
 VERDICT_COLOR = {"PASS": "\033[32m", "REVIEW": "\033[33m", "BLOCK": "\033[31m", "INCOMPLETE": "\033[36m"}
@@ -72,6 +74,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     ctx = Context(out_dir=out, llm=args.llm, live=args.live, upload=args.allow_upload, timeout=args.timeout,
                   only=set(filter(None, (args.only or "").split(","))),
                   skip=set(filter(None, (args.skip or "").split(","))))
+    ctx.extra_adapters = recipe_adapters(app_home() / "recipes")
     try:
         report = run_check(targets, ctx, refresh=args.refresh, workers=args.workers, emit=_printer(args.quiet))
     except TargetError as e:
@@ -101,8 +104,9 @@ def cmd_check(args: argparse.Namespace) -> int:
 def cmd_tools(args: argparse.Namespace) -> int:
     ctx = Context(out_dir=Path("."), llm=True, live=True, upload=True)
     rows = []
-    for cls in ALL_ADAPTERS:
-        a = cls()
+    builtin = {cls.id for cls in ALL_ADAPTERS}
+    recipes = [a for a in recipe_adapters(app_home() / "recipes") if a.id not in builtin]
+    for a in [cls() for cls in ALL_ADAPTERS] + recipes:
         info = a.info(ctx)
         ok, why = a.available(ctx)
         state = "ready" if ok else ("missing" if not info["installed"] else "needs setup")

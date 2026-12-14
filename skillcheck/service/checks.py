@@ -7,6 +7,7 @@ from pathlib import Path
 from ..adapters import Context
 from ..engine import run_check
 from ..models import to_dict
+from ..recipes import recipe_adapters
 from ..report.html import write_html
 from .jobs import Job
 from .protocol import ApiError
@@ -46,6 +47,7 @@ class Checks:
         self.workspace = workspace
         self.settings = settings
         self.reports = home / "reports"
+        self.recipes_dir = home / "recipes"
 
     def run(self, job: Job, version_id: str, overrides: dict | None = None) -> dict:
         """Runs in a job thread. Returns the finished check row."""
@@ -62,6 +64,7 @@ class Checks:
         ctx = Context(out_dir=out, llm=opts["llm"], live=opts["live"], upload=opts["upload"],
                       timeout=opts["timeout"], only=set(opts["only"]), skip=set(opts["skip"]))
         ctx.cancel = job.cancel
+        ctx.extra_adapters = recipe_adapters(self.recipes_dir)
         path = str(self.workspace.version_dir(version))
         try:
             report = run_check([path], ctx, mode="single", workers=opts["workers"],
