@@ -2,147 +2,114 @@
   <div class="page-head">
     <div class="grow">
       <h1>Plugins</h1>
-      <p>
-        The plugins Claude Code has installed. Switching one off switches off all its skills; Claude
-        Code's own command writes the setting, and Undo puts it back.
-      </p>
+      @if (plugins()) {
+        @let t = totals();
+        <p>
+          {{ t.all }} installed: {{ t.on }} on, {{ t.off }} off. While on, their skill, command and
+          agent descriptions take about {{ t.tokens | number }} tokens of every session.
+        </p>
+      } @else {
+        <p>Reading Claude Code's plugins…</p>
+      }
     </div>
   </div>
 
   @if (plugins(); as all) {
-    <div class="toolbar">
-      <input
-        type="search"
-        placeholder="Filter plugins or their skills"
-        [value]="text()"
-        (input)="text.set($any($event.target).value)"
-        aria-label="Filter plugins"
-      />
-      <span class="faint">{{ counts().on }} on · {{ counts().off }} off</span>
-    </div>
-
     @if (!all.length) {
-      <div class="card empty">Claude Code has no plugins installed.</div>
-    }
-
-    <ul class="list">
-      @for (p of shown(); track p.id) {
-        <li class="card" [class.off]="!p.on">
-          <div class="head">
-            <div class="grow">
-              <span class="name">{{ p.name }}</span>
-              <span class="faint market">{{ p.marketplace }}</span>
-              @if (p.synced) {
-                <span class="tag">Synced from Claude.ai</span>
-              }
-              @if (p.project) {
-                <span class="tag">Project: {{ folder(p.project) }}</span>
-              }
+      <div class="card empty">
+        Claude Code has no plugins installed. Install one with <span class="mono">/plugin</span> in
+        Claude Code; it appears here on the next visit.
+      </div>
+    } @else {
+      <div class="split">
+        <aside class="side" aria-label="Plugins">
+          <div class="tools">
+            <input
+              type="search"
+              placeholder="Search names, skills, keywords"
+              [value]="text()"
+              (input)="text.set($any($event.target).value)"
+              aria-label="Search plugins"
+            />
+            <div class="selects">
+              <select
+                [value]="show()"
+                (change)="show.set($any($event.target).value)"
+                aria-label="Show"
+              >
+                @for (o of showLabels; track o[0]) {
+                  <option [value]="o[0]">{{ o[1] }}</option>
+                }
+              </select>
+              <select
+                [value]="sort()"
+                (change)="sort.set($any($event.target).value)"
+                aria-label="Sort by"
+              >
+                @for (o of sortLabels; track o[0]) {
+                  <option [value]="o[0]">{{ o[1] }}</option>
+                }
+              </select>
             </div>
-            <span class="state" [class.is-off]="!p.on">{{ p.on ? 'On' : 'Off' }}</span>
-            @if (p.on) {
-              <button class="btn small" (click)="open(p, 'off')" [disabled]="busy()">
-                Turn off…
-              </button>
-            }
-            @if (!p.on || p.differs_in.length) {
-              <button class="btn small" (click)="open(p, 'on')" [disabled]="busy()">
-                Turn on…
-              </button>
-            }
           </div>
 
-          @if (p.differs_in.length) {
-            <p class="faint line">
-              Switched {{ p.on ? 'off' : 'on' }} in {{ p.differs_in.join(', ') }}.
-            </p>
-          }
-          @if (p.warning) {
-            <p class="warn line">{{ p.warning }}</p>
-          }
-          @if (p.skill_names.length) {
-            <p class="faint line skills">
-              Skills:
-              @for (n of p.skill_names; track n) {
-                @let row = rowFor(p, n);
-                <span class="skill">
-                  @if (row) {
-                    <a [routerLink]="['/skills', row]">{{ n }}</a>
-                  } @else {
-                    {{ n }}
-                  }
-                </span>
-              }
-            </p>
-          }
-
-          @if (opened()?.id === p.id) {
-            <div
-              class="panel"
-              role="region"
-              [attr.aria-label]="'Turn ' + p.name + ' ' + opened()?.turn"
-            >
-              <h3>Turn {{ p.name }} {{ opened()?.turn }}</h3>
-              @if (p.project) {
-                <p class="pick">In {{ folder(p.project) }}, the only project it is installed for</p>
-              } @else {
-                <select
-                  class="pick"
-                  [value]="scope()"
-                  (change)="choose($any($event.target).value)"
-                  aria-label="Where"
-                >
-                  <option [value]="everywhere">Everywhere (your own settings)</option>
-                  @for (q of projects(); track q.path) {
-                    <option [value]="q.path">In {{ q.name }} only</option>
-                  }
-                </select>
-              }
-              @if (preview(); as pv) {
-                @if (pv.allowed) {
-                  <ol class="steps">
-                    @for (step of pv.steps; track $index) {
-                      <li>{{ step }}</li>
-                    }
-                  </ol>
-                  @for (note of pv.notes; track $index) {
-                    <p class="note faint">{{ note }}</p>
-                  }
-                } @else {
-                  <p class="bad">{{ pv.reason }}</p>
-                }
-              }
-              <div class="row">
+          <ul class="list" (keydown)="step($event)">
+            @for (p of shown(); track p.id) {
+              @let u = usageOf(p);
+              <li>
                 <button
-                  class="btn primary"
-                  [disabled]="!preview()?.allowed || busy()"
-                  (click)="confirm()"
+                  class="row"
+                  type="button"
+                  [attr.data-id]="p.id"
+                  [class.selected]="p.id === selected()?.id"
+                  [class.off]="!p.on"
+                  [attr.aria-current]="p.id === selected()?.id ? 'true' : null"
+                  (click)="choose(p.id)"
                 >
-                  Turn {{ opened()?.turn }}
+                  <span
+                    class="dot"
+                    [class.on]="p.on"
+                    [attr.aria-label]="p.on ? 'On' : 'Off'"
+                  ></span>
+                  <span class="main">
+                    <span class="title">
+                      <span class="name">{{ p.details.display_name }}</span>
+                      @if (p.synced) {
+                        <span class="tag">synced</span>
+                      }
+                      @if (p.differs_in.length) {
+                        <span class="tag">differs</span>
+                      }
+                    </span>
+                    @if (p.details.description) {
+                      <span class="desc">{{ p.details.description }}</span>
+                    }
+                    <span class="meta">
+                      {{ parts(p) || 'Adds nothing Claude Code lists' }}
+                      @if (u.uses30) {
+                        · {{ u.uses30 }} {{ u.uses30 === 1 ? 'run' : 'runs' }} in 30 days
+                      }
+                    </span>
+                  </span>
                 </button>
-                <button class="btn ghost" (click)="close()">Cancel</button>
-              </div>
-            </div>
-          }
+              </li>
+            } @empty {
+              <li class="none">
+                No plugin matches.
+                <button class="btn small ghost" type="button" (click)="text.set(''); show.set('')">
+                  Clear filters
+                </button>
+              </li>
+            }
+          </ul>
+        </aside>
 
-          @if (p.changes.length) {
-            <ul class="changes faint">
-              @for (c of p.changes; track c.id) {
-                <li>
-                  {{ summary(c) }} · {{ c.at | date: 'd MMM y, HH:mm' }}
-                  @if (c.id === latest(p)) {
-                    <button class="btn small ghost" (click)="undo(c.id)" [disabled]="busy()">
-                      Undo
-                    </button>
-                  }
-                </li>
-              }
-            </ul>
+        <section class="detail" aria-label="Plugin details">
+          @if (selected(); as p) {
+            <sc-plugin-detail [plugin]="p" [usage]="usageOf(p)" [skillsById]="byId()" />
           }
-        </li>
-      }
-    </ul>
-  } @else {
-    <div class="card empty">Reading Claude Code's plugins…</div>
+        </section>
+      </div>
+    }
   }
 </div>

@@ -262,3 +262,21 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   ps-* skills, plus humanizer), 49 plugins listed in 0.2 s. Open: usage still credits nothing to a set-aside copy
   while its link is back (no record of when it came back); "on in one project while off everywhere" is not
   offered; the app still has no component tests. Python 198 OK.
+- 2026-12-14 (evening): **Plugins page redone.** Matt asked for a complete visual redo with much more about each
+  plugin. The engine now reads each plugin's own files (`skillcheck/plugin_details.py`, added to `plugins.list`):
+  name, description, version, author, license, links, keywords, category, where it came from (its marketplace
+  repo, or the Claude.ai catalog for a synced plugin), install and update dates, its folder, and everything it adds:
+  skills, commands and agents with their descriptions, hooks by event, a Claude app mod, tool (MCP) servers and the
+  command each runs, and the settings it asks for; plus an estimate of the context its descriptions take each
+  session (characters / 4). 50 real plugins described in 0.18 s. The page is now a list and a detail pane: search
+  (names, skills, keywords), Show (on, off, differs by project, unused 90 days, runs hooks), Sort (name, most used,
+  least used, recently updated, most context), arrow keys to move; the header totals the context of the plugins
+  that are on. The detail pane (`plugin-detail.ts`) has the switch (unchanged: preview, confirm, Undo), runs and
+  last run of its skills, a skills table (what each does, how to call it, runs in 30 days, last run, check
+  verdict, link to the skill), what else it adds, settings, and switch history. Hook matchers are said as tool
+  names ("Bash, Read and 2 more patterns"; the raw pattern on hover). Checks: Python 202 OK; Angular 47 tests
+  pass; build clean; design detector found nothing (it ran without its HTML parser, so that is a partial check).
+  Read-only look on Matt's real plugins (database copy; nothing switched): fixed there a description that fell
+  out of the table, an empty Skills section on plugins with none, raw hook regexes overflowing into the next
+  column, and the detail pane running wider than the window below 860 px. Open: tool servers' own tool lists are
+  not counted in the context estimate.

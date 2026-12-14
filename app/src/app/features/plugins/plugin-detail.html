@@ -1,0 +1,365 @@
+@let p = plugin();
+@let info = d();
+@let u = usage();
+
+<header class="head">
+  <div class="who">
+    <h2>{{ info.display_name }}</h2>
+    <div class="ids">
+      <span class="mono">{{ p.id }}</span>
+      @if (info.version) {
+        <span class="tag">v{{ info.version }}</span>
+      }
+      @if (info.category) {
+        <span class="tag">{{ info.category }}</span>
+      }
+      @if (p.synced) {
+        <span class="tag">Synced from Claude.ai</span>
+      }
+      @if (p.project) {
+        <span class="tag">Project: {{ folder(p.project) }}</span>
+      }
+    </div>
+    @if (info.description) {
+      <p class="about">{{ info.description }}</p>
+    }
+    @if (link(info.homepage) || link(info.repository)) {
+      <p class="links">
+        @if (link(info.homepage); as url) {
+          <a [href]="url" target="_blank" rel="noopener noreferrer">Website</a>
+        }
+        @if (link(info.repository); as url) {
+          <a [href]="url" target="_blank" rel="noopener noreferrer">Source code</a>
+        }
+      </p>
+    }
+  </div>
+
+  <div class="switch" [class.off]="!p.on">
+    <div class="state">
+      <span class="dot" [class.on]="p.on" aria-hidden="true"></span>
+      <span>{{ state() }}</span>
+    </div>
+    <div class="actions">
+      @if (p.on) {
+        <button class="btn small" type="button" (click)="open('off')" [disabled]="busy()">
+          Turn off…
+        </button>
+      }
+      @if (!p.on || p.differs_in.length) {
+        <button class="btn small" type="button" (click)="open('on')" [disabled]="busy()">
+          Turn on…
+        </button>
+      }
+    </div>
+  </div>
+</header>
+
+@if (p.warning) {
+  <p class="warning" role="note">{{ p.warning }}</p>
+}
+
+@if (turn(); as t) {
+  <section class="change" [attr.aria-label]="'Turn ' + info.display_name + ' ' + t">
+    <h3>Turn {{ info.display_name }} {{ t }}</h3>
+    @if (p.project) {
+      <p class="pick">In {{ folder(p.project) }}, the only project it is installed for</p>
+    } @else {
+      <select
+        class="pick"
+        [value]="scope()"
+        (change)="choose($any($event.target).value)"
+        aria-label="Where"
+      >
+        <option [value]="everywhere">Everywhere (your own settings)</option>
+        @for (q of projects(); track q.path) {
+          <option [value]="q.path">In {{ q.name }} only</option>
+        }
+      </select>
+    }
+    @if (preview(); as pv) {
+      @if (pv.allowed) {
+        <ol class="steps">
+          @for (step of pv.steps; track $index) {
+            <li>{{ step }}</li>
+          }
+        </ol>
+        @for (note of pv.notes; track $index) {
+          <p class="note">{{ note }}</p>
+        }
+      } @else {
+        <p class="bad">{{ pv.reason }}</p>
+      }
+    } @else {
+      <p class="note">Preparing the preview…</p>
+    }
+    <div class="actions">
+      <button
+        class="btn primary"
+        type="button"
+        [disabled]="!preview()?.allowed || busy()"
+        (click)="confirm()"
+      >
+        Turn {{ t }}
+      </button>
+      <button class="btn ghost" type="button" (click)="close()">Cancel</button>
+    </div>
+  </section>
+}
+
+<dl class="facts">
+  @if (info.skills.length) {
+    <div>
+      <dt>Runs of its skills</dt>
+      <dd>
+        @if (u.uses) {
+          {{ u.uses30 | number }} in 30 days · {{ u.uses | number }} in all
+        } @else {
+          None found
+        }
+      </dd>
+    </div>
+    <div>
+      <dt>Last run</dt>
+      <dd [class.idle]="idle()">
+        @if (u.last) {
+          {{ u.last | ago }}
+        } @else {
+          Never found
+        }
+        @if (idle() && p.on && u.last) {
+          <span class="hint">· not used in 90 days</span>
+        }
+      </dd>
+    </div>
+  }
+  @if (info.context_tokens) {
+    <div>
+      <dt>Context per session</dt>
+      <dd
+        title="Claude Code lists every skill, command and agent by name and description in each session. Estimated at four characters a token; tool servers add their own tool lists on top."
+      >
+        About {{ info.context_tokens | number }} tokens{{ p.on ? '' : ' when on' }}
+      </dd>
+    </div>
+  }
+  @if (u.flagged) {
+    <div>
+      <dt>Checks</dt>
+      <dd class="flag">{{ u.flagged }} of its skills need a look</dd>
+    </div>
+  }
+  @if (info.author) {
+    <div>
+      <dt>Author</dt>
+      <dd>{{ info.author }}</dd>
+    </div>
+  }
+  @if (info.license) {
+    <div>
+      <dt>License</dt>
+      <dd>{{ info.license }}</dd>
+    </div>
+  }
+  <div>
+    <dt>Comes from</dt>
+    <dd class="wrap">{{ info.source }}</dd>
+  </div>
+  @if (info.installed_at) {
+    <div>
+      <dt>Installed</dt>
+      <dd>{{ info.installed_at | date: 'd MMM y' }}</dd>
+    </div>
+  }
+  @if (info.updated_at && info.updated_at !== info.installed_at) {
+    <div>
+      <dt>Updated</dt>
+      <dd>{{ info.updated_at | date: 'd MMM y' }}</dd>
+    </div>
+  }
+  <div class="wide">
+    <dt>Folder</dt>
+    <dd class="mono wrap">{{ info.folder }}</dd>
+  </div>
+</dl>
+
+@if (info.keywords.length) {
+  <p class="keywords">
+    @for (k of info.keywords; track k) {
+      <span class="tag">{{ k }}</span>
+    }
+  </p>
+}
+
+@if (skills().length) {
+  <section class="part">
+    <h3>
+      Skills <span class="count">{{ info.skills.length }}</span>
+    </h3>
+    <div class="scroll">
+      <table class="data">
+        <thead>
+          <tr>
+            <th>Skill</th>
+            <th>What it does</th>
+            <th class="num">Runs, 30 d</th>
+            <th>Last run</th>
+            <th>Check</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (s of skills(); track s.name) {
+            <tr>
+              <td>
+                <div class="skill">
+                  @if (s.id) {
+                    <a [routerLink]="['/skills', s.id]">{{ s.name }}</a>
+                  } @else {
+                    <span>{{ s.name }}</span>
+                  }
+                  <span class="call mono" [title]="'/' + prefix() + ':' + s.name"
+                    >/{{ prefix() }}:{{ s.name }}</span
+                  >
+                </div>
+              </td>
+              <td class="what">
+                <span class="clamp">{{ s.description }}</span>
+              </td>
+              <td class="num">{{ s.row?.usage?.uses_30d ?? 0 }}</td>
+              <td class="when">
+                @if (s.row?.usage; as su) {
+                  {{ su.last_used | ago }}
+                } @else {
+                  <span class="faint">never found</span>
+                }
+              </td>
+              <td>
+                @if (s.row) {
+                  <sc-verdict [verdict]="s.row.latest_check?.verdict" />
+                } @else {
+                  <span
+                    class="faint"
+                    title="Not on the Workflow board; import Claude Code's skills to check it"
+                    >not imported</span
+                  >
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+}
+
+@if (extras()) {
+  <section class="part">
+    <h3>{{ info.skills.length ? 'Also adds' : 'What it adds' }}</h3>
+    <div class="groups">
+      @if (info.commands.length) {
+        <div class="group">
+          <h4>Commands you can type</h4>
+          <ul>
+            @for (c of info.commands; track c.name) {
+              <li>
+                <span class="mono">/{{ prefix() }}:{{ c.name }}</span>
+                @if (c.description) {
+                  <span class="what">{{ c.description }}</span>
+                }
+              </li>
+            }
+          </ul>
+        </div>
+      }
+      @if (info.agents.length) {
+        <div class="group">
+          <h4>Agents Claude can hand work to</h4>
+          <ul>
+            @for (a of info.agents; track a.name) {
+              <li>
+                <span class="label">{{ a.name }}</span>
+                @if (a.description) {
+                  <span class="what">{{ a.description }}</span>
+                }
+              </li>
+            }
+          </ul>
+        </div>
+      }
+      @if (info.hooks.length || info.mod) {
+        <div class="group">
+          <h4>Runs on its own</h4>
+          <ul>
+            @for (h of info.hooks; track $index) {
+              <li>
+                <span class="label">{{ hook(h) }}</span>
+                <span class="what" [title]="h.matchers.join('\n')">
+                  @if (tools(h.matchers); as which) {
+                    {{ which }} ·
+                  }
+                  {{ h.count }} {{ h.count === 1 ? 'script' : 'scripts' }}
+                </span>
+              </li>
+            }
+            @if (info.mod) {
+              <li>
+                <span class="label">Claude app mod</span>
+                <span class="what"
+                  >Loads into the Claude app and can change how it looks or behaves</span
+                >
+              </li>
+            }
+          </ul>
+        </div>
+      }
+      @if (info.servers.length) {
+        <div class="group">
+          <h4>Tool servers</h4>
+          <ul>
+            @for (s of info.servers; track s.name) {
+              <li>
+                <span class="label">{{ s.name }}</span>
+                <span class="what mono wrap">{{ s.runs }}</span>
+              </li>
+            }
+          </ul>
+        </div>
+      }
+    </div>
+  </section>
+}
+
+@if (info.settings.length) {
+  <section class="part">
+    <h3>Settings it asks for</h3>
+    <ul class="plain">
+      @for (s of info.settings; track s.key) {
+        <li>
+          <span class="label">{{ s.title }}</span>
+          @if (s.description) {
+            <span class="what">{{ s.description }}</span>
+          }
+        </li>
+      }
+    </ul>
+  </section>
+}
+
+@if (p.changes.length) {
+  <section class="part">
+    <h3>Switch history</h3>
+    <ul class="plain history">
+      @for (c of p.changes; track c.id) {
+        <li>
+          <span>{{ summary(c) }}</span>
+          <span class="faint">{{ c.at | date: 'd MMM y, HH:mm' }}</span>
+          @if (c.id === latest()) {
+            <button class="btn small ghost" type="button" (click)="undo(c.id)" [disabled]="busy()">
+              Undo
+            </button>
+          }
+        </li>
+      }
+    </ul>
+  </section>
+}

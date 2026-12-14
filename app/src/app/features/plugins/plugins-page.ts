@@ -6,31 +6,33 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { DecimalPipe } from '@angular/common';
 import { Engine } from '../../core/engine';
-import { PluginInfo, ProjectChoice, ReorgPreview } from '../../core/models';
+import { SkillSummary } from '../../core/models';
 import { Notifier } from '../../core/notifier';
+import { PluginInfo } from '../../core/plugin-models';
 import { SkillsStore } from '../../core/skills.store';
-import { folderName } from '../../shared/origin-tags';
-import { undoable } from '../../shared/reorg';
-import { switchSummary } from '../../shared/switches';
-
-type Turn = 'off' | 'on';
-const EVERYWHERE = 'everywhere';
-
-interface Opened {
-  readonly id: string;
-  readonly turn: Turn;
-}
+import { PluginDetail } from './plugin-detail';
+import {
+  PluginShow,
+  PluginSort,
+  PluginUsage,
+  SHOW_LABEL,
+  SORT_LABEL,
+  matchesText,
+  partsLine,
+  pluginUsage,
+  shows,
+  sortPlugins,
+} from './plugin-words';
 
 /**
- * Every plugin Claude Code has installed, switched on or off with Claude Code's own command, everywhere or in one
- * project. Nothing changes until the preview has been read and confirmed; every change can be undone.
+ * Every plugin Claude Code has installed: a list to pick from on the left, everything about the chosen one on the
+ * right (what it is, what it adds, how much its skills run, and its on/off switch with Undo).
  */
 @Component({
   selector: 'sc-plugins-page',
-  imports: [DatePipe, RouterLink],
+  imports: [DecimalPipe, PluginDetail],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './plugins-page.html',
   styleUrl: './plugins-page.scss',
@@ -40,27 +42,42 @@ export class PluginsPage {
   private readonly store = inject(SkillsStore);
   private readonly notify = inject(Notifier);
 
-  protected readonly everywhere = EVERYWHERE;
   protected readonly plugins = signal<readonly PluginInfo[] | null>(null);
-  protected readonly projects = signal<readonly ProjectChoice[]>([]);
   protected readonly text = signal('');
-  protected readonly opened = signal<Opened | null>(null);
-  protected readonly scope = signal(EVERYWHERE);
-  protected readonly preview = signal<ReorgPreview | null>(null);
-  protected readonly busy = signal(false);
-  protected readonly folder = folderName;
-  protected readonly summary = switchSummary;
+  protected readonly show = signal<PluginShow>('');
+  protected readonly sort = signal<PluginSort>('name');
+  protected readonly chosen = signal('');
+  protected readonly showLabels = Object.entries(SHOW_LABEL) as [PluginShow, string][];
+  protected readonly sortLabels = Object.entries(SORT_LABEL) as [PluginSort, string][];
+  protected readonly parts = partsLine;
 
-  protected readonly shown = computed(() => {
-    const q = this.text().trim().toLowerCase();
-    const all = this.plugins() ?? [];
-    return q
-      ? all.filter((p) => [p.id, ...p.skill_names].join(' ').toLowerCase().includes(q))
-      : all;
+  /** The board's skills by id, for runs and check results. */
+  protected readonly byId = computed(
+    () => new Map<string, SkillSummary>(this.store.skills().map((s) => [s.id, s])),
+  );
+  private readonly usages = computed(() => {
+    const byId = this.byId();
+    return new Map((this.plugins() ?? []).map((p) => [p.id, pluginUsage(p, byId)]));
   });
-  protected readonly counts = computed(() => {
+  protected readonly shown = computed(() => {
+    const u = this.usageOf;
+    const list = (this.plugins() ?? []).filter(
+      (p) => matchesText(p, this.text()) && shows(p, this.show(), u(p)),
+    );
+    return sortPlugins(list, this.sort(), u);
+  });
+  protected readonly selected = computed(
+    () => this.shown().find((p) => p.id === this.chosen()) ?? this.shown()[0] ?? null,
+  );
+  protected readonly totals = computed(() => {
     const all = this.plugins() ?? [];
-    return { on: all.filter((p) => p.on).length, off: all.filter((p) => !p.on).length };
+    const on = all.filter((p) => p.on);
+    return {
+      all: all.length,
+      on: on.length,
+      off: all.length - on.length,
+      tokens: on.reduce((n, p) => n + p.details.context_tokens, 0),
+    };
   });
 
   constructor() {
@@ -71,6 +88,9 @@ export class PluginsPage {
     });
   }
 
+  protected readonly usageOf = (p: PluginInfo): PluginUsage =>
+    this.usages().get(p.id) ?? { uses: 0, uses30: 0, last: '', flagged: 0 };
+
   private async load(): Promise<void> {
     try {
       this.plugins.set(await this.engine.call<PluginInfo[]>('plugins.list'));
@@ -79,72 +99,24 @@ export class PluginsPage {
     }
   }
 
-  /** The board row of one of the plugin's skills, or '' when it isn't on the board. */
-  protected rowFor(p: PluginInfo, name: string): string {
-    return p.skills.find((s) => s.name === name)?.id ?? '';
+  protected choose(id: string): void {
+    this.chosen.set(id);
   }
 
-  protected latest(p: PluginInfo): string {
-    return undoable(p.changes)?.id ?? '';
-  }
-
-  protected async open(p: PluginInfo, turn: Turn): Promise<void> {
-    this.opened.set({ id: p.id, turn });
-    this.preview.set(null);
-    this.scope.set(p.project || EVERYWHERE);
-    if (!p.project && !this.projects().length) {
-      try {
-        this.projects.set(await this.engine.call<ProjectChoice[]>('reorg.projects'));
-      } catch (e) {
-        this.notify.error('Could not list your projects', e);
-      }
-    }
-    await this.loadPreview();
-  }
-
-  protected async choose(scope: string): Promise<void> {
-    this.scope.set(scope);
-    this.preview.set(null);
-    await this.loadPreview();
-  }
-
-  private params(): Record<string, unknown> {
-    const o = this.opened();
-    return { plugin_id: o?.id, turn: o?.turn, scope: this.scope() };
-  }
-
-  private async loadPreview(): Promise<void> {
-    try {
-      this.preview.set(
-        await this.engine.call<ReorgPreview>('switch.plugin.preview', this.params()),
-      );
-    } catch (e) {
-      this.notify.error('Could not prepare the preview', e);
-    }
-  }
-
-  protected async confirm(): Promise<void> {
-    await this.run('switch.plugin.apply', this.params(), 'That did not start');
-    this.close();
-  }
-
-  protected async undo(changeId: string): Promise<void> {
-    await this.run('switch.undo', { change_id: changeId }, 'Undo did not start');
-  }
-
-  private async run(method: string, params: object, failed: string): Promise<void> {
-    this.busy.set(true);
-    try {
-      await this.engine.call(method, params);
-    } catch (e) {
-      this.notify.error(failed, e);
-    } finally {
-      this.busy.set(false);
-    }
-  }
-
-  protected close(): void {
-    this.opened.set(null);
-    this.preview.set(null);
+  /** Up and down move through the list, as in a mail client. */
+  protected step(event: KeyboardEvent): void {
+    const by = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+    if (!by) return;
+    event.preventDefault();
+    const list = this.shown();
+    const at = list.findIndex((p) => p.id === this.selected()?.id);
+    const next = list[Math.min(list.length - 1, Math.max(0, at + by))];
+    if (!next) return;
+    this.chosen.set(next.id);
+    const row = (event.currentTarget as HTMLElement).querySelector<HTMLElement>(
+      `[data-id="${CSS.escape(next.id)}"]`,
+    );
+    row?.focus();
+    row?.scrollIntoView({ block: 'nearest' });
   }
 }

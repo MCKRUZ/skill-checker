@@ -124,25 +124,6 @@ export interface SameNameCopy {
   readonly switch: SwitchInfo | null;
 }
 
-/** A plugin Claude Code has installed, for the Plugins page. */
-export interface PluginInfo {
-  readonly id: string;
-  readonly name: string;
-  readonly marketplace: string;
-  readonly synced: boolean;
-  /** The project it is installed for, or '' when it is installed for every project. */
-  readonly project: string;
-  readonly on: boolean;
-  /** Projects where it is switched the other way. */
-  readonly differs_in: readonly string[];
-  /** Its skills on the board. */
-  readonly skills: readonly { readonly id: string; readonly name: string }[];
-  readonly skill_names: readonly string[];
-  /** Why the switch may not hold everywhere; '' when there is nothing to warn about. */
-  readonly warning: string;
-  readonly changes: readonly SwitchChange[];
-}
-
 /** For each folder change ('move', 'aside'), why it can't be made for this skill now; '' when it can. */
 export type ReorgCheck = Readonly<Record<'move' | 'aside', string>>;
 

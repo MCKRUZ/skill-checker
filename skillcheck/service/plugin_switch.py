@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 from typing import Callable
 
-from .. import claude_code, runner, switches
+from .. import claude_code, plugin_details, runner, switches
 from .protocol import ApiError
 from .skill_switch import EVERYWHERE, REOPEN, TURNS, same_key
 from .switch_log import SwitchLog
@@ -77,6 +77,7 @@ class PluginSwitch:
                         "project": str(p.project or ""), "on": on, "differs_in": differs,
                         "skills": by_plugin.get(p.id, []), "skill_names": claude_code.plugin_skill_names(p),
                         "warning": SYNCED_WARNING if p.synced else "",
+                        "details": plugin_details.details(p, self.home),
                         "changes": self.log.for_name(switches.PLUGINS, p.id)})
         return out
 
