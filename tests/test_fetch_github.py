@@ -31,6 +31,8 @@ class StoppedCloneTest(unittest.TestCase):
 
     def test_a_stopped_clone_is_replaced_by_the_zip_download(self):
         def stopped_clone(cmd, **kw):
+            if "clone" not in cmd:                          # e.g. rev-parse HEAD: no real git here
+                return ProcResult(1, "", "not a repository", 0.0)
             dest = Path(cmd[-1])
             (dest / ".git").mkdir(parents=True)
             (dest / "partial.txt").write_text("half", encoding="utf-8")
