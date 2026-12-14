@@ -198,3 +198,13 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   2026-11-12 `humanizer` call and `/ps-outline` command, both from a github-copilot-governence worktree, land on
   the personal skill, as Claude Code's order says. Because the oldest log is 87 days old, "not used in 90 days"
   equals "no runs found" for now.
+  Fix in the same slice: a run of a skill Claude Code loads but the board lacks (pluralsight-skill, skipped as too
+  large, is a personal link) fell through to a same-named project copy. Each scan now saves the list of skills
+  Claude Code loads, and such runs count as "not on the board". After the fix: 450 credited, 3 not on the board,
+  346 built in or no longer installed, 0 ambiguous; 40 skills have runs. `code-review` (290 runs, all chosen by
+  Claude) is the personal skill from mattpocock/skills, installed 2026-07-12 and reinstalled 2026-11-20, so every
+  run since 2026-09-29 is that skill (High).
+  Open, for retire and move: credit is decided with today's layout for every past run. A move is right (history
+  follows the skill), but a retire is not: a retired personal skill would keep the runs Claude Code now gives to
+  a same-named project copy, or, if dropped, hand its past to that copy. Retire and move must record when they
+  happened, so runs before go to the old place and runs after to the new.

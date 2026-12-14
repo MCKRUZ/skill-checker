@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 from typing import Any, Callable
 
-from .. import __version__
+from .. import __version__, claude_code
 from ..adapters import ALL_ADAPTERS, Context
 from .checks import Checks
 from .diffs import diff_folders
@@ -38,7 +38,7 @@ def need(params: dict, key: str, kind: type = str) -> Any:
 
 class Service:
     def __init__(self, channel: Channel, home: Path | None = None, makers: list[Maker] | None = None,
-                 claude_logs: Path | None = None) -> None:
+                 claude_home: Path | None = None) -> None:
         self.home = home or app_home()
         self.home.mkdir(parents=True, exist_ok=True)
         self.channel = channel
@@ -55,7 +55,9 @@ class Service:
         self.installs = Installs(self.store, self.workspace, self.checks, self.settings, self.home)
         self.pipelines = Pipelines(self.store, self.workspace, self.checks, self.improver, self.settings,
                                    self.installs)
-        self.usage = Usage(self.store, claude_logs or Path.home() / ".claude" / "projects")
+        user_home = claude_home or Path.home()
+        self.usage = Usage(self.store, user_home / ".claude" / "projects",
+                           loaded=lambda: claude_code.find_skills(user_home))
 
     def handlers(self) -> dict[str, Callable[[dict], Any]]:
         return {

@@ -101,8 +101,10 @@ export interface UsageSummary {
   readonly files: number;
   /** Runs whose name fits several skills, so none is credited. */
   readonly ambiguous: readonly { readonly name: string; readonly uses: number }[];
-  /** Built-in commands, and skills that are not imported. */
+  /** Built-in commands, and skills Claude Code no longer loads. */
   readonly unmatched: readonly { readonly name: string; readonly uses: number }[];
+  /** Skills Claude Code loads that are not on the board (e.g. skipped as too large). */
+  readonly not_imported: readonly { readonly name: string; readonly uses: number }[];
 }
 
 export interface Install {

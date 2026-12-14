@@ -12,13 +12,15 @@ from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Iterator
+from typing import Callable, Iterator
 
 from .. import session_logs
+from ..claude_code import Found
 from .protocol import ApiError
 from .store import Store, now as local_now
 
 PROGRESS_EVERY = 250
+NOT_IMPORTED = "not-imported:"
 THREAD_MODE_BACKGROUND_BEGIN = 0x00010000
 THREAD_MODE_BACKGROUND_END = 0x00020000
 
@@ -44,9 +46,11 @@ def _when(at: str) -> datetime:
 
 
 class Usage:
-    def __init__(self, store: Store, root: Path, pause: float = 0.01) -> None:
+    def __init__(self, store: Store, root: Path, loaded: Callable[[], list[Found]] | None = None,
+                 pause: float = 0.01) -> None:
         self.store = store
         self.root = root            # ~/.claude/projects
+        self.loaded = loaded        # every skill Claude Code loads, imported or not
         self.pause = pause          # rest between log files, so a first scan of many GB doesn't hog the disk
 
     # ------------------------------------------------------------------ reading the logs
@@ -75,6 +79,7 @@ class Usage:
             read += 1
             if self.pause:
                 time.sleep(self.pause)
+        self._remember_loaded()
         self.store.set_setting("usage.last_scan", local_now())
         job.step(f"Found {new_runs} new skill run(s) in {read} changed log(s)"
                  + (f"; {unreadable} log(s) could not be read" if unreadable else ""))
@@ -100,23 +105,42 @@ class Usage:
                        "read_to = excluded.read_to", (str(path), st.st_size, st.st_mtime_ns, read_to))
         return added
 
+    def _remember_loaded(self) -> None:
+        """Keep the list of skills Claude Code loads (slow to make, so once per scan). A copy that is not on the board,
+        such as one the import skipped as too large, still outranks a same-named copy that is."""
+        if not self.loaded:
+            return
+        try:
+            found = self.loaded()
+        except OSError:
+            return
+        self.store.set_setting("usage.loaded", [{"ref": f.ref, "name": Path(f.rel).name or f.path.name,
+                                                 "origin": f.origin} for f in found])
+
+    def _candidates(self, skills: list[dict]) -> list[dict]:
+        imported = {s.get("origin_ref") for s in skills}
+        return skills + [{"id": NOT_IMPORTED + f["ref"], "name": f["name"], "origin": f["origin"]}
+                         for f in self.store.get_setting("usage.loaded", []) if f["ref"] not in imported]
+
     # ------------------------------------------------------------------ what the board shows
-    def _matched(self, skills: list[dict]) -> tuple[list[tuple[str, dict]], Counter, Counter, list[dict]]:
+    def _matched(self, skills: list[dict]) -> tuple[list[tuple[str, dict]], dict[str, Counter], list[dict]]:
         events = self.store.all("SELECT name, kind, at, cwd FROM usage_events")
+        candidates = self._candidates(skills)
         cache: dict[tuple[str, str], tuple[str, str | None]] = {}
         matched: list[tuple[str, dict]] = []
-        ambiguous: Counter = Counter()
-        unmatched: Counter = Counter()
+        missed: dict[str, Counter] = {"ambiguous": Counter(), "unmatched": Counter(), "not_imported": Counter()}
         for e in events:
             key = (e["name"], session_logs.project_of(e["cwd"]))
             if key not in cache:
-                cache[key] = session_logs.resolve(e["name"], e["cwd"], skills)
+                cache[key] = session_logs.resolve(e["name"], e["cwd"], candidates)
             status, skill_id = cache[key]
-            if skill_id:
+            if skill_id and skill_id.startswith(NOT_IMPORTED):
+                missed["not_imported"][e["name"]] += 1
+            elif skill_id:
                 matched.append((skill_id, e))
             else:
-                (ambiguous if status == "ambiguous" else unmatched)[e["name"]] += 1
-        return matched, ambiguous, unmatched, events
+                missed[status][e["name"]] += 1
+        return matched, missed, events
 
     def by_skill(self, skills: list[dict], now: datetime | None = None) -> dict[str, dict]:
         """For each skill that has run: how often, how recently, how (chosen by Claude or typed), and where."""
@@ -141,10 +165,9 @@ class Usage:
 
     def summary(self, skills: list[dict]) -> dict:
         """How complete the history is: what was read, and the runs that could not be tied to one skill."""
-        matched, ambiguous, unmatched, events = self._matched(skills)
+        matched, missed, events = self._matched(skills)
         first = min((e["at"] for e in events), key=_when, default="")
         files = self.store.one("SELECT COUNT(*) AS n FROM usage_files")
         return {"runs": len(events), "matched": len(matched), "first_run": first,
                 "last_scan": self.store.get_setting("usage.last_scan", ""), "files": files["n"] if files else 0,
-                "ambiguous": [{"name": n, "uses": c} for n, c in ambiguous.most_common()],
-                "unmatched": [{"name": n, "uses": c} for n, c in unmatched.most_common()]}
+                **{k: [{"name": n, "uses": c} for n, c in counts.most_common()] for k, counts in missed.items()}}

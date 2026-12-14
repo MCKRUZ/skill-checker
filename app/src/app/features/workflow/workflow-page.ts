@@ -77,7 +77,8 @@ export class WorkflowPage {
     return (
       `${u.matched} of ${u.runs} runs credited to a skill, read from ${u.files} logs.\n` +
       `Fit several skills, so not counted: ${list(u.ambiguous)}\n` +
-      `Built in or not imported: ${list(u.unmatched)}`
+      `Loaded by Claude Code but not on the board: ${list(u.not_imported)}\n` +
+      `Built in, or no longer installed: ${list(u.unmatched)}`
     );
   });
 

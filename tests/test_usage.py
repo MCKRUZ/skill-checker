@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from skillcheck import session_logs
+from skillcheck.claude_code import Found
 from skillcheck.runner import remove_tree
 from skillcheck.service.api import Service
 from skillcheck.service.protocol import Channel
@@ -227,6 +228,19 @@ class UsageStoreTest(LogsTest):
         self.assertEqual(summary["unmatched"], [{"name": "loop", "uses": 1}])
         self.assertEqual(summary["first_run"], "2026-08-01T10:00:00Z")
 
+    def test_a_run_of_a_skill_that_is_not_imported_is_never_credited_to_a_lower_copy(self) -> None:
+        # Claude Code runs the personal copy; the import skipped it (too large), so only the project copy is a row.
+        personal = Found(path=Path(ELSEWHERE), rel="ps-slides", ref="personal#ps-slides",
+                         origin={"applies": "global", "via": "project_link"})
+        usage = Usage(self.service.store, self.root, loaded=lambda: [personal], pause=0)
+        self.write(self.project_dir / "s1.jsonl", tool_line("t1", "ps-slides", "2026-12-13T10:00:00Z", ALPHA))
+        usage.scan(FakeJob())
+        self.assertNotIn("alpha-slides", usage.by_skill(SKILLS, now=NOW))
+        self.assertEqual(usage.summary(SKILLS)["not_imported"], [{"name": "ps-slides", "uses": 1}])
+        imported = row("own-slides", "ps-slides", applies="global", via="project_link", rel="ps-slides")
+        stats = usage.by_skill([*SKILLS, {**imported, "origin_ref": "personal#ps-slides"}], now=NOW)
+        self.assertEqual(stats["own-slides"]["uses"], 1)
+
     def test_history_stays_after_claude_code_deletes_an_old_log(self) -> None:
         log = self.write(self.project_dir / "s1.jsonl", tool_line("toolu_1", "tdd", "2026-12-01T10:00:00Z", ALPHA))
         self.scan()
@@ -237,7 +251,10 @@ class UsageStoreTest(LogsTest):
 
 class ServiceUsageTest(LogsTest):
     def test_the_skill_list_carries_usage_and_a_scan_runs_as_a_job(self) -> None:
-        service = Service(Channel(Sink()), home=self.tmp / "home", makers=[], claude_logs=self.root)
+        claude_home = self.tmp / "claude-home"
+        self.root = claude_home / ".claude" / "projects"
+        self.project_dir = self.root / "C--work-alpha"
+        service = Service(Channel(Sink()), home=self.tmp / "home", makers=[], claude_home=claude_home)
         self.addCleanup(service.store.close)
         src = self.tmp / "src" / "tidy"
         src.mkdir(parents=True)
