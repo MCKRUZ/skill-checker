@@ -2,12 +2,14 @@
 Every test installs into a temporary folder, never the user's real skills folder."""
 import os
 import shutil
+import stat
 import tempfile
 import unittest
 from unittest import mock
 from pathlib import Path
 
 from skillcheck.adapters import ALL_ADAPTERS
+from skillcheck.runner import remove_tree
 from skillcheck.service.api import Service
 from skillcheck.service.jobs import Job
 from skillcheck.service.protocol import ApiError, Channel
@@ -29,7 +31,7 @@ class InstallsTest(unittest.TestCase):
     def setUp(self) -> None:
         os.environ["SKILLCHECK_OFFLINE"] = "1"
         self.tmp = Path(tempfile.mkdtemp(prefix="skillcheck-install-"))
-        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.addCleanup(remove_tree, self.tmp)
         self.root = self.tmp / "agent-skills"
         self.service = Service(Channel(Sink()), home=self.tmp / "home", makers=[])
         self.addCleanup(self.service.store.close)
@@ -142,6 +144,7 @@ class InstallsTest(unittest.TestCase):
 
         def broken_copy(src, dest, claimed=False):
             (dest / "half.md").write_text("half", encoding="utf-8")
+            os.chmod(dest / "half.md", stat.S_IREAD)      # copies keep a skill's read-only flags
             raise OSError("disk full")
 
         with mock.patch("skillcheck.service.installs.copy_skill", broken_copy):

@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 from ..models import Finding, Skill, ToolRun, categorize
-from ..runner import load_json, run, shim_dir, short_err, tree_has_cmd_syntax, which
+from ..runner import load_json, remove_tree, run, shim_dir, short_err, tree_has_cmd_syntax, which
 from .base import Adapter, Context
 
 SE_CATEGORY = {"SECURITY": "", "PII": "secrets", "BANDIT": "code_execution", "GITLEAKS": "secrets",
@@ -135,11 +135,11 @@ class SkillEvaluatorT1(Adapter):
         data = load_json(reports[0]) if reports else None
         if not isinstance(data, dict):
             r.status, r.reason = "error", short_err(res)
-            shutil.rmtree(outdir, ignore_errors=True)
+            remove_tree(outdir)
             return r
         out = ctx.raw_path(skill, self.id)
         shutil.copy(reports[0], out)
-        shutil.rmtree(outdir, ignore_errors=True)
+        remove_tree(outdir)
         r.raw_file = str(out)
         # Its "Security Scan" validator *is* SkillSpector; when SkillSpector runs on its own we drop the
         # duplicate so one engine is not counted twice in the consensus view.
@@ -196,11 +196,11 @@ class SkillEvaluatorT2(Adapter):
         data = load_json(reports[0]) if reports else None
         if not isinstance(data, dict):
             r.status, r.reason = "error", short_err(res)
-            shutil.rmtree(outdir, ignore_errors=True)
+            remove_tree(outdir)
             return r
         out = ctx.raw_path(skill, self.id)
         shutil.copy(reports[0], out)
-        shutil.rmtree(outdir, ignore_errors=True)
+        remove_tree(outdir)
         r.raw_file = str(out)
         groups = data.get("finding_groups")
         if isinstance(groups, list):

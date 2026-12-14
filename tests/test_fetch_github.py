@@ -2,7 +2,9 @@
 download cache. The zip fallback must replace it, not unpack inside it, or every later import reuses the
 broken copy."""
 import io
+import os
 import shutil
+import stat
 import tempfile
 import unittest
 import zipfile
@@ -10,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from skillcheck import targets
-from skillcheck.runner import ProcResult
+from skillcheck.runner import ProcResult, remove_tree
 
 SKILL_MD = "---\nname: tidy\ndescription: Tidies lists.\n---\nSort the list.\n"
 
@@ -25,13 +27,16 @@ def repo_zip() -> bytes:
 class StoppedCloneTest(unittest.TestCase):
     def setUp(self) -> None:
         self.cache = Path(tempfile.mkdtemp(prefix="skillcheck-fetch-"))
-        self.addCleanup(shutil.rmtree, self.cache, True)
+        self.addCleanup(remove_tree, self.cache)
 
     def test_a_stopped_clone_is_replaced_by_the_zip_download(self):
         def stopped_clone(cmd, **kw):
             dest = Path(cmd[-1])
             (dest / ".git").mkdir(parents=True)
             (dest / "partial.txt").write_text("half", encoding="utf-8")
+            pack = dest / ".git" / "pack.idx"           # git marks these read-only
+            pack.write_text("x", encoding="utf-8")
+            os.chmod(pack, stat.S_IREAD)
             return ProcResult(-1, "", "timed out after 300s", 300.0, timed_out=True)
 
         response = mock.MagicMock()

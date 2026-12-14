@@ -2,11 +2,10 @@
 closed, a crash, a restart) every row it had marked running is orphaned. Run once at startup, before any job."""
 from __future__ import annotations
 
-import shutil
-
 from .checks import FULL_CHECK, STAGE_FOR_VERDICT
 from .store import Store, now
 from .workspace import Workspace
+from ..runner import remove_tree
 
 INTERRUPTED = "Interrupted: the engine stopped while this was running"
 WORKING_STAGES = ("checking", "improving")
@@ -28,5 +27,5 @@ def recover(store: Store, workspace: Workspace) -> None:
         stage = STAGE_FOR_VERDICT.get(check["verdict"], "needs_review") if check else "imported"
         store.update("skills", skill["id"], {"stage": stage, "updated_at": ts})
     for scratch in workspace.root.glob("*/scratch"):
-        shutil.rmtree(scratch, ignore_errors=True)
-    shutil.rmtree(workspace.root / "_new", ignore_errors=True)
+        remove_tree(scratch)
+    remove_tree(workspace.root / "_new")

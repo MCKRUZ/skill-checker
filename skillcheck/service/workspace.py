@@ -15,7 +15,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from ..models import Skill
-from ..runner import has_cmd_syntax, is_link
+from ..runner import has_cmd_syntax, is_link, remove_tree
 from ..targets import SKIP_DIRS, load_skill, resolve
 from .protocol import ApiError
 from .store import Store, new_id, now
@@ -182,7 +182,7 @@ class Workspace:
             self.add_version(sid, src_dir, created_by=created_by, note=note)
         except BaseException:
             self.store.delete("skills", sid)
-            shutil.rmtree(self.root / sid, ignore_errors=True)   # a new id, so only this call wrote there
+            remove_tree(self.root / sid)   # a new id, so only this call wrote there
             raise
 
     def create_made(self, name: str, folder: Path, description: str, maker_id: str, note: str) -> dict:
@@ -214,7 +214,7 @@ class Workspace:
                                                "note": note, "digest": digest(dest), "created_at": now()})
         except BaseException:
             # A v<n> folder with no version row would make every later version of this skill fail at n.
-            shutil.rmtree(dest, ignore_errors=True)          # the folder this call just made
+            remove_tree(dest)          # the folder this call just made
             try:
                 dest.parent.rmdir()                           # and its v<n> folder, if nothing else is in it
             except OSError:
@@ -235,4 +235,4 @@ class Workspace:
         self.store.delete("skills", skill_id)
         folder = self.root / skill_id
         if folder.exists():
-            shutil.rmtree(folder, ignore_errors=True)
+            remove_tree(folder)

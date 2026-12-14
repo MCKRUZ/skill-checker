@@ -18,6 +18,7 @@ from .protocol import ApiError
 from .settings import Settings
 from .store import Store, new_id, now
 from .workspace import Workspace, copy_skill, digest
+from ..runner import remove_tree
 
 SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
 # Windows device names, which can't be used as a folder name with or without an extension.
@@ -129,9 +130,12 @@ class Installs:
             copy_skill(self.workspace.version_dir(version), target, claimed=True)
             if digest(target) != version["digest"]:
                 raise ApiError("The files changed during the install, so nothing was installed")
-        except BaseException:
+        except BaseException as e:
             # Our own half-written copy goes; whatever was there before comes back.
-            shutil.rmtree(target, ignore_errors=True)
+            if not remove_tree(target):
+                kept = f" Your own folder is safe in {backup}." if backup else ""
+                raise ApiError(f"The install failed, and its partial copy at {target} could not be removed.{kept}") \
+                    from e
             if backup:
                 shutil.move(backup, str(target))
             raise

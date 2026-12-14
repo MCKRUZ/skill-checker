@@ -16,7 +16,7 @@ from pathlib import Path
 
 from ..models import Finding, Skill, ToolRun
 from ..claude_cli import locked_args
-from ..runner import docker_available, load_json, run, short_err, stream, which
+from ..runner import docker_available, load_json, remove_tree, run, short_err, stream, which
 from .base import Adapter, Context
 from .quality import skillevaluator_launch
 from .security import generic_findings
@@ -86,13 +86,13 @@ class SkillEvaluatorT3(Adapter):
                 newest = jf
         if not lifts:
             r.status, r.reason = "error", short_err(res) or "No Skill Lift numbers found in Tier 3 output"
-            shutil.rmtree(results, ignore_errors=True)
+            remove_tree(results)
             return r
         out = ctx.raw_path(skill, self.id)
         if newest:
             shutil.copy(newest, out)
             r.raw_file = str(out)
-        shutil.rmtree(results, ignore_errors=True)
+        remove_tree(results)
         headline = next((v for k, v in lifts.items() if re.search(r"composite|overall|mean|average", k, re.I)),
                         next(iter(lifts.values())))
         lift_pts = headline * 100 if -1.5 <= headline <= 1.5 else headline   # fractions -> points

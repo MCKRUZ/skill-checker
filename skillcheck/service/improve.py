@@ -20,6 +20,7 @@ from .protocol import ApiError
 from .settings import Settings
 from .store import Store, new_id, now
 from .workspace import Workspace, digest
+from ..runner import remove_tree
 
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}\Z")
 
@@ -95,7 +96,7 @@ class Improver:
             job.emit("skill.changed", {"skill_id": skill["id"]})
             raise
         finally:
-            shutil.rmtree(workdir.parent, ignore_errors=True)
+            remove_tree(workdir.parent)
         stage = "imported" if new_version else STAGE_FOR_VERDICT.get(check["verdict"], "needs_review")
         self.store.update("skills", skill["id"], {"stage": stage, "updated_at": now()})
         row = self._finish_row(make_id, result, new_version)
@@ -124,7 +125,7 @@ class Improver:
                 skill = self.workspace.create_made(name, workdir, description, maker.id,
                                                    note=_note(f"Written by {maker.display}", result))
         finally:
-            shutil.rmtree(workdir.parent, ignore_errors=True)
+            remove_tree(workdir.parent)
         if skill:
             self.store.update("makes", make_id, {"skill_id": skill["id"]})
             job.emit("skill.changed", {"skill_id": skill["id"]})
@@ -195,9 +196,10 @@ def _restore_agent_config(workdir: Path, stash: Path) -> None:
     for name in AGENT_CONFIG:
         target = workdir / name
         if target.is_dir() and not target.is_symlink():
-            shutil.rmtree(target)
+            if not remove_tree(target):
+                raise OSError(f"Could not remove the agent configuration the maker wrote at {target}")
         elif target.exists() or target.is_symlink():
             target.unlink()
         if (stash / name).exists():
             shutil.move(str(stash / name), str(target))
-    shutil.rmtree(stash, ignore_errors=True)
+    remove_tree(stash)

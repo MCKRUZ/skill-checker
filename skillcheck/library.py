@@ -13,7 +13,7 @@ from pathlib import Path
 from .adapters.base import Context
 from .adapters.security import SkillGuard
 from .models import Finding, Skill, categorize
-from .runner import load_json, run
+from .runner import load_json, remove_tree, run
 
 STOP = set("""a an the and or of to for in on with by from at as is are be this that these those it its use used using
 when whenever user users asks ask wants want need needs skill skills you your can will should any all into about via
@@ -103,7 +103,7 @@ def analyze(skills: list[Skill], ctx: Context) -> tuple[dict, dict[str, list[Fin
             summary["privilege_chains"] = chains
             summary["privilege_chain_status"] = "ok" if isinstance(data, dict) else "error"
         finally:
-            shutil.rmtree(tmp, ignore_errors=True)
+            remove_tree(tmp)
     else:
         summary["privilege_chain_status"] = "skipped" if len(skills) > 1 else "n/a"
         summary["privilege_chain_reason"] = why

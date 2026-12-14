@@ -5,6 +5,7 @@ import configparser
 import functools
 import json
 import os
+import stat
 import re
 import shutil
 import subprocess
@@ -191,6 +192,31 @@ def is_link(p: Path) -> bool:
         return getattr(os.lstat(p), "st_reparse_tag", 0) == _IO_REPARSE_TAG_MOUNT_POINT
     except OSError:
         return False
+
+
+def remove_tree(folder: str | Path) -> bool:
+    """Delete a folder and everything in it, read-only files included, and say whether it is gone. Git marks its
+    pack files read-only and copies keep the flag; shutil.rmtree(ignore_errors=True) skips those on Windows without
+    a word. A link is removed itself, never followed."""
+    def writable_then_retry(func, path, _exc):
+        try:
+            os.chmod(path, stat.S_IWRITE | stat.S_IREAD | stat.S_IEXEC)
+            func(path)
+        except OSError:
+            pass                                       # the check below reports it
+
+    path = Path(folder)
+    if is_link(path):
+        try:
+            path.unlink() if path.is_symlink() else os.rmdir(path)
+        except OSError:
+            pass
+    elif path.exists():
+        if sys.version_info >= (3, 12):
+            shutil.rmtree(path, onexc=writable_then_retry)
+        else:
+            shutil.rmtree(path, onerror=writable_then_retry)
+    return not os.path.lexists(path)
 
 
 def tree_has_cmd_syntax(folder: str | Path) -> bool:

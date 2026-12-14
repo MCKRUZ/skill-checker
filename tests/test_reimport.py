@@ -2,11 +2,13 @@
 an improved version must not be buried under a fresh copy of an unchanged source."""
 import os
 import shutil
+import stat
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
+from skillcheck.runner import remove_tree
 from skillcheck.service import workspace
 from skillcheck.service.api import Service
 from skillcheck.service.protocol import Channel
@@ -26,7 +28,7 @@ class ReimportTest(unittest.TestCase):
     def setUp(self) -> None:
         os.environ["SKILLCHECK_OFFLINE"] = "1"
         self.tmp = Path(tempfile.mkdtemp(prefix="skillcheck-reimport-"))
-        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.addCleanup(remove_tree, self.tmp)       # copies keep read-only flags
         self.service = Service(Channel(Sink()), home=self.tmp / "home", makers=[])
         self.addCleanup(self.service.store.close)
         self.ws = self.service.workspace
@@ -92,6 +94,9 @@ class ReimportTest(unittest.TestCase):
                 raise OSError("database is locked")
             return real_insert(table, row)
 
+        extra = self.src / "notes.md"
+        extra.write_text("kept read-only by its author\n", encoding="utf-8")
+        os.chmod(extra, stat.S_IREAD)
         failures = [mock.patch.object(workspace, "digest", digest_fails),
                     mock.patch.object(self.service.store, "insert", insert_fails)]
         for failure in failures:

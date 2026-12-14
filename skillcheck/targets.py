@@ -22,7 +22,7 @@ import zipfile
 from pathlib import Path
 
 from .models import Skill
-from .runner import run
+from .runner import remove_tree, run
 
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build", ".tox"}
 CACHE_DIR = Path(os.environ.get("SKILLCHECK_CACHE", Path.home() / ".skillcheck" / "cache"))
@@ -173,8 +173,8 @@ def fetch_github(info: dict, refresh: bool = False) -> tuple[Path, dict]:
     dest = CACHE_DIR / f"{owner}__{repo}__{ref or 'HEAD'}".replace("/", "_")
     url = f"https://github.com/{owner}/{repo}"
     meta = {"type": "github", "owner": owner, "repo": repo, "ref": ref, "url": url, "sha": ""}
-    if dest.exists() and refresh:
-        shutil.rmtree(dest, ignore_errors=True)
+    if dest.exists() and refresh and not remove_tree(dest):
+        raise TargetError(f"Could not clear the earlier download at {dest}")
     if not dest.exists():
         git = shutil.which("git")
         ok = False
@@ -185,7 +185,8 @@ def fetch_github(info: dict, refresh: bool = False) -> tuple[Path, dict]:
             cmd += [url + ".git", str(dest)]
             ok = run(cmd, timeout=300, env={"GIT_TERMINAL_PROMPT": "0"}, shims=False).rc == 0
         if not ok:  # fall back to a zip download (no git needed)
-            shutil.rmtree(dest, ignore_errors=True)       # what a stopped clone left behind
+            if not remove_tree(dest):                    # what a stopped clone left behind
+                raise TargetError(f"Could not clear a stopped download at {dest}")
             zurl = f"https://codeload.github.com/{owner}/{repo}/zip/{'refs/heads/' + ref if ref else 'HEAD'}"
             try:
                 with urllib.request.urlopen(urllib.request.Request(zurl, headers={"User-Agent": "skillcheck"}),
@@ -198,7 +199,7 @@ def fetch_github(info: dict, refresh: bool = False) -> tuple[Path, dict]:
                 z.extractall(tmp)
             inner = next(tmp.iterdir())
             shutil.move(str(inner), dest)
-            shutil.rmtree(tmp, ignore_errors=True)
+            remove_tree(tmp)
     if (dest / ".git").exists() and shutil.which("git"):
         meta["sha"] = run(["git", "-C", str(dest), "rev-parse", "HEAD"], timeout=30, shims=False).stdout.strip()
     if not meta["sha"]:
