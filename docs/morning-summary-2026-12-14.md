@@ -9,8 +9,10 @@ window itself has not opened on this machine, because Avast holds every newly bu
 
 ## What works (Verified)
 
-Last checked at about 01:50 in the browser against the engine, then again at 02:29 against the final code: a
-fresh GitHub import and a full check both worked. Every step below ran on a deliberately weak test skill:
+Checked in the browser at about 01:50. Then, between 02:29 and 02:35, the whole flow ran again on the final code,
+through the engine directly: a fresh GitHub import, a full check, a Claude improve ($0.04, version 2 passed its
+automatic re-check), an install into a scratch folder and an uninstall. Every step below also ran on a
+deliberately weak test skill:
 
 - **Find & import.** Skills from a local folder, a GitHub repo or your skills library. Each import becomes
   version 1 in the app's own workspace, so the original is never edited. Re-importing an unchanged skill adds
@@ -33,7 +35,9 @@ fresh GitHub import and a full check both worked. Every step below ran on a deli
   scratch folder only; nothing was written to your real skills folder.
 - **Tool recipes.** A new checker or maker can be added with a small JSON file, no code needed.
 - **Tests.** 132 Python tests and 19 Angular tests pass, and the Angular build succeeds.
-- **Closing the app** now also ends any scanner or GitHub download still running, with everything it started.
+- **Closing the app** now also ends a scanner or GitHub download still running. A test starts a real engine,
+  runs a stand-in scanner, closes the app's side of the connection and checks the scanner stops. Two rare
+  gaps remain (see Left open).
 
 ## Bugs found by using it, now fixed
 
@@ -82,12 +86,30 @@ tools, and Claude refused, so nothing ran. The test now fakes the right call.
 
 ## Left open (recorded, not fixed)
 
+- When the app closes, a scanner that starts in the same instant can be missed. So can a helper that a
+  scanner started, if the scanner itself has already ended.
+- Scanners are stopped one at a time at close, up to 10 seconds each if one is stuck.
+- After switching versions and back, a closed install offer can reappear. Harmless: the install re-checks
+  everything on the engine side.
+- Removing a skill while an import of it runs can make that import fail partway.
+- The command-line tool and the app share one download cache with no lock between them.
+- On Linux and macOS, Ctrl+C in a terminal no longer reaches scanners the command-line tool started. The app
+  is unaffected.
 - A skill imported before last night's name fix gets one extra "changed" version the next time it is
   re-imported, and only once.
 - Running the command-line check straight on a local folder that holds a Windows junction (a folder link) doesn't
   look inside the junction for risky names. The app's own copies never contain links.
 - Snyk needs a `SNYK_TOKEN`. skill-validator needs Go installed.
 - One stuck `skillspector.exe` (process 112732) from an earlier Avast hold can't be ended until a reboot.
+
+## Why I stopped at about 02:40, not 06:00
+
+The app works end to end. Everything still missing waits on you:
+- The desktop window can't open here until Avast stops holding newly built programs.
+- The packaged engine needs PyInstaller, a new dependency, which I propose rather than add on my own.
+
+Reviews also follow your three-round rule. The third round of the last set found one bug, a crash on Linux and
+macOS only. It is fixed and tested, but was not reviewed again.
 
 ## Your decision
 

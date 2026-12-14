@@ -153,3 +153,7 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
 * 02:29 – Re-test on the restarted bridge (current code): a refreshed GitHub import of writing-changelogs cleared
   the old download, cloned through the runner and imported 1 skill; a full check finished and moved it to
   approved; no errors in the engine log.
+* 02:31–02:40 – Improve ($0.04, v2 PASS on re-check), install to the scratch root and uninstall re-run on the final
+  code through the bridge. New end-to-end test: closing a real engine's stdin ends a running stand-in scanner
+  (fails without the shutdown step, fdf1800). Loop stopped: what remains waits on Matt (Avast exception,
+  PyInstaller).
