@@ -126,6 +126,25 @@ class SettingsFileTest(SwitchBase):
         self.assertEqual(snap.effective(None, switches.SKILLS, "y"), "off")
 
 
+class ByteOrderMarkTest(SwitchBase):
+    """Windows editors save JSON with a UTF-8 byte-order mark (one of Matt's projects has one); every reader of a
+    settings file must accept it."""
+
+    def test_a_settings_file_starting_with_a_byte_order_mark_is_read_and_written(self) -> None:
+        f = self.local(self.fake.proj_a)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps({switches.SKILLS: {"only-a": "off"}, switches.PLUGINS: {"p1@m": False}}),
+                     encoding="utf-8-sig")
+        snap = self.sw.snapshot()
+        self.assertEqual(snap.effective(self.fake.proj_a, switches.SKILLS, "only-a"), "off")
+        listed = {p["id"]: p for p in self.sw.plugins.list(self.rows())}
+        self.assertEqual(listed["p1@m"]["differs_in"], ["proj-a"])
+        names = {fd.ref for fd in claude_code.find_skills(self.home)}
+        self.assertFalse(any("#d1" in r and "proj-a" in r for r in names), "p1 isn't loaded in proj-a")
+        self.switch(self.personal("own-a"), "off", self.fake.proj_a)
+        self.assertEqual(switches.read(f)[switches.SKILLS], {"only-a": "off", "own-a": "off"})
+
+
 class SkillSwitchTest(SwitchBase):
     def test_off_everywhere_names_every_copy_and_undo_restores_the_file_exactly(self) -> None:
         before = switches.user_file(self.home).read_text(encoding="utf-8")
@@ -218,6 +237,31 @@ class SameNameTest(SwitchBase):
         roles = {c["id"]: c["role"] for c in self.sw.same_name(project_copy, self.rows(), self.sw.snapshot())}
         self.assertEqual(roles[row["id"]], "aside")
         self.assertNotIn("project_shadowed", roles.values())
+
+
+class ReturnedAsideTest(SwitchBase):
+    """A pack skill set aside whose link the installer put back is loaded again, so everything that asks whether a
+    global copy runs (same-name roles, its switch, the copies a switch covers) must treat it as running."""
+
+    def test_a_set_aside_copy_back_in_the_skills_folder_counts_as_running(self) -> None:
+        skill(self.fake.proj_a / ".claude" / "skills" / "packed")
+        self.service.workspace.import_source(claude_code.SOURCE)
+        row, project_copy = self.personal("packed"), self.in_project(self.fake.proj_a, "packed")
+        self.service.reorg.apply(FakeJob(), row["id"], "aside", None, "copy")
+        os.symlink(self.home / ".agents" / "skills" / "packed", self.home / ".claude" / "skills" / "packed",
+                   target_is_directory=True)
+        self.service.workspace.import_source(claude_code.SOURCE)
+        row = self.personal("packed")
+        self.assertEqual(row["origin"]["applies"], "aside")
+        snap = self.sw.snapshot()
+
+        roles = {c["id"]: c["role"] for c in self.sw.same_name(project_copy, self.rows(), snap)}
+        self.assertEqual(roles[row["id"]], "global")
+        roles = {c["id"]: c["role"] for c in self.sw.same_name(row, self.rows(), snap)}
+        self.assertEqual(roles[project_copy["id"]], "project_shadowed")
+        self.assertIsNotNone(self.sw.info(row, snap), "the copy that runs can be switched off")
+        steps = " ".join(self.sw.skills.preview(project_copy, "off", str(self.fake.proj_a), self.rows())["steps"])
+        self.assertIn("your global copy", steps)
 
 
 class PluginSwitchTest(SwitchBase):

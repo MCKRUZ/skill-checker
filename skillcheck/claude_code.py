@@ -47,7 +47,7 @@ def project_key(p: Path) -> str:
 
 def _read_json(path: Path) -> dict:
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8-sig"))  # tolerate a byte-order mark
     except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}

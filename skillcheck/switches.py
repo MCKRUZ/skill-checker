@@ -46,7 +46,7 @@ def project_files(project: Path) -> list[Path]:
 def read(path: Path) -> dict:
     """The file's settings; {} when it doesn't exist. Raises SettingsError when it can't be parsed."""
     try:
-        text = path.read_text(encoding="utf-8")
+        text = path.read_text(encoding="utf-8-sig")  # editors on Windows may add a byte-order mark
     except FileNotFoundError:
         return {}
     except OSError as e:

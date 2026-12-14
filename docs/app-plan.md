@@ -255,5 +255,10 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   Checks: Python 196 OK; Angular 41 tests pass, build clean. Click-through on a fake home with a stand-in for the
   `claude` command: off in one project, Undo, set aside, Undo, synced plugin off everywhere, Undo; Matt's real
   settings untouched. Fixed in that pass: a plugin whose skill sits at its root listed the version folder as the
-  skill's name. Open: "on in one project while off everywhere" is not offered; openclaw's local settings file
-  isn't valid JSON, so switches there are refused with that reason; the app still has no component tests.
+  skill's name. Review fixes, same day (tests first): a set-aside pack skill whose link the installer put back was
+  still treated as not loaded (same-name roles, its switch, the copies a switch covers); and settings files saved
+  with a UTF-8 byte-order mark (openclaw's) were refused as invalid JSON. Read-only pass on Matt's real data (temp
+  copy of the database): 328 skills, 74 can move, 14 can be set aside (13 are global links into a project, the
+  ps-* skills, plus humanizer), 49 plugins listed in 0.2 s. Open: usage still credits nothing to a set-aside copy
+  while its link is back (no record of when it came back); "on in one project while off everywhere" is not
+  offered; the app still has no component tests. Python 198 OK.

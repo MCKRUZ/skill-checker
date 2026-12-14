@@ -7,6 +7,7 @@ Plugin skills are switched with their plugin, and skills synced from Claude.ai i
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from .. import claude_code, switches
@@ -24,8 +25,13 @@ def _origin(row: dict) -> dict:
 
 
 def is_personal(row: dict) -> bool:
+    """A skill Claude Code loads from the personal skills folder now. A global copy set aside counts when its
+    entry is back there (a skills installer re-links pack skills on update)."""
     o = _origin(row)
-    return o.get("applies") == "global" and o.get("via") not in ("plugin", "claude_ai")
+    if o.get("via") in ("plugin", "claude_ai"):
+        return False
+    back = o.get("applies") == "aside" and bool(o.get("path")) and os.path.lexists(str(o["path"]))
+    return o.get("applies") == "global" or back
 
 
 def project_of_row(row: dict) -> Path | None:
