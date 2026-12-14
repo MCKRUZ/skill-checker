@@ -94,6 +94,21 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   (05d7e84).
 * 01:02 – Versions tab: "What changed" shows each file added, removed or changed against the parent version, with
   line diffs; line-ending-only changes are reported separately instead of as a full rewrite (346b911).
+* 01:05–01:25 – Review round 1 (gap and security reviewers); each important finding reproduced by a failing test
+  first, then fixed:
+  * Batch-file launchers refuse arguments cmd.exe would read as syntax; re-import compares against the last
+    import, not the newest version (e7b50c8).
+  * The Claude maker loads no user/project settings or hooks and cannot write agent config files; the improver
+    sets the skill's own agent config aside while the maker runs (3ed0bca).
+  * Copies skip links, junctions and names with cmd syntax (5a19035).
+  * Installs over an earlier install form a chain; uninstall undoes one step and reactivates the one it replaced;
+    a failed copy rolls back (aa130a5).
+  * Unexpected errors finish a step instead of leaving it running (9857559); engine shutdown waits, then ends the
+    whole process tree (4aef671); tighter guards on checker text, install names, settings and the dev bridge
+    (78bdb21).
+  * Recorded, not fixed: `skills.import` claims no skill while it runs; recovery picks the newest checked version
+    for the stage; install doesn't re-check the version digest. Rust unit tests compile but did not run (Avast
+    holds the test exe).
 * Not verified: the real desktop window. Avast's auto-sandbox virtualizes each newly built unsigned .exe
   (`AvastSvc.log`: "File is succesfully marked for virtualization" for `debug\skillcheck.exe` at 00:55 and the
   tauri build script at 00:52), and the process never starts. `tauri build` and `tauri dev` are untested for the
