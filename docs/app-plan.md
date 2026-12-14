@@ -88,3 +88,12 @@ argv list, never through a shell.
   semgrep / skillspector go through the shims, which fixed a 10-minute hang (b10296b).
 * 00:48 – A partial check (one checker) no longer changes the verdict or stage, and its report says so
   (7c67706, 51b907b). Install → backup → uninstall → restore checked in the UI against a scratch install root.
+* 00:53 – Angular specs for the activity store (each fails with tonight's bugs put back) and the format helpers
+  (05d7e84).
+* 01:02 – Versions tab: "What changed" shows each file added, removed or changed against the parent version, with
+  line diffs; line-ending-only changes are reported separately instead of as a full rewrite (346b911).
+* Not verified: the real desktop window. Avast's auto-sandbox virtualizes each newly built unsigned .exe
+  (`AvastSvc.log`: "File is succesfully marked for virtualization" for `debug\skillcheck.exe` at 00:55 and the
+  tauri build script at 00:52), and the process never starts. `tauri build` and `tauri dev` are untested for the
+  same reason; the packaged engine sidecar (PyInstaller) is not built. An Avast exception for the repo's
+  `app\src-tauri\target` folder is Matt's decision.
