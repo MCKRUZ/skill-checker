@@ -22,8 +22,8 @@ from .protocol import ApiError
 from .store import Store, new_id, now
 
 
-# A skill bigger than this is not copied: the folder is likely a whole repository (a plugin whose root is its one
-# skill), and a copy per version would fill the disk. The import names it as skipped instead.
+# A skill bigger than this is not copied: such a folder is a whole repository (a plugin whose root is its one
+# skill) or holds generated output, and a copy per version would fill the disk. The import names it instead.
 MAX_SKILL_FILES = 2000
 MAX_SKILL_BYTES = 100 * 1024 * 1024
 
@@ -91,9 +91,10 @@ def too_large(folder: Path) -> str:
             continue
         files += 1
         size += p.stat().st_size
-        if files > MAX_SKILL_FILES or size > MAX_SKILL_BYTES:
-            return (f"too large to copy (over {MAX_SKILL_FILES} files or {MAX_SKILL_BYTES // (1024 * 1024)} MB); "
-                    "its folder may be a whole repository")
+        if files > MAX_SKILL_FILES:
+            return f"too large to copy: over {MAX_SKILL_FILES} files"
+        if size > MAX_SKILL_BYTES:
+            return f"too large to copy: over {MAX_SKILL_BYTES // (1024 * 1024)} MB"
     return ""
 
 

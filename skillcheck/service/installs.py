@@ -75,6 +75,9 @@ class Installs:
         if origin.get("via") == "plugin":
             allowed, reason = "no", (f"This skill comes from the plugin {origin.get('plugin', '')}, and the plugin "
                                      "installs it. A copy in your skills folder would load beside it.")
+        elif origin.get("via") == "claude_ai":
+            allowed, reason = "no", ("This skill is synced from your Claude.ai account, so change it there. A copy "
+                                     "in your skills folder would load beside the synced one.")
         elif origin.get("applies") == "project":
             allowed, reason = "no", ("This skill belongs to the project at "
                                      f"{origin.get('project', '')}; installing it into your skills folder would "

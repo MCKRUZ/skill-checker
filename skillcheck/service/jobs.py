@@ -64,8 +64,8 @@ class Jobs:
             try:
                 job.result = work(job)
                 job.status = "cancelled" if job.cancelled() else "done"
-            except ApiError as e:
-                job.status, job.error = "error", str(e)
+            except ApiError as e:            # a job stopped by its cancel ends cancelled, not failed
+                job.status, job.error = ("cancelled", "") if job.cancelled() else ("error", str(e))
             except Exception as e:  # noqa: BLE001 - a failed job is reported, never fatal to the engine
                 traceback.print_exc(file=sys.stderr)
                 job.status, job.error = "error", f"{type(e).__name__}: {e}"

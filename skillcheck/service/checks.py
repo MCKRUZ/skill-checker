@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from pathlib import Path
 
 from ..adapters import Context
@@ -18,6 +19,10 @@ from .workspace import Workspace
 # Where a skill sits in the workflow after a check, by verdict.
 # A check run with `only` (trying one checker) is partial: it keeps its report but never decides a skill's verdict.
 FULL_CHECK = "COALESCE(json_array_length(json_extract(options_json, '$.only')), 0) = 0"
+
+# Checks that run at once; the others wait their turn. Each runs up to `workers` checkers side by side, so a
+# "check every waiting skill" on a large board starts at most this many times that, not one per skill.
+MAX_PARALLEL_CHECKS = 2
 
 STAGE_FOR_VERDICT = {"PASS": "approved", "REVIEW": "needs_review", "BLOCK": "blocked", "INCOMPLETE": "needs_review"}
 
@@ -51,9 +56,26 @@ class Checks:
         self.settings = settings
         self.reports = home / "reports"
         self.recipes_dir = home / "recipes"
+        self._slots = threading.BoundedSemaphore(MAX_PARALLEL_CHECKS)
 
     def run(self, job: Job, version_id: str, overrides: dict | None = None) -> dict:
-        """Runs in a job thread. Returns the finished check row."""
+        """Runs in a job thread, once a slot is free. Returns the finished check row."""
+        self._take_slot(job)
+        try:
+            return self._run(job, version_id, overrides)
+        finally:
+            self._slots.release()
+
+    def _take_slot(self, job: Job) -> None:
+        if self._slots.acquire(blocking=False):
+            return
+        job.step("Waiting for another check to finish")
+        while not self._slots.acquire(timeout=0.25):
+            if job.cancelled():
+                raise ApiError("Cancelled before it started")
+        job.step("Checking")
+
+    def _run(self, job: Job, version_id: str, overrides: dict | None) -> dict:
         version = self.workspace.version(version_id)
         opts = self.settings.check_options(overrides or {})
         check_id = new_id("chk")

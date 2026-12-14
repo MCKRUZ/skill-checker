@@ -170,8 +170,13 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   skills are keyed by the folder path, as before) and get their labels on re-import. Install refuses plugin and
   project skills with the reason. An import now skips a skill it can't read or that is over 2000 files / 100 MB
   and names it, instead of failing all of them. Real import: 328 imported (78 kept, 250 new, no duplicate
-  versions), 3 skipped as too large (shepherd and pluralsight-skill are whole repositories; heygen-talking-head);
-  331 found, matching an independent count. 142 Python and 28 Angular tests pass.
-  Open: `design@synced` is off in settings.json yet this desktop session loads its skills, so the scan (which
-  follows the setting) may differ from what the desktop app loads; `test_close_ends_scanners` failed once in a
-  slow full run (126 s) and passed three times after.
+  versions), 3 skipped as too large (shepherd and pluralsight-skill are whole repositories; heygen-talking-head
+  holds 1.3 GB of rendered video); 331 found. Second counts: personal 92 (shell listing), Claude.ai-synced plugins
+  21 (28 on disk less design's 7), project skills 157 (a separate per-project listing: 170 less 13 linked from the
+  personal folder). The 61 other plugin skills were not counted a second way.
+  Checks now wait for a slot: at most 2 run at once (each runs up to `workers` checkers), so "Check N waiting"
+  on a large board no longer starts one scanner run per skill; a check cancelled while waiting ends cancelled.
+  Install also refuses Claude.ai-synced skills (a copy would load beside the synced one).
+  Open: `design@synced` is off in settings.json, yet this desktop session loads its 7 skills, so the scan
+  (which follows the setting) leaves out skills the desktop app loads; `test_close_ends_scanners` failed once
+  in a slow full run (126 s) and passed three times after.

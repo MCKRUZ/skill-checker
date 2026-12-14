@@ -227,9 +227,11 @@ class ImportTest(Base):
             with mock.patch.object(self.service.checks, "latest_for_version", lambda _vid: {"verdict": "PASS"}):
                 plan = self.service.installs.preview(v["id"])
             origin = r["origin"]
-            if origin["via"] == "plugin" or origin["applies"] == "project":
+            reason = {"plugin": "plugin", "claude_ai": "Claude.ai"}.get(origin["via"]) or (
+                "project" if origin["applies"] == "project" else None)
+            if reason:
                 self.assertEqual(plan["allowed"], "no", r["origin_ref"])
-                self.assertIn("installs" if origin["via"] == "plugin" else "project", plan["reason"])
+                self.assertIn(reason, plan["reason"])
             else:
                 self.assertEqual(plan["allowed"], "yes", r["origin_ref"])
 
