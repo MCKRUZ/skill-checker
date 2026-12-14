@@ -21,7 +21,7 @@ from .settings import Settings
 from .store import Store, new_id, now
 from .workspace import Workspace, digest
 
-SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}\Z")
 
 
 class Improver:

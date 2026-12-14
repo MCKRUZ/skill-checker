@@ -257,6 +257,9 @@ class Service:
 
     def installs_uninstall(self, p: dict) -> dict:
         install_id = need(p, "install_id")
+        row = self.store.one("SELECT skill_id FROM installs WHERE id = ?", install_id)
+        if row:
+            self._free(row["skill_id"])
         result = self.installs.uninstall(install_id)
         row = self.store.one("SELECT skill_id FROM installs WHERE id = ?", install_id)
         if row:

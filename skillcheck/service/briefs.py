@@ -6,6 +6,8 @@ maker's tools are limited to the scratch folder, and every result is re-checked 
 """
 from __future__ import annotations
 
+import re
+
 from ..models import SEVERITY_RANK
 
 MAX_FINDINGS = 40
@@ -24,8 +26,12 @@ _RULES = """Rules:
   if it is part of the skill itself, remove it as a finding."""
 
 
+_BLOCK_TAG = re.compile(r"(?i)<\s*/?\s*checker-")
+
+
 def _clip(text: object) -> str:
-    s = " ".join(str(text or "").split())
+    """One line of untrusted text, short, unable to open or close the brief's data blocks."""
+    s = _BLOCK_TAG.sub("[tag]", " ".join(str(text or "").split()))
     return s if len(s) <= MAX_FIELD else s[: MAX_FIELD - 1] + "…"
 
 
@@ -71,7 +77,7 @@ def improve_brief(skill_name: str, report: dict) -> str:
     listed = "\n".join(_finding_line(f) for f in shown) or "- (no individual findings)"
     more = f"\n({len(findings) - len(shown)} lower-severity findings not shown.)" if len(findings) > len(shown) else ""
     return f"""You are improving an agent skill: the folder in your current directory, with SKILL.md at its root.
-Automated checkers reviewed skill "{skill_name}". Fix the real problems they found, then stop.
+Automated checkers reviewed skill "{_clip(skill_name)}". Fix the real problems they found, then stop.
 
 {_RULES}
 

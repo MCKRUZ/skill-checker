@@ -34,6 +34,14 @@ class JobClaimsTest(unittest.TestCase):
         self.service.jobs.start("pipeline", "holding", self.skill_id, lambda job: self.release.wait(10),
                                 claims=[self.skill_id])
 
+    def fake_install(self) -> str:
+        version = self.service.workspace.latest_version(self.skill_id)
+        row = self.service.store.insert("installs", {
+            "id": "in_test", "skill_id": self.skill_id, "version_id": version["id"],
+            "target_path": str(Path(tempfile.gettempdir()) / "skillcheck-never-there" / "tidy"), "backup_path": "",
+            "verdict": "PASS", "digest": "x", "installed_at": "2026-12-14T00:00:00"})
+        return row["id"]
+
     def test_every_entry_point_refuses_a_skill_another_job_holds(self):
         h = self.service.handlers()
         calls = {
@@ -42,6 +50,7 @@ class JobClaimsTest(unittest.TestCase):
             "pipeline.start": {"skill_ids": [self.skill_id]},
             "skills.remove": {"skill_id": self.skill_id},
             "installs.apply": {"skill_id": self.skill_id, "override": True},
+            "installs.uninstall": {"install_id": self.fake_install()},
         }
         for method, params in calls.items():
             with self.subTest(method=method), self.assertRaises(ApiError) as ctx:

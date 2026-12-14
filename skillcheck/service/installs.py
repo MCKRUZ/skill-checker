@@ -19,7 +19,13 @@ from .settings import Settings
 from .store import Store, new_id, now
 from .workspace import Workspace, copy_skill, digest
 
-SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
+SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
+# Windows device names, which can't be used as a folder name with or without an extension.
+_RESERVED = re.compile(r"(?i)(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?")
+
+
+def safe_install_name(name: str) -> bool:
+    return bool(SAFE_NAME.fullmatch(name)) and not _RESERVED.fullmatch(name) and not name.endswith(".")
 
 
 def _exists(path: Path) -> bool:
@@ -64,7 +70,7 @@ class Installs:
         target = self.root() / name
         check = self.checks.latest_for_version(version_id)
         verdict = check["verdict"] if check else ""
-        if not SAFE_NAME.match(name):
+        if not safe_install_name(name):
             allowed, reason = "no", f"The skill folder name {name!r} isn't safe to install"
         elif not check:
             allowed, reason = "no", "Check this version before installing it"

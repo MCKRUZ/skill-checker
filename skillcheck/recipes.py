@@ -33,7 +33,7 @@ from .adapters.base import Adapter, Context
 from .models import KINDS, Finding, Skill, ToolRun, categorize, norm_severity
 from .runner import run, short_err, which
 
-ID = re.compile(r"^[a-z0-9][a-z0-9-]{1,47}$")
+ID = re.compile(r"^[a-z0-9][a-z0-9-]{1,47}\Z")
 ROLES = ("checker", "maker")
 FORMATS = ("sarif", "json", "exit_code", "lines")
 OPT_INS = ("", "llm", "live", "upload")
