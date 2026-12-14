@@ -8,12 +8,27 @@ import tempfile
 from pathlib import Path
 
 from ..models import Finding, Skill, ToolRun, categorize
-from ..runner import load_json, run, short_err, which
+from ..runner import load_json, run, shim_dir, short_err, which
 from .base import Adapter, Context
 
 SE_CATEGORY = {"SECURITY": "", "PII": "secrets", "BANDIT": "code_execution", "GITLEAKS": "secrets",
                "SCHEMA": "structure", "QUALITY": "content", "SCRIPT_LINT": "content", "HARNESS": "structure",
                "LICENSE": "license", "DEPENDENCY": "supply_chain", "UNICODE": "obfuscation", "LINT": "content"}
+# SkillEvaluator runs these scanners from its own environment's Scripts folder by absolute path, so the PATH
+# shims don't reach them; its *_PATH variables do. Without this, Avast holding those launchers hangs Tier 1.
+SE_SCANNER_OVERRIDES = {"SKILLEVALUATOR_BANDIT_PATH": "bandit", "SKILLEVALUATOR_SEMGREP_PATH": "semgrep",
+                        "SKILLEVALUATOR_SKILLSPECTOR_PATH": "skillspector"}
+
+
+def skillevaluator_env() -> dict[str, str]:
+    """Point SkillEvaluator's nested scanners at the shims that run them through their python."""
+    folder = shim_dir() if os.name == "nt" else None
+    if not folder:
+        return {}
+    return {var: str(folder / f"{name}.cmd") for var, name in SE_SCANNER_OVERRIDES.items()
+            if os.environ.get(var) is None and (folder / f"{name}.cmd").is_file()}
+
+
 QUALITY_CHECK_CATEGORY = {"quality_discoverability": "discoverability", "quality_efficiency": "efficiency",
                           "description_trigger": "discoverability"}
 
@@ -109,7 +124,7 @@ class SkillEvaluatorT1(Adapter):
         cmd = [self.binary(), "tier1", skill.path, "-r", "json", "-o", str(outdir)]
         if not ctx.llm:
             cmd.append("--no-llm")
-        res = run(cmd, timeout=max(ctx.timeout, 600))
+        res = run(cmd, timeout=max(ctx.timeout, 600), env=skillevaluator_env())
         reports = list(outdir.rglob("*tier1*.json")) or list(outdir.rglob("*.json"))
         data = load_json(reports[0]) if reports else None
         if not isinstance(data, dict):
@@ -165,7 +180,7 @@ class SkillEvaluatorT2(Adapter):
     def run(self, skill: Skill, ctx: Context) -> ToolRun:
         r = self.new_run()
         outdir = Path(tempfile.mkdtemp(prefix="se-t2-"))
-        env = {}
+        env = skillevaluator_env()
         if not os.environ.get("SKILL_EVAL_EMBEDDING_PROVIDER"):
             env["SKILL_EVAL_EMBEDDING_PROVIDER"] = "nv_build" if os.environ.get("NVIDIA_API_KEY") else "openai"
         res = run([self.binary(), "tier2", skill.path, "-r", "json", "-o", str(outdir)], timeout=max(ctx.timeout, 600),

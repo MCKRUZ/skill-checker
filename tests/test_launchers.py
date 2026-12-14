@@ -4,6 +4,7 @@ fine. So the engine runs uv tools through their environment's interpreter instea
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -97,3 +98,44 @@ class ShimTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SkillEvaluatorScannerTest(unittest.TestCase):
+    """SkillEvaluator starts bandit/semgrep/skillspector by absolute path next to its own python, so PATH shims
+    never apply; every SkillEvaluator tier must hand it the shims through its *_PATH override variables."""
+
+    def test_every_tier_passes_the_scanner_overrides(self):
+        from unittest import mock
+
+        from skillcheck.adapters import live, quality
+        from skillcheck.runner import ProcResult
+
+        shims = Path(tempfile.mkdtemp(prefix="shims-"))
+        self.addCleanup(shutil.rmtree, shims, True)
+        for name in ("bandit", "skillspector"):
+            (shims / f"{name}.cmd").write_text("@echo off\r\n", encoding="utf-8")
+        skill_dir = Path(tempfile.mkdtemp(prefix="se-skill-")) / "s"
+        skill_dir.mkdir()
+        (skill_dir / "SKILL.md").write_text("---\nname: s\ndescription: d\n---\n", encoding="utf-8")
+        self.addCleanup(shutil.rmtree, skill_dir.parent, True)
+        from skillcheck.adapters.base import Context
+        from skillcheck.targets import load_skill
+        skill = load_skill(skill_dir, skill_dir.parent)
+        ctx = Context(out_dir=skill_dir.parent)
+        seen = []
+
+        def fake_run(cmd, timeout=300, cwd=None, env=None):
+            seen.append(env or {})
+            return ProcResult(1, "", "boom", 0.1)
+
+        with mock.patch.object(quality, "shim_dir", return_value=shims), \
+                mock.patch.object(quality, "run", fake_run), mock.patch.object(live, "run", fake_run):
+            for cls in (quality.SkillEvaluatorT1, quality.SkillEvaluatorT2, live.SkillEvaluatorT3):
+                adapter = cls()
+                with mock.patch.object(cls, "binary", return_value="skillevaluator"):
+                    adapter.run(skill, ctx)
+        self.assertEqual(len(seen), 3)
+        for env in seen:
+            self.assertEqual(env.get("SKILLEVALUATOR_BANDIT_PATH"), str(shims / "bandit.cmd"))
+            self.assertEqual(env.get("SKILLEVALUATOR_SKILLSPECTOR_PATH"), str(shims / "skillspector.cmd"))
+            self.assertNotIn("SKILLEVALUATOR_SEMGREP_PATH", env)    # no shim, so SkillEvaluator's own lookup

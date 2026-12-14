@@ -29,6 +29,11 @@ export const routes: Routes = [
     loadComponent: () => import('./features/tools/tools-page').then((m) => m.ToolsPage),
   },
   {
+    path: 'recipes',
+    title: 'Tool recipes · skillcheck',
+    loadComponent: () => import('./features/recipes/recipes-page').then((m) => m.RecipesPage),
+  },
+  {
     path: 'settings',
     title: 'Settings · skillcheck',
     loadComponent: () => import('./features/settings/settings-page').then((m) => m.SettingsPage),
