@@ -5,7 +5,6 @@ import json
 import math
 import os
 import re
-import subprocess
 import threading
 import urllib.error
 import urllib.request
@@ -13,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ..models import Finding, Skill, ToolRun
-from ..runner import NO_WINDOW
+from ..runner import run, which
 from .base import Adapter, Context
 
 VENDOR_OWNERS = {"anthropics", "microsoft", "azure", "azure-samples", "github", "vercel-labs", "vercel", "nvidia",
@@ -42,17 +41,14 @@ def github_source(skill: Skill) -> dict | None:
     if src.get("type") == "github":
         return {"owner": src["owner"], "repo": src["repo"], "path": src.get("path", ""), "sha": src.get("sha", "")}
     try:
-        top = subprocess.run(["git", "-C", skill.path, "rev-parse", "--show-toplevel"], capture_output=True,
-                             text=True, timeout=10, creationflags=NO_WINDOW)
-        if top.returncode != 0:
+        top = run(["git", "-C", skill.path, "rev-parse", "--show-toplevel"], timeout=10, shims=False)
+        if top.rc != 0:
             return None
-        url = subprocess.run(["git", "-C", skill.path, "remote", "get-url", "origin"], capture_output=True,
-                             text=True, timeout=10, creationflags=NO_WINDOW).stdout.strip()
+        url = run(["git", "-C", skill.path, "remote", "get-url", "origin"], timeout=10, shims=False).stdout.strip()
         m = re.search(r"github\.com[:/]([^/]+)/([^/]+?)(?:\.git)?$", url)
         if not m:
             return None
-        sha = subprocess.run(["git", "-C", skill.path, "rev-parse", "HEAD"], capture_output=True, text=True,
-                             timeout=10, creationflags=NO_WINDOW).stdout.strip()
+        sha = run(["git", "-C", skill.path, "rev-parse", "HEAD"], timeout=10, shims=False).stdout.strip()
         rel = Path(skill.path).resolve().relative_to(Path(top.stdout.strip()).resolve()).as_posix()
         return {"owner": m.group(1), "repo": m.group(2), "path": "" if rel == "." else rel, "sha": sha}
     except Exception:  # noqa: BLE001
@@ -67,12 +63,10 @@ def _gh_cli_token() -> str | None:
     if not _gh_tok:
         tok = None
         try:
-            from ..runner import which
             gh = which("gh")
             if gh:
-                p = subprocess.run([gh, "auth", "token"], capture_output=True, text=True, timeout=10,
-                                   creationflags=NO_WINDOW)
-                tok = p.stdout.strip() or None if p.returncode == 0 else None
+                p = run([gh, "auth", "token"], timeout=10, shims=False)
+                tok = p.stdout.strip() or None if p.rc == 0 else None
         except Exception:  # noqa: BLE001
             tok = None
         _gh_tok.append(tok)

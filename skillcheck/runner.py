@@ -277,6 +277,9 @@ def run(cmd: list[str], timeout: int = 300, cwd: str | None = None, env: dict | 
             _kill_tree(p)
             out, _err = _drain(p)
             return ProcResult(-1, out, f"timed out after {timeout}s", time.time() - start, timed_out=True)
+        except BaseException:
+            _kill_tree(p)               # as subprocess.run does: never leave a child running untracked
+            raise
         return ProcResult(p.returncode, out or "", err or "", time.time() - start)
     finally:
         _untrack(p)

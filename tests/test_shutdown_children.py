@@ -36,3 +36,44 @@ class ShutdownChildrenTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EveryChildGoesThroughTheRunnerTest(unittest.TestCase):
+    """stop_all_children() can only end what the runner started. This walks every engine module's AST (not a grep)
+    for a direct subprocess call; the CLI's tool installer and the runner itself are the only places allowed one."""
+
+    ALLOWED = {"runner.py", "cli.py"}
+
+    def test_no_engine_module_starts_a_process_itself(self):
+        import ast
+        from pathlib import Path
+
+        package = Path(runner.__file__).resolve().parent
+        offenders = []
+        for path in sorted(package.rglob("*.py")):
+            if path.name in self.ALLOWED and path.parent == package:
+                continue
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and \
+                        isinstance(node.func.value, ast.Name) and node.func.value.id == "subprocess":
+                    offenders.append(f"{path.relative_to(package.parent)}:{node.lineno}")
+        self.assertEqual(offenders, [])
+
+    def test_a_child_is_ended_when_waiting_on_it_fails(self):
+        # subprocess.run killed its child on any exception; run() must too, or the child outlives its tracking.
+        from unittest import mock
+
+        real = runner.subprocess.Popen.communicate
+        seen = []
+
+        def failing(self, input=None, timeout=None):
+            if not seen:
+                seen.append(self)
+                raise RuntimeError("interrupted")
+            return real(self, input, timeout)
+
+        with mock.patch.object(runner.subprocess.Popen, "communicate", failing), self.assertRaises(RuntimeError):
+            runner.run([sys.executable, "-c", "import time; time.sleep(60)"], timeout=120)
+
+        self.assertIsNotNone(seen[0].poll(), "the child is still running")
+        self.assertEqual(runner.running_children(), [])
