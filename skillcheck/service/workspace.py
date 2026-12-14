@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import os
 import shutil
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from ..models import Skill
@@ -113,21 +113,28 @@ class Workspace:
         return load_skill(d, d.parent)
 
     # ------------------------------------------------------------------ import
-    def import_source(self, source: str, refresh: bool = False, names: list[str] | None = None) -> list[dict]:
+    def import_source(self, source: str, refresh: bool = False, names: list[str] | None = None,
+                      claim: Callable[[list[str]], None] | None = None) -> list[dict]:
         """Import every skill found at a local folder, GitHub target or 'library' (or only those whose name or
         folder is in `names`). Re-importing an unchanged skill returns the existing entry; a changed one becomes
-        a new version."""
+        a new version. `claim` takes every source and existing skill this import touches, all or none, before
+        anything is written, so no other job works on them meanwhile."""
         _root, skills, meta = resolve(source, refresh=refresh)
         if names:
             wanted = {n.lower() for n in names}
             skills = [s for s in skills if s.name.lower() in wanted or Path(s.path).name.lower() in wanted]
             if not skills:
                 raise ApiError(f"No skill named {', '.join(names)} in {source}")
+        origin_type = meta.get("type", "local")
+        refs = [f"{meta.get('url') or meta.get('input')}#{s.rel}" for s in skills]
+        if claim:
+            claim([f"import:{ref}" for ref in refs])
+        found = {ref: self.store.one("SELECT * FROM skills WHERE origin_ref = ?", ref) for ref in refs}
+        if claim:
+            claim([row["id"] for row in found.values() if row])
         imported = []
-        for s in skills:
-            origin_type = meta.get("type", "local")
-            origin_ref = f"{meta.get('url') or meta.get('input')}#{s.rel}"
-            existing = self.store.one("SELECT * FROM skills WHERE origin_ref = ?", origin_ref)
+        for s, origin_ref in zip(skills, refs):
+            existing = found[origin_ref]
             src_dir = Path(s.path)
             if existing:
                 # Compare with what was last imported, not the newest version: an improved version always

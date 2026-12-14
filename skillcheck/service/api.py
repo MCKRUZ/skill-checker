@@ -153,7 +153,8 @@ class Service:
 
         def work(job):
             job.step(f"Looking for skills in {source}")
-            rows = self.workspace.import_source(source, refresh=refresh, names=names)
+            rows = self.workspace.import_source(source, refresh=refresh, names=names,
+                                                claim=lambda keys: self.jobs.claim_more(job, keys))
             job.step(f"Imported {len(rows)} skill(s)")
             for row in rows:
                 job.emit("skill.changed", {"skill_id": row["id"]})

@@ -26,7 +26,7 @@ class Job:
     result: Any = None
     progress: dict = field(default_factory=dict)
     cancel: threading.Event = field(default_factory=threading.Event)
-    claims: tuple[str, ...] = ()      # skills this job holds; no other job may start on them meanwhile
+    claims: tuple[str, ...] = ()      # skills (and import sources) this job holds; no other job may take them
 
     def emit(self, event: str, data: dict | None = None) -> None:
         self.channel.event(event, {"job": self.id, "subject": self.subject, **(data or {})})
@@ -56,9 +56,7 @@ class Jobs:
         job = Job(id=new_id("job"), kind=kind, title=title, subject=subject, channel=self.channel,
                   claims=tuple(claims))
         with self._lock:
-            taken = self._claimed() & set(job.claims)
-            if taken:
-                raise ApiError("Already being worked on by another job. Wait for it to finish, or cancel it.")
+            self._refuse_taken(job.claims)
             self._jobs[job.id] = job
         job.emit("job.started", job.view())
 
@@ -77,8 +75,19 @@ class Jobs:
         threading.Thread(target=runner, name=f"job-{job.id}", daemon=True).start()
         return job
 
-    def _claimed(self) -> set[str]:
-        return {c for j in self._jobs.values() if j.status == "running" for c in j.claims}
+    def claim_more(self, job: Job, claims: list[str]) -> None:
+        """Add claims to a running job that learns what it works on only once it has started (an import finds
+        its skills by reading the source). All are taken, or none."""
+        with self._lock:
+            self._refuse_taken(claims, besides=job)
+            job.claims = job.claims + tuple(c for c in claims if c not in job.claims)
+
+    def _refuse_taken(self, claims, besides: Job | None = None) -> None:
+        if self._claimed(besides) & set(claims):
+            raise ApiError("Already being worked on by another job. Wait for it to finish, or cancel it.")
+
+    def _claimed(self, besides: Job | None = None) -> set[str]:
+        return {c for j in self._jobs.values() if j.status == "running" and j is not besides for c in j.claims}
 
     def busy(self, skill_id: str) -> bool:
         with self._lock:
