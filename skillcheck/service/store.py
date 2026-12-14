@@ -56,6 +56,11 @@ CREATE TABLE IF NOT EXISTS reorg_changes (
     texts_json TEXT NOT NULL DEFAULT '[]', before_json TEXT NOT NULL, after_json TEXT NOT NULL, at TEXT NOT NULL,
     undone_at TEXT
 );
+CREATE TABLE IF NOT EXISTS switch_changes (
+    id TEXT PRIMARY KEY, section TEXT NOT NULL, name TEXT NOT NULL, file TEXT NOT NULL,
+    project TEXT NOT NULL DEFAULT '', before_json TEXT NOT NULL, after_json TEXT NOT NULL, source TEXT NOT NULL,
+    texts_json TEXT NOT NULL DEFAULT '[]', at TEXT NOT NULL, undone_at TEXT
+);
 CREATE TABLE IF NOT EXISTS usage_files (
     path TEXT PRIMARY KEY, size INTEGER NOT NULL, mtime INTEGER NOT NULL, read_to INTEGER NOT NULL
 );

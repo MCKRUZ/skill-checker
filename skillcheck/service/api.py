@@ -23,6 +23,7 @@ from .recovery import recover
 from .reorg import ACTIONS, MODES, Reorg
 from .settings import Settings
 from .store import Store
+from .switch_api import SwitchApi
 from .toolsetup import install as install_tool, installable
 from .usage import Usage
 from .workspace import Workspace, app_home
@@ -39,7 +40,7 @@ def need(params: dict, key: str, kind: type = str) -> Any:
 
 class Service:
     def __init__(self, channel: Channel, home: Path | None = None, makers: list[Maker] | None = None,
-                 claude_home: Path | None = None) -> None:
+                 claude_home: Path | None = None, plugin_cli=None) -> None:
         self.home = home or app_home()
         self.home.mkdir(parents=True, exist_ok=True)
         self.channel = channel
@@ -58,8 +59,10 @@ class Service:
                                    self.installs)
         user_home = claude_home or Path.home()
         self.reorg = Reorg(self.store, self.workspace, self.installs, user_home, self.home)
+        self.switches = SwitchApi(self.store, self.workspace, self.jobs, user_home, self.home, self._skill_rows,
+                                  plugin_cli)
         self.usage = Usage(self.store, user_home / ".claude" / "projects",
-                           loaded=lambda: claude_code.find_skills(user_home))
+                           loaded=lambda: claude_code.find_skills(user_home), switch_source=self.switches.events)
 
     def handlers(self) -> dict[str, Callable[[dict], Any]]:
         return {
@@ -78,6 +81,7 @@ class Service:
             "reorg.preview": lambda p: self.reorg.preview(need(p, "skill_id"), *self._change(p)),
             "reorg.apply": self.reorg_apply,
             "reorg.undo": self.reorg_undo,
+            **self.switches.handlers(),
             "usage.summary": lambda p: self.usage.summary(self._skill_rows()),
             "checks.start": self.checks_start,
             "checks.report": lambda p: self.checks.report(need(p, "check_id")),
@@ -138,21 +142,23 @@ class Service:
         if self.jobs.busy(skill_id):
             raise ApiError("Another job is working on this skill. Wait for it to finish, or cancel it.")
 
-    def _summary(self, skill: dict) -> dict:
+    def _summary(self, skill: dict, snap=None) -> dict:
         latest = self.store.one("SELECT * FROM versions WHERE skill_id = ? ORDER BY number DESC LIMIT 1", skill["id"])
         check = self.checks.latest_for_version(latest["id"]) if latest else None
         pipeline = self.store.one("SELECT * FROM pipelines WHERE skill_id = ? ORDER BY started_at DESC LIMIT 1",
                                   skill["id"])
+        snap = snap or self.switches.snapshot()
         return {**skill, "latest_version": latest, "latest_check": check, "latest_pipeline": pipeline,
-                "returned": self.reorg.returned(skill)}
+                "switch": self.switches.info(skill, snap)}
 
     def _skill_rows(self) -> list[dict]:
         return self.store.all("SELECT * FROM skills ORDER BY updated_at DESC")
 
     def skills_list(self, _p: dict) -> list[dict]:
         rows = self._skill_rows()
+        snap = self.switches.snapshot()
         usage = self.usage.by_skill(rows)
-        return [{**self._summary(s), "usage": usage.get(s["id"])} for s in rows]
+        return [{**self._summary(s, snap), "usage": usage.get(s["id"])} for s in rows]
 
     def skills_get(self, p: dict) -> dict:
         skill = self.workspace.skill(need(p, "skill_id"))
@@ -160,8 +166,11 @@ class Service:
         for v in versions:
             v["checks"] = self.checks.for_version(v["id"])
         installs = self.store.all("SELECT * FROM installs WHERE skill_id = ? ORDER BY installed_at DESC", skill["id"])
-        usage = self.usage.by_skill(self._skill_rows()).get(skill["id"])
-        return {**self._summary(skill), "usage": usage, "changes": self.reorg.for_skill(skill["id"]),
+        rows = self._skill_rows()
+        snap = self.switches.snapshot()
+        usage = self.usage.by_skill(rows).get(skill["id"])
+        return {**self._summary(skill, snap), "usage": usage, "changes": self.reorg.for_skill(skill["id"]),
+                "switch_changes": self.switches.changes(skill), "same_name": self.switches.same_name(skill, rows, snap),
                 "versions": versions, "installs": installs,
                 "makes": self.improver.for_skill(skill["id"]), "pipelines": self.pipelines.for_skill(skill["id"])}
 
@@ -211,15 +220,14 @@ class Service:
     def _change(p: dict) -> tuple[str, str | None, str]:
         action, mode, project = need(p, "action"), p.get("mode") or "copy", p.get("project") or None
         if action not in ACTIONS or mode not in MODES or (project is not None and not isinstance(project, str)):
-            raise ApiError("Invalid change: action must be retire or move, mode copy or link")
+            raise ApiError("Invalid change: action must be move, mode copy or link")
         return action, project, mode
 
     def reorg_apply(self, p: dict) -> dict:
         skill = self.workspace.skill(need(p, "skill_id"))
         action, project, mode = self._change(p)
         self._free(skill["id"])
-        title = (f"Retire {skill['name']}" if action == "retire"
-                 else f"Move {skill['name']} into {Path(project or '').name} ({mode})")
+        title = f"Move {skill['name']} into {Path(project or '').name} ({mode})"
 
         def work(job):
             change = self.reorg.apply(job, skill["id"], action, project, mode)

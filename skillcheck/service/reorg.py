@@ -1,4 +1,5 @@
-"""Retire a global skill, or move it into one project, with a preview first and an undo after.
+"""Move a global skill into one project, with a preview first and an undo after. (Switching a skill off is
+done with Claude Code's own setting instead; see skill_switch.)
 
 Only skills in the personal folder (~/.claude/skills) are changed here, and only Claude Code's entry for them: a
 pack skill's copy in ~/.agents/skills serves other tools too and is never touched. The plan is made from the
@@ -17,7 +18,7 @@ from .protocol import ApiError
 from .store import Store, new_id, now
 from .workspace import Workspace
 
-ACTIONS = ("retire", "move")
+ACTIONS = ("move",)
 MODES = ("copy", "link")
 REOPEN = "Claude Code sessions that are already open keep their old skill list until you restart them."
 
@@ -53,7 +54,7 @@ class Reorg:
         """Where the skill is now, or why it can't be changed here."""
         o = row["origin"] or {}
         if row["origin_type"] != claude_code.SOURCE:
-            raise ApiError("Only skills imported from Claude Code can be retired or moved here.")
+            raise ApiError("Only skills imported from Claude Code can be moved here.")
         if o.get("via") == "plugin":
             raise ApiError(f"This skill comes from the plugin {o.get('plugin')}. A plugin is switched on or off as a "
                            "whole in Claude Code; one of its skills can't be taken out of it.")
@@ -61,11 +62,9 @@ class Reorg:
             raise ApiError("This skill is synced from your Claude.ai account, so change it in Claude.ai.")
         if o.get("applies") == "project":
             raise ApiError(f"This skill already belongs to the project at {o.get('project')}; only global skills "
-                           "are retired or moved here.")
-        if o.get("applies") == "retired" and not self.returned(row):
-            raise ApiError("This skill is already retired. Undo the retirement to bring it back.")
+                           "are moved here.")
         entry = self.personal / str(o.get("rel") or "")
-        if o.get("applies") not in ("global", "retired") or entry.parent != self.personal:
+        if o.get("applies") != "global" or entry.parent != self.personal:
             raise ApiError("Claude Code doesn't load this skill from your skills folder, so there is nothing to change.")
         if not os.path.lexists(entry):
             raise ApiError(f"It is no longer at {entry}. Import your Claude Code skills again to refresh the board.")
@@ -86,22 +85,19 @@ class Reorg:
         notes = [REOPEN]
         if loc["link"] and loc["pack"]:
             notes.append(f"Only Claude Code's link changes. The other tools the skills installer serves still load "
-                         f"this skill from {loc['target']}. If the installer puts the link back on an update, the "
-                         "board marks the skill.")
-        if action == "retire":
-            plan = self._retire(entry, loc, change_id)
-            after = {"origin": {**row["origin"], "applies": "retired"}, "origin_ref": row["origin_ref"]}
-        else:
-            dest_project = self._project(project)
-            plan = self._move(entry, loc, dest_project, mode, change_id)
-            after = self._project_identity(dest_project, entry.name)
-            notes.append("The project's git repo will show the new skill folder." if mode == "copy" else
-                         "A link works on this computer only: OneDrive doesn't sync links, and other copies of the "
-                         "repo won't have the skill.")
+                         f"this skill from {loc['target']}. If the installer puts the link back on an update, the global "
+                         "copy runs again before the project's; the skill's page shows it under Same name.")
+        dest_project = self._project(project)
+        plan = self._move(entry, loc, dest_project, mode, change_id)
+        after = self._project_identity(dest_project, entry.name)
+        notes.append("The project's git repo will show the new skill folder." if mode == "copy" else
+                     "A link works on this computer only: OneDrive doesn't sync links, and other copies of the "
+                     "repo won't have the skill.")
         return {**plan, "notes": notes, "after": after,
                 "before": {"origin": row["origin"], "origin_ref": row["origin_ref"]}}
 
-    def _retire(self, entry: Path, loc: dict, change_id: str) -> dict:
+    def _leave(self, entry: Path, loc: dict, change_id: str) -> dict:
+        """Take Claude Code's global entry away: a link is removed, an own folder goes to the archive."""
         if loc["link"]:
             return {"steps": [{"op": "unlink", "src": str(entry), "target": loc["target"], "kind": loc["kind"]}],
                     "texts": [f"Remove the link {entry}. The folder it points at, {loc['target']}, is not touched."]}
@@ -117,10 +113,10 @@ class Reorg:
         source = loc["target"] if loc["link"] else str(entry)
         kind = reorg_ops.new_link_kind()
         if mode == "copy" or loc["link"]:
-            # The new place is made first, then Claude Code's global entry goes, the way a retire takes it.
+            # The new place is made first, then Claude Code's global entry goes.
             first = ({"op": "copy", "src": source, "dst": str(dst), "archive": str(self.archive / change_id / "copy")}
                      if mode == "copy" else {"op": "link", "dst": str(dst), "target": source, "kind": kind})
-            leave = self._retire(entry, loc, change_id)
+            leave = self._leave(entry, loc, change_id)
             say = f"Copy {source} into {dst}." if mode == "copy" else f"Make {dst} a link to {source}."
             return {"steps": [first, *leave["steps"]], "texts": [say, *leave["texts"]]}
         home = self.library / entry.name
@@ -186,8 +182,3 @@ class Reorg:
     def for_skill(self, skill_id: str) -> list[dict]:
         return self.store.all("SELECT * FROM reorg_changes WHERE skill_id = ? ORDER BY at DESC, rowid DESC",
                               skill_id)
-
-    def returned(self, row: dict) -> bool:
-        """A retired skill that is back in the skills folder: its installer, or a person, put it back."""
-        o = row.get("origin") or {}
-        return o.get("applies") == "retired" and os.path.lexists(self.personal / str(o.get("rel") or ""))

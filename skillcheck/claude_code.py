@@ -144,45 +144,73 @@ def _plugin_folders(install: Path) -> list[Path]:
     return list(unique.values())
 
 
-def _enabled_in(project: Path, plugin_id: str) -> bool:
-    return any(_read_json(project / ".claude" / name).get("enabledPlugins", {}).get(plugin_id) is True
-               for name in ("settings.json", "settings.local.json"))
+@dataclass(frozen=True)
+class Plugin:
+    id: str                     # <name>@<marketplace>, or <name>@synced
+    install: Path
+    project: Path | None        # set for a plugin installed for one project
+    synced: bool                # synced from the Claude.ai account: on unless switched off
+
+    def on_by_default(self) -> bool:
+        return self.synced
 
 
-def _plugins(home: Path, seen: set[str]) -> list[Found]:
-    enabled = _read_json(home / ".claude" / "settings.json").get("enabledPlugins") or {}
+def plugins(home: Path) -> list[Plugin]:
+    """Every installed plugin, switched on or not: the marketplace installs (installed_plugins.json), then the
+    plugins synced from the Claude.ai account (~/.claude/plugins/synced/<account>/<folder>)."""
+    out: list[Plugin] = []
     installed = _read_json(home / ".claude" / "plugins" / "installed_plugins.json").get("plugins") or {}
-    out: list[Found] = []
     for plugin_id, entries in sorted(installed.items()):
         for entry in entries if isinstance(entries, list) else [entries]:
             if not isinstance(entry, dict) or not entry.get("installPath"):
                 continue
-            install = Path(entry["installPath"])
-            if entry.get("scope", "user") == "user":
-                if enabled.get(plugin_id) is not True:
+            project = None
+            if entry.get("scope", "user") != "user":
+                if not entry.get("projectPath") or not Path(entry["projectPath"]).is_dir():
                     continue
-                labels: dict = {"applies": "global"}
-            else:
-                project = Path(entry.get("projectPath") or "")
-                if not entry.get("projectPath") or not project.is_dir() or not _enabled_in(project, plugin_id):
-                    continue
-                labels = {"applies": "project", "project": str(project.resolve())}
-            out += _plugin_found(install, plugin_id, labels, seen)
-    return out
-
-
-def _synced_plugins(home: Path, seen: set[str]) -> list[Found]:
-    """Plugins synced from the Claude.ai account (~/.claude/plugins/synced/<account>/<folder>). Claude Code loads
-    them unless the user turned one off, as "<name>@synced": false."""
-    enabled = _read_json(home / ".claude" / "settings.json").get("enabledPlugins") or {}
+                project = Path(entry["projectPath"]).resolve()
+            out.append(Plugin(plugin_id, Path(entry["installPath"]), project, False))
     root = home / ".claude" / "plugins" / "synced"
-    out: list[Found] = []
     for account in sorted(c for c in root.iterdir() if c.is_dir()) if root.is_dir() else []:
         for install in sorted(c for c in account.iterdir() if c.is_dir() and not c.name.startswith(".")):
             name = _read_json(install / ".claude-plugin" / "plugin.json").get("name") or install.name.split("~")[0]
-            plugin_id = f"{name}@synced"
-            if enabled.get(plugin_id) is not False:
-                out += _plugin_found(install, plugin_id, {"applies": "global"}, seen)
+            out.append(Plugin(f"{name}@synced", install, None, True))
+    return out
+
+
+def plugin_skill_names(plugin: Plugin) -> list[str]:
+    return [f.name for f in _plugin_folders(plugin.install)]
+
+
+def _switched_on_in(project: Path, plugin_id: str):
+    """True or False when the project's own settings switch the plugin, else None (local beats shared)."""
+    value = None
+    for name in ("settings.json", "settings.local.json"):
+        v = (_read_json(project / ".claude" / name).get("enabledPlugins") or {}).get(plugin_id)
+        value = v if isinstance(v, bool) else value
+    return value
+
+
+def _plugins(home: Path, project_list: list[Path], seen: set[str]) -> list[Found]:
+    """Plugins Claude Code loads: a user plugin unless the user's settings switch it off (synced ones are on by
+    default, the rest off) or, when it's off, in the first project whose settings switch it on; a project
+    plugin when its project's settings switch it on."""
+    enabled = _read_json(home / ".claude" / "settings.json").get("enabledPlugins") or {}
+    out: list[Found] = []
+    for p in plugins(home):
+        if p.project is None:
+            if enabled.get(p.id, p.on_by_default()) is True:
+                labels: dict = {"applies": "global"}
+            else:
+                where = next((q for q in project_list if _switched_on_in(q, p.id) is True), None)
+                if where is None:
+                    continue
+                labels = {"applies": "project", "project": str(where)}
+        else:
+            if _switched_on_in(p.project, p.id) is not True:
+                continue
+            labels = {"applies": "project", "project": str(p.project)}
+        out += _plugin_found(p.install, p.id, labels, seen)
     return out
 
 
@@ -220,5 +248,5 @@ def find_skills(home: Path | None = None) -> list[Found]:
     home = home or Path.home()
     project_list = projects(home)
     seen: set[str] = set()
-    return (_personal(home, project_list, seen) + _plugins(home, seen) + _synced_plugins(home, seen)
+    return (_personal(home, project_list, seen) + _plugins(home, project_list, seen)
             + _project_skills(project_list, seen))

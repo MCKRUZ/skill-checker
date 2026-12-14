@@ -1,0 +1,144 @@
+"""The engine's switch requests: skills and plugins on or off (everywhere or in one project), undo, the
+Plugins page, and the copies of a skill that share its name."""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any, Callable
+
+from .. import claude_code, switches
+from .jobs import Jobs
+from .plugin_switch import PluginSwitch
+from .protocol import ApiError
+from .skill_switch import EVERYWHERE, TURNS, SkillSwitch, is_personal, project_of_row
+from .store import Store
+from .switch_log import SwitchLog
+from .workspace import Workspace
+
+
+def need(p: dict, key: str) -> str:
+    value = p.get(key)
+    if not isinstance(value, str) or not value:
+        raise ApiError(f"Missing {key}")
+    return value
+
+
+def _switch(p: dict) -> tuple[str, str]:
+    turn, scope = need(p, "turn"), need(p, "scope")
+    if turn not in TURNS:
+        raise ApiError("turn must be on or off")
+    return turn, scope
+
+
+class SwitchApi:
+    def __init__(self, store: Store, workspace: Workspace, jobs: Jobs, user_home: Path, app_home: Path,
+                 rows: Callable[[], list[dict]], cli=None) -> None:
+        self.store = store
+        self.workspace = workspace
+        self.jobs = jobs
+        self.rows = rows
+        self.home = user_home
+        self.log = SwitchLog(store, app_home / "settings-backups")
+        self.skills = SkillSwitch(self.log, user_home)
+        self.plugins = PluginSwitch(self.log, user_home, cli)
+
+    def handlers(self) -> dict[str, Callable[[dict], Any]]:
+        return {
+            "switch.skill.preview": lambda p: self.skills.preview(
+                self.workspace.skill(need(p, "skill_id")), *_switch(p), self.rows()),
+            "switch.skill.apply": self.skill_apply,
+            "switch.plugin.preview": lambda p: self.plugins.preview(need(p, "plugin_id"), *_switch(p)),
+            "switch.plugin.apply": self.plugin_apply,
+            "switch.undo": self.undo,
+            "plugins.list": lambda p: self.plugins.list(self.rows()),
+        }
+
+    # ------------------------------------------------------------------ for the skill list and page
+    def snapshot(self) -> switches.Snapshot:
+        """The switches as the settings files hold them now; changes made elsewhere are logged on the way."""
+        snap = self.skills.snapshot()
+        self.log.observe(snap)
+        return snap
+
+    def info(self, row: dict, snap: switches.Snapshot) -> dict | None:
+        return self.skills.info(row, snap)
+
+    def same_name(self, row: dict, rows: list[dict], snap: switches.Snapshot) -> list[dict]:
+        """The other skills called the same, and how Claude Code treats each: a plugin's copy runs under its
+        plugin's name; a global copy runs before a project's; a switch, going by name, covers both."""
+        out = []
+        for other in rows:
+            if other["id"] == row["id"] or other["name"] != row["name"]:
+                continue
+            o = other.get("origin") or {}
+            if o.get("via") == "plugin":
+                role = "plugin"
+            elif o.get("via") == "claude_ai":
+                role = "claude_ai"
+            elif is_personal(other):
+                role = "global"
+            else:
+                # The switch goes by name, so in a project where the global copy is off, this copy is off too.
+                own = project_of_row(other)
+                if own is not None and snap.effective(own, switches.SKILLS, other["name"]) == "off":
+                    role = "off"
+                elif any(is_personal(r) and r["name"] == other["name"] for r in rows):
+                    role = "project_shadowed"
+                else:
+                    role = "project"
+            out.append({"id": other["id"], "name": other["name"], "origin": o, "role": role,
+                        "switch": self.skills.info(other, snap)})
+        return out
+
+    def changes(self, row: dict) -> list[dict]:
+        return self.skills.changes(row)
+
+    # ------------------------------------------------------------------ changes, as jobs
+    def skill_apply(self, p: dict) -> dict:
+        row = self.workspace.skill(need(p, "skill_id"))
+        turn, scope = _switch(p)
+        where = "everywhere" if scope == EVERYWHERE else f"in {Path(scope).name}"
+
+        def work(job):
+            change = self.skills.apply(job, row, turn, scope, self.rows())
+            for r in self.rows():
+                if r["name"] == row["name"]:
+                    job.emit("skill.changed", {"skill_id": r["id"]})
+            return change
+
+        return self.jobs.start("switch", f"Switch {row['name']} {turn} {where}", row["id"], work).view()
+
+    def plugin_apply(self, p: dict) -> dict:
+        plugin_id = need(p, "plugin_id")
+        turn, scope = _switch(p)
+        where = "everywhere" if scope == EVERYWHERE else f"in {Path(scope).name}"
+
+        def work(job):
+            change = self.plugins.apply(job, plugin_id, turn, scope)
+            job.emit("plugins.changed", {"plugin_id": plugin_id})
+            return change
+
+        return self.jobs.start("switch", f"Switch the plugin {plugin_id} {turn} {where}", plugin_id, work).view()
+
+    def undo(self, p: dict) -> dict:
+        change = self.store.one("SELECT * FROM switch_changes WHERE id = ?", need(p, "change_id"))
+        if not change:
+            raise ApiError("There is no such change to undo.")
+
+        def work(job):
+            job.step(f"Putting {change['name']} back as it was in {change['file']}")
+            undone = self.log.undo(change["id"])
+            if change["section"] == switches.PLUGINS:
+                job.emit("plugins.changed", {"plugin_id": change["name"]})
+            for r in self.rows():
+                if r["name"] == change["name"]:
+                    job.emit("skill.changed", {"skill_id": r["id"]})
+            return undone
+
+        return self.jobs.start("switch", f"Undo: {change['name']}", change["name"], work).view()
+
+    def projects(self) -> list[dict]:
+        return [{"path": str(p), "name": p.name} for p in claude_code.projects(self.home)]
+
+    def events(self) -> tuple[list, list[Path], str]:
+        """The switch history for usage matching."""
+        return self.log.events(), claude_code.projects(self.home), str(switches.user_file(self.home))

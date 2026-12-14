@@ -6,6 +6,7 @@ since deleted, so history only grows."""
 from __future__ import annotations
 
 import ctypes
+import os
 import sys
 from bisect import bisect_right
 import time
@@ -15,7 +16,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Iterator
 
-from .. import session_logs
+from .. import session_logs, switches
 from ..claude_code import Found
 from .protocol import ApiError
 from .store import Store, now as local_now
@@ -46,10 +47,54 @@ def _when(at: str) -> datetime:
     return datetime.fromisoformat(at.replace("Z", "+00:00"))
 
 
+SwitchSource = Callable[[], tuple[list, list[Path], str]]     # (switch events, projects, the user's settings file)
+
+
+class SwitchTimeline:
+    """Which skills were switched off where, at any moment of the history (Claude Code's skillOverrides)."""
+
+    def __init__(self, events: list, projects: list[Path], user_file: str) -> None:
+        events = [e for e in events if e[1][1] == switches.SKILLS]
+        self.times = [_when(at) for at, _key, _value in events]
+        self.values: dict[tuple[str, str], list[tuple[int, object]]] = {}
+        for i, (_at, (file, _section, name), value) in enumerate(events):
+            self.values.setdefault((file, name), []).append((i + 1, value))
+        self.projects = sorted(projects, key=lambda p: -len(str(p)))
+        self.user = user_file
+
+    def era(self, at: str) -> int:
+        return bisect_right(self.times, _when(at)) if self.times else 0
+
+    def _value(self, file: str, name: str, era: int):
+        value = None
+        for i, v in self.values.get((file, name), []):
+            if i > era:
+                break
+            value = v
+        return value
+
+    def project(self, place: str) -> Path | None:
+        """The innermost known project holding the folder a run happened in."""
+        here = os.path.normcase(place).rstrip("\\/")
+        for p in self.projects:
+            folder = os.path.normcase(str(p)).rstrip("\\/")
+            if here == folder or here.startswith(folder + os.sep):
+                return p
+        return None
+
+    def off(self, name: str, project: Path | None, era: int) -> bool:
+        value = self._value(self.user, name, era)
+        for f in switches.project_files(project) if project else []:
+            v = self._value(str(f), name, era)
+            value = v if v is not None else value
+        return value == "off"
+
+
 class Usage:
     def __init__(self, store: Store, root: Path, loaded: Callable[[], list[Found]] | None = None,
-                 pause: float = 0.01) -> None:
+                 pause: float = 0.01, switch_source: SwitchSource | None = None) -> None:
         self.store = store
+        self.switch_source = switch_source    # switches over time; a switched-off skill doesn't run
         self.root = root            # ~/.claude/projects
         self.loaded = loaded        # every skill Claude Code loads, imported or not
         self.pause = pause          # rest between log files, so a first scan of many GB doesn't hog the disk
@@ -134,26 +179,39 @@ class Usage:
         return [e[0] for e in events], layouts
 
     def _candidates(self, layout: list[dict], known_refs: set) -> list[dict]:
-        live = [s for s in layout if (s.get("origin") or {}).get("applies") != "retired"]
-        return live + [{"id": NOT_IMPORTED + f["ref"], "name": f["name"], "origin": f["origin"]}
-                       for f in self.store.get_setting("usage.loaded", []) if f["ref"] not in known_refs]
+        return layout + [{"id": NOT_IMPORTED + f["ref"], "name": f["name"], "origin": f["origin"]}
+                         for f in self.store.get_setting("usage.loaded", []) if f["ref"] not in known_refs]
+
+    @staticmethod
+    def _switched(name: str, candidates: list[dict], timeline: SwitchTimeline | None, place: str,
+                  era: int) -> list[dict]:
+        """The candidates less the personal and project skills that were switched off there and then."""
+        bare = name.strip().lstrip("/")
+        if timeline is None or ":" in bare or not timeline.off(bare, timeline.project(place), era):
+            return candidates       # a plugin:name run names its plugin, which skill switches don't cover
+        return [s for s in candidates
+                if s["name"] != bare or (s.get("origin") or {}).get("via") in ("plugin", "claude_ai")]
 
     # ------------------------------------------------------------------ what the board shows
     def _matched(self, skills: list[dict]) -> tuple[list[tuple[str, dict]], dict[str, Counter], list[dict]]:
         events = self.store.all("SELECT name, kind, at, cwd FROM usage_events")
         times, layouts = self._layouts(skills)
         known = {s.get("origin_ref") for layout in layouts for s in layout}
+        timeline = SwitchTimeline(*self.switch_source()) if self.switch_source else None
         candidates: dict[int, list[dict]] = {}
-        cache: dict[tuple[str, str, int], tuple[str, str | None]] = {}
+        cache: dict[tuple, tuple[str, str | None]] = {}
         matched: list[tuple[str, dict]] = []
         missed: dict[str, Counter] = {"ambiguous": Counter(), "unmatched": Counter(), "not_imported": Counter()}
         for e in events:
             era = bisect_right(times, _when(e["at"])) if times else 0
-            key = (e["name"], session_logs.project_of(e["cwd"]), era)
+            place = session_logs.project_of(e["cwd"])
+            switch_era = timeline.era(e["at"]) if timeline else 0
+            key = (e["name"], place, era, switch_era)
             if key not in cache:
                 if era not in candidates:
                     candidates[era] = self._candidates(layouts[era], known)
-                cache[key] = session_logs.resolve(e["name"], e["cwd"], candidates[era])
+                live = self._switched(e["name"], candidates[era], timeline, place, switch_era)
+                cache[key] = session_logs.resolve(e["name"], e["cwd"], live)
             status, skill_id = cache[key]
             if skill_id and skill_id.startswith(NOT_IMPORTED):
                 missed["not_imported"][e["name"]] += 1

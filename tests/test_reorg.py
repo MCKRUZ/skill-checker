@@ -1,5 +1,5 @@
 """Retiring a global skill and moving it into a project. Each change is previewed first, never deletes anything
-(a retired folder goes to the app's archive, a removed link leaves its target alone), can be undone, and keeps
+(an own folder moved away goes to the app's archive, a removed link leaves its target alone), can be undone, and keeps
 the skill's history on its row. Everything runs in a fake home folder, never the real ~/.claude."""
 import json
 import os
@@ -57,81 +57,19 @@ class ReorgBase(unittest.TestCase):
         return {f.ref: f.path for f in claude_code.find_skills(self.home)}
 
 
-class RetireTest(ReorgBase):
-    def test_retiring_your_own_skill_archives_its_folder_and_undo_puts_it_back(self) -> None:
-        row = self.row("own-a")
-        preview = self.reorg.preview(row["id"], "retire")
-        self.assertTrue(preview["allowed"], preview["reason"])
-        self.assertTrue(any("archive" in s.lower() for s in preview["steps"]))
-        self.assertTrue(self.personal.joinpath("own-a").is_dir(), "a preview changes nothing")
+class InstallerTest(ReorgBase):
+    """The skills installer (1.8.1) re-creates Claude Code's links on an update, so a moved pack skill's global
+    link can come back. Undoing the move then has nothing to put back, and must leave that link alone."""
 
-        change = self.apply("own-a", "retire")
-        self.assertFalse(os.path.lexists(self.personal / "own-a"))
-        archived = Path(change["steps"][0]["dst"])
-        self.assertTrue((archived / "SKILL.md").is_file())
-        self.assertNotIn(row["origin_ref"], self.loaded())
-        self.assertEqual(self.service.store.one("SELECT * FROM skills WHERE id = ?", row["id"])["origin"]["applies"],
-                         "retired")
-
-        self.reorg.undo(FakeJob(), change["id"])
-        self.assertTrue((self.personal / "own-a" / "SKILL.md").is_file())
-        self.assertFalse(archived.exists())
-        self.assertEqual(self.service.store.one("SELECT * FROM skills WHERE id = ?", row["id"])["origin"]["applies"],
-                         "global")
-
-    def test_retiring_a_pack_skill_removes_only_claude_codes_link(self) -> None:
-        canonical = self.home / ".agents" / "skills" / "packed"
+    def test_undo_after_the_installer_put_the_link_back_leaves_it_alone(self) -> None:
         lock_before = (self.home / ".agents" / ".skill-lock.json").read_text(encoding="utf-8")
-        change = self.apply("packed", "retire")
-        self.assertFalse(os.path.lexists(self.personal / "packed"))
-        self.assertTrue((canonical / "SKILL.md").is_file(), "the other tools' copy stays")
+        change = self.apply("packed", "move", self.fake.proj_b, "copy")
         self.assertEqual((self.home / ".agents" / ".skill-lock.json").read_text(encoding="utf-8"), lock_before)
-        self.reorg.undo(FakeJob(), change["id"])
-        self.assertTrue(is_link(self.personal / "packed"))
-        self.assertEqual(os.path.realpath(self.personal / "packed"), os.path.realpath(canonical))
-
-    def test_retiring_a_link_into_a_project_leaves_the_project_alone(self) -> None:
-        shared = self.fake.proj_a / ".claude" / "skills" / "shared"
-        self.apply("linked-proj", "retire")
-        self.assertFalse(os.path.lexists(self.personal / "linked-proj"))
-        self.assertTrue((shared / "SKILL.md").is_file())
-
-    def test_a_pack_skill_put_back_by_its_installer_is_flagged(self) -> None:
-        self.apply("packed", "retire")
         os.symlink(self.home / ".agents" / "skills" / "packed", self.personal / "packed", target_is_directory=True)
-        listed = {s["id"]: s for s in self.service.handlers()["skills.list"]({})}
-        self.assertTrue(listed[self.row("packed")["id"]]["returned"])
-
-
-class ReturnedTest(ReorgBase):
-    """The skills installer (1.8.1) re-creates Claude Code's links on an update, so a retired pack skill can come
-    back. skillcheck's record must stay true to that: flagged, never silently re-labelled global, and never stuck."""
-
-    def put_back(self) -> dict:
-        change = self.apply("packed", "retire")
-        os.symlink(self.home / ".agents" / "skills" / "packed", self.personal / "packed", target_is_directory=True)
-        return change
-
-    def test_an_import_leaves_a_returned_skill_retired_and_flagged(self) -> None:
-        self.put_back()
-        self.service.workspace.import_source(claude_code.SOURCE)
-        row = self.row("packed")
-        self.assertEqual(row["origin"]["applies"], "retired")
-        self.assertTrue(self.reorg.returned(row))
-
-    def test_a_returned_skill_can_be_retired_again(self) -> None:
-        self.put_back()
-        self.assertTrue(self.reorg.preview(self.row("packed")["id"], "retire")["allowed"])
-        self.apply("packed", "retire")
-        self.assertFalse(os.path.lexists(self.personal / "packed"))
-        self.assertTrue((self.home / ".agents" / "skills" / "packed" / "SKILL.md").is_file())
-
-    def test_undo_keeps_a_returned_skill_and_leaves_its_link_alone(self) -> None:
-        change = self.put_back()
         before = os.lstat(self.personal / "packed").st_ino
         self.reorg.undo(FakeJob(), change["id"])
-        self.assertEqual(self.row("packed")["origin"]["applies"], "global")
         self.assertEqual(os.lstat(self.personal / "packed").st_ino, before)
+        self.assertFalse(os.path.lexists(self.fake.proj_b / ".claude" / "skills" / "packed"))
 
 
 class MoveTest(ReorgBase):
@@ -197,9 +135,10 @@ class RefuseTest(ReorgBase):
         return next(r for r in self.service.store.all("SELECT * FROM skills") if r["origin"].get("via") == via)
 
     def test_plugin_claude_ai_and_project_skills_are_refused_with_the_reason(self) -> None:
-        self.assertIn("plugin", self.refused(self.by_via("plugin")["id"], "retire"))
-        self.assertIn("Claude.ai", self.refused(self.by_via("claude_ai")["id"], "retire"))
-        self.assertIn("project", self.refused(self.by_via("project")["id"], "retire"))
+        b = self.fake.proj_b
+        self.assertIn("plugin", self.refused(self.by_via("plugin")["id"], "move", b))
+        self.assertIn("Claude.ai", self.refused(self.by_via("claude_ai")["id"], "move", b))
+        self.assertIn("project", self.refused(self.by_via("project")["id"], "move", b))
 
     def test_a_move_never_overwrites_a_skill_already_in_the_project(self) -> None:
         skill(self.fake.proj_b / ".claude" / "skills" / "own-a")
@@ -211,14 +150,14 @@ class RefuseTest(ReorgBase):
         self.assertIn("project", self.refused(self.row("own-a")["id"], "move", self.tmp / "elsewhere"))
 
     def test_undo_refuses_when_the_old_place_is_taken_again(self) -> None:
-        change = self.apply("own-a", "retire")
+        change = self.apply("own-a", "move", self.fake.proj_b, "copy")
         skill(self.personal / "own-a")
         with self.assertRaises(ApiError):
             self.reorg.undo(FakeJob(), change["id"])
 
 
 class UsageOverTimeTest(ReorgBase):
-    def test_runs_before_a_retire_stay_with_the_old_skill_and_later_runs_go_to_the_project_copy(self) -> None:
+    def test_runs_before_a_move_stay_with_the_global_skill_and_later_runs_go_to_the_project_copy(self) -> None:
         skill(self.fake.proj_a / ".claude" / "skills" / "own-a")
         self.service.workspace.import_source(claude_code.SOURCE)
         personal_row = self.row("own-a")
@@ -234,7 +173,7 @@ class UsageOverTimeTest(ReorgBase):
                                                         "input": {"skill": "own-a"}}]}})
 
         (logs / "s.jsonl").write_text(run("before", "2020-01-01T00:00:00Z") + "\n", encoding="utf-8")
-        self.apply("own-a", "retire")
+        self.apply("own-a", "move", self.fake.proj_b, "copy")
         with (logs / "s.jsonl").open("a", encoding="utf-8") as f:
             f.write(run("after", "2099-01-01T00:00:00Z") + "\n")
         self.service.usage.scan(FakeJob())
@@ -242,13 +181,13 @@ class UsageOverTimeTest(ReorgBase):
         self.assertEqual(stats[personal_row["id"]]["uses"], 1)
         self.assertEqual(stats[project_row["id"]]["uses"], 1)
 
-    def test_an_undone_retire_still_gave_its_runs_to_the_project_copy_while_it_was_in_effect(self) -> None:
+    def test_an_undone_move_still_gave_its_runs_to_the_project_copy_while_it_was_in_effect(self) -> None:
         skill(self.fake.proj_a / ".claude" / "skills" / "own-a")
         self.service.workspace.import_source(claude_code.SOURCE)
         personal_id = self.row("own-a")["id"]
         project_id = self.service.store.one("SELECT id FROM skills WHERE origin_ref = ?",
                                             f"project:{claude_code.project_key(self.fake.proj_a)}#own-a")["id"]
-        change = self.apply("own-a", "retire")
+        change = self.apply("own-a", "move", self.fake.proj_b, "copy")
         self.reorg.undo(FakeJob(), change["id"])
         self.service.store.update("reorg_changes", change["id"],
                                   {"at": "2030-01-01T00:00:00Z", "undone_at": "2040-01-01T00:00:00Z"})
@@ -261,8 +200,8 @@ class UsageOverTimeTest(ReorgBase):
         (logs / "s.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
         self.service.usage.scan(FakeJob())
         stats = self.service.usage.by_skill(self.service.store.all("SELECT * FROM skills"))
-        self.assertEqual(stats[personal_id]["uses"], 2, "before the retire and after its undo")
-        self.assertEqual(stats[project_id]["uses"], 1, "while the retire was in effect")
+        self.assertEqual(stats[personal_id]["uses"], 2, "before the move and after its undo")
+        self.assertEqual(stats[project_id]["uses"], 1, "while the move was in effect")
 
 
 if __name__ == "__main__":
