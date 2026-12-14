@@ -173,6 +173,44 @@ def _prepare(cmd: list[str], env: dict | None) -> tuple[list[str], dict]:
 _CMD_SYNTAX = set('&|<>^%!"\r\n')
 
 
+_IO_REPARSE_TAG_MOUNT_POINT = 0xA0000003  # a junction
+
+
+def has_cmd_syntax(text: str) -> bool:
+    return bool(_CMD_SYNTAX.intersection(text))
+
+
+def is_link(p: Path) -> bool:
+    """A symlink or a Windows junction: either can point anywhere on the machine. (OneDrive placeholders are
+    reparse points too, but not links, so the junction tag is checked rather than the reparse attribute.)"""
+    if p.is_symlink():
+        return True
+    try:
+        return getattr(os.lstat(p), "st_reparse_tag", 0) == _IO_REPARSE_TAG_MOUNT_POINT
+    except OSError:
+        return False
+
+
+def tree_has_cmd_syntax(folder: str | Path) -> bool:
+    """Whether the folder's path, or the name of anything inside it, contains cmd.exe syntax. Links are not
+    followed."""
+    root = Path(folder)
+    if has_cmd_syntax(str(root)):
+        return True
+    pending = [root]
+    while pending:
+        try:
+            entries = list(pending.pop().iterdir())
+        except OSError:
+            continue
+        for e in entries:
+            if has_cmd_syntax(e.name):
+                return True
+            if e.is_dir() and not is_link(e):
+                pending.append(e)
+    return False
+
+
 def _batch_refusal(cmd: list[str]) -> str | None:
     """Why `cmd` must not run, if it hands cmd.exe syntax to a batch file; otherwise None."""
     if os.name != "nt" or not cmd or not cmd[0].lower().endswith((".cmd", ".bat")):

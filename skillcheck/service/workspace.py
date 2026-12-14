@@ -13,6 +13,7 @@ import shutil
 from pathlib import Path
 
 from ..models import Skill
+from ..runner import has_cmd_syntax, is_link
 from ..targets import SKIP_DIRS, load_skill, resolve
 from .protocol import ApiError
 from .store import Store, new_id, now
@@ -37,23 +38,31 @@ def digest(folder: Path) -> str:
 
 
 def copy_skill(src: Path, dest: Path) -> list[str]:
-    """Copy a skill folder. Symlinks are not followed or recreated (they could point anywhere on the
-    machine); their names are returned so the caller can record them."""
+    """Copy a skill folder. Links (symlinks, junctions) are not followed or recreated, since they could point
+    anywhere on the machine, and names that cmd.exe would read as commands are not copied. Their paths are
+    returned so the caller can record them."""
     skipped: list[str] = []
     dest.mkdir(parents=True, exist_ok=False)
-    for p in sorted(src.rglob("*")):
-        rel = p.relative_to(src)
-        if any(part in SKIP_DIRS for part in rel.parts):
-            continue
-        target = dest / rel
-        if p.is_symlink():
-            skipped.append(rel.as_posix())
-        elif p.is_dir():
-            target.mkdir(parents=True, exist_ok=True)
-        elif p.is_file():
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(p, target)
+    pending = [src]
+    while pending:
+        folder = pending.pop()
+        for p in sorted(folder.iterdir()):
+            rel = p.relative_to(src)
+            if p.name in SKIP_DIRS:
+                continue
+            if is_link(p) or has_cmd_syntax(p.name):
+                skipped.append(rel.as_posix())
+            elif p.is_dir():
+                (dest / rel).mkdir()
+                pending.append(p)
+            elif p.is_file():
+                shutil.copy2(p, dest / rel)
     return skipped
+
+
+def safe_folder_name(name: str) -> str:
+    """The folder name with cmd.exe syntax replaced, so skill paths are safe to hand to batch-file tools."""
+    return "".join("_" if has_cmd_syntax(c) else c for c in name)
 
 
 class Workspace:
@@ -145,10 +154,10 @@ class Workspace:
                     parent_id: str | None = None) -> dict:
         row = self.store.one("SELECT COALESCE(MAX(number), 0) AS n FROM versions WHERE skill_id = ?", skill_id)
         number = int(row["n"]) + 1 if row else 1
-        dest = self.root / skill_id / f"v{number}" / src_dir.name
+        dest = self.root / skill_id / f"v{number}" / safe_folder_name(src_dir.name)
         skipped = copy_skill(src_dir, dest)
         if skipped:
-            note = (note + " " if note else "") + f"(symlinks not copied: {', '.join(skipped[:10])})"
+            note = (note + " " if note else "") + f"(not copied, links or names cmd.exe would misread: {', '.join(skipped[:10])})"
         vid = new_id("v")
         v = self.store.insert("versions", {"id": vid, "skill_id": skill_id, "number": number, "path": str(dest),
                                            "parent_id": parent_id, "created_by": created_by, "note": note,

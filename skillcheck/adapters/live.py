@@ -70,7 +70,8 @@ class SkillEvaluatorT3(Adapter):
                "--env-mode", "docker", "--n-attempts", os.environ.get("SKILLCHECK_T3_ATTEMPTS", "1"),
                "--max-cases", os.environ.get("SKILLCHECK_T3_CASES", "3"), "--results-dir", str(results),
                "--progress", "plain"]
-        res = run(cmd, timeout=int(os.environ.get("SKILLCHECK_T3_TIMEOUT", "3600")), env=skillevaluator_env())
+        res = run(cmd, timeout=int(os.environ.get("SKILLCHECK_T3_TIMEOUT", "3600")),
+                  env=skillevaluator_env(skill.path))
         if "not installed" in (res.stderr + res.stdout).lower() and "tier3" in (res.stderr + res.stdout).lower():
             r.status, r.reason = "skipped", 'Tier 3 extras missing: uv tool install --python 3.13 "skillevaluator[tier3]"'
             return r
