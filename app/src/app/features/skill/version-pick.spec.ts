@@ -1,0 +1,23 @@
+import { describe, expect, it } from 'vitest';
+import { pickVersion } from './version-pick';
+
+const v = (...ids: string[]) => ids.map((id) => ({ id }));
+
+describe('pickVersion', () => {
+  it('should open on the newest version', () => {
+    expect(pickVersion(undefined, '', v('v2', 'v1'))).toBe('v2');
+  });
+
+  it('should move to a new version when the newest was showing (an improve just finished)', () => {
+    // Staying on v1 here offered to install the version the maker had just replaced.
+    expect(pickVersion(v('v1'), 'v1', v('v2', 'v1'))).toBe('v2');
+  });
+
+  it('should stay on an older version the user picked', () => {
+    expect(pickVersion(v('v2', 'v1'), 'v1', v('v3', 'v2', 'v1'))).toBe('v1');
+  });
+
+  it('should fall back to the newest when the shown version is gone', () => {
+    expect(pickVersion(v('v2', 'v1'), 'v1', v('v2'))).toBe('v2');
+  });
+});

@@ -20,22 +20,47 @@
       </div>
       <div class="actions">
         @if (job(); as j) {
-          <span class="faint running">{{ j.subject === s.id ? (j.progress.text || j.title) : 'Queued in a workflow run' }}</span>
-          <button class="btn" (click)="activity.cancel(j.id)">Cancel {{ j.kind === 'pipeline' ? 'workflow' : j.kind }}</button>
+          <span class="faint running">{{
+            j.subject === s.id ? j.progress.text || j.title : 'Queued in a workflow run'
+          }}</span>
+          <button class="btn" (click)="activity.cancel(j.id)">
+            Cancel {{ j.kind === 'pipeline' ? 'workflow' : j.kind }}
+          </button>
         } @else {
-          <button class="btn primary" (click)="runWorkflow()" title="Check, improve while it needs work, re-check">
+          <button
+            class="btn primary"
+            (click)="runWorkflow()"
+            title="Check, improve while it needs work, re-check"
+          >
             Run workflow
           </button>
           <button class="btn" (click)="checkNow()">
             {{ lastCheck() ? 'Check again' : 'Check now' }}
           </button>
-          <button class="btn" (click)="improve()" [disabled]="!!cannotImprove()" [title]="cannotImprove() || 'Hand this version and its findings to a maker; the result is re-checked'">
+          <button
+            class="btn"
+            (click)="improve()"
+            [disabled]="!!cannotImprove()"
+            [title]="
+              cannotImprove() ||
+              'Hand this version and its findings to a maker; the result is re-checked'
+            "
+          >
             Improve
           </button>
           @if (activeInstall(); as inst) {
             <button class="btn" (click)="uninstall(inst.id)">Uninstall</button>
           } @else {
-            <button class="btn" (click)="openInstall()" [disabled]="!lastCheck()" [title]="lastCheck() ? 'Copy this version into your skills folder' : 'Check this version first'">
+            <button
+              class="btn"
+              (click)="openInstall()"
+              [disabled]="!lastCheck()"
+              [title]="
+                lastCheck()
+                  ? 'Copy this version into your skills folder'
+                  : 'Check this version first'
+              "
+            >
               Install…
             </button>
           }
@@ -75,9 +100,11 @@
       @if (s.versions.length > 1) {
         <label class="vpick">
           <span class="faint">Version</span>
-          <select [value]="version()?.id" (change)="versionId.set($any($event.target).value)">
+          <select (change)="versionId.set($any($event.target).value)">
             @for (v of s.versions; track v.id) {
-              <option [value]="v.id">v{{ v.number }} · {{ v.created_by }}</option>
+              <option [value]="v.id" [selected]="v.id === version()?.id">
+                v{{ v.number }} · {{ v.created_by }}
+              </option>
             }
           </select>
         </label>
@@ -133,7 +160,9 @@
                       <button
                         class="btn"
                         [attr.aria-pressed]="compareId() === v.id"
-                        (click)="$event.stopPropagation(); compareId.set(compareId() === v.id ? '' : v.id)"
+                        (click)="
+                          $event.stopPropagation(); compareId.set(compareId() === v.id ? '' : v.id)
+                        "
                       >
                         What changed
                       </button>

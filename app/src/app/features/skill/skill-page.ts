@@ -22,6 +22,7 @@ import { DiffView } from './diff-view';
 import { HistoryView } from './history-view';
 import { InstallPanel } from './install-panel';
 import { ReportView } from './report-view';
+import { pickVersion } from './version-pick';
 
 type Tab = 'report' | 'files' | 'versions' | 'history';
 
@@ -82,15 +83,17 @@ export class SkillPage {
     if (check.verdict === 'BLOCK') return 'Blocked skills are never handed to a maker';
     return '';
   });
+  /** Changes whenever the engine reports a change to this skill. */
+  private readonly revision = computed(() => this.store.revisionOf(this.id()));
   protected readonly activeInstall = computed(() =>
     this.skill()?.installs.find((i) => !i.removed_at),
   );
 
   constructor() {
-    effect(() => void this.load(this.id()));
     effect(() => {
-      const changed = this.store.changed();
-      if (changed.skillId === untracked(this.id)) void this.load(changed.skillId);
+      const id = this.id();
+      this.revision();
+      untracked(() => void this.load(id));
     });
     effect(() => {
       const check = this.lastCheck();
@@ -102,10 +105,17 @@ export class SkillPage {
   protected async load(id: string): Promise<void> {
     try {
       const s = await this.engine.call<SkillDetail>('skills.get', { skill_id: id });
+      const before = untracked(this.skill);
+      const shown = pickVersion(
+        before?.id === s.id ? before.versions : undefined,
+        untracked(this.versionId),
+        s.versions,
+      );
+      this.versionId.set(shown);
       this.skill.set(s);
       this.missing.set(false);
-      if (!s.versions.some((v) => v.id === this.versionId()))
-        this.versionId.set(s.versions[0]?.id ?? '');
+      // An open install offer is for the version it was opened on; never leave it beside another one.
+      if (untracked(this.installPlan)?.version_id !== shown) this.installPlan.set(null);
     } catch {
       this.missing.set(true);
     }
@@ -138,7 +148,9 @@ export class SkillPage {
   protected async openInstall(): Promise<void> {
     try {
       this.installPlan.set(
-        await this.engine.call<InstallPreview>('installs.preview', { version_id: this.version()?.id }),
+        await this.engine.call<InstallPreview>('installs.preview', {
+          version_id: this.version()?.id,
+        }),
       );
     } catch (e) {
       this.notify.error('Could not prepare the install', e);
@@ -146,7 +158,11 @@ export class SkillPage {
   }
 
   protected async uninstall(installId: string): Promise<void> {
-    if (!confirm('Uninstall? The installed folder is moved to a backup and any folder it replaced is put back.'))
+    if (
+      !confirm(
+        'Uninstall? The installed folder is moved to a backup and any folder it replaced is put back.',
+      )
+    )
       return;
     try {
       await this.engine.call('installs.uninstall', { install_id: installId });

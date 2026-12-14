@@ -10,11 +10,14 @@ export class SkillsStore {
   private readonly notify = inject(Notifier);
   readonly skills = signal<readonly SkillSummary[]>([]);
   readonly loaded = signal(false);
-  /** Bumped whenever a skill changes, so detail views know to reload. */
-  readonly changed = signal<{ readonly skillId: string; readonly n: number }>({
-    skillId: '',
-    n: 0,
-  });
+  /** Bumped on every change to any skill, for views that list several. */
+  readonly changed = signal(0);
+  /**
+   * How often each skill has changed, so a detail view reloads for its own skill. Counted per skill, because
+   * events arrive in bursts (an import's "skill changed" is followed at once by "job finished" about its
+   * source) and a view that only saw the last event would miss the change.
+   */
+  private readonly revisions = signal<ReadonlyMap<string, number>>(new Map());
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
@@ -24,12 +27,25 @@ export class SkillsStore {
         e.event === 'job.finished' ||
         e.event === 'check.created'
       ) {
-        const id = String(e.data['skill_id'] ?? e.data['subject'] ?? '');
-        this.changed.update((c) => ({ skillId: id, n: c.n + 1 }));
+        this.bump(changedSkills(e.data));
         this.refreshSoon();
       }
     });
     void this.refresh();
+  }
+
+  /** Read inside a computed or effect to react to one skill's changes only. */
+  revisionOf(skillId: string): number {
+    return this.revisions().get(skillId) ?? 0;
+  }
+
+  private bump(ids: readonly string[]): void {
+    this.revisions.update((m) => {
+      const next = new Map(m);
+      ids.forEach((id) => next.set(id, (next.get(id) ?? 0) + 1));
+      return next;
+    });
+    this.changed.update((n) => n + 1);
   }
 
   async refresh(): Promise<void> {
@@ -83,4 +99,11 @@ export class SkillsStore {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.refresh(), 150);
   }
+}
+
+/** The skills an event is about: the skill it names, the job's subject, and the skills the job held. */
+function changedSkills(data: Record<string, unknown>): string[] {
+  const claims = Array.isArray(data['claims']) ? data['claims'].map(String) : [];
+  const named = [data['skill_id'], data['subject']].filter((v) => v != null).map(String);
+  return [...new Set([...named, ...claims])].filter((id) => id !== '');
 }
