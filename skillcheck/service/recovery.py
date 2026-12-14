@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import shutil
 
-from .checks import STAGE_FOR_VERDICT
+from .checks import FULL_CHECK, STAGE_FOR_VERDICT
 from .store import Store, now
 from .workspace import Workspace
 
@@ -23,8 +23,8 @@ def recover(store: Store, workspace: Workspace) -> None:
     placeholders = ",".join("?" * len(WORKING_STAGES))
     for skill in store.all(f"SELECT id FROM skills WHERE stage IN ({placeholders})", *WORKING_STAGES):
         check = store.one("SELECT c.verdict FROM checks c JOIN versions v ON v.id = c.version_id "
-                          "WHERE v.skill_id = ? AND c.status = 'done' ORDER BY v.number DESC, c.started_at DESC "
-                          "LIMIT 1", skill["id"])
+                          f"WHERE v.skill_id = ? AND c.status = 'done' AND {FULL_CHECK} "
+                          "ORDER BY v.number DESC, c.started_at DESC LIMIT 1", skill["id"])
         stage = STAGE_FOR_VERDICT.get(check["verdict"], "needs_review") if check else "imported"
         store.update("skills", skill["id"], {"stage": stage, "updated_at": ts})
     for scratch in workspace.root.glob("*/scratch"):

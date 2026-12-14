@@ -16,6 +16,9 @@ from .store import Store, new_id, now
 from .workspace import Workspace
 
 # Where a skill sits in the workflow after a check, by verdict.
+# A check run with `only` (trying one checker) is partial: it keeps its report but never decides a skill's verdict.
+FULL_CHECK = "COALESCE(json_array_length(json_extract(options_json, '$.only')), 0) = 0"
+
 STAGE_FOR_VERDICT = {"PASS": "approved", "REVIEW": "needs_review", "BLOCK": "blocked", "INCOMPLETE": "needs_review"}
 
 
@@ -58,7 +61,10 @@ class Checks:
         out.mkdir(parents=True, exist_ok=True)
         self.store.insert("checks", {"id": check_id, "version_id": version_id, "status": "running",
                                      "report_dir": str(out), "options": opts, "started_at": now()})
-        self.store.update("skills", version["skill_id"], {"stage": "checking", "updated_at": now()})
+        partial = bool(opts["only"])
+        before = self.workspace.skill(version["skill_id"])["stage"]
+        if not partial:
+            self.store.update("skills", version["skill_id"], {"stage": "checking", "updated_at": now()})
         job.emit("check.created", {"check": check_id, "version": version_id, "skill_id": version["skill_id"]})
 
         ctx = Context(out_dir=out, llm=opts["llm"], live=opts["live"], upload=opts["upload"],
@@ -71,7 +77,7 @@ class Checks:
                                emit=_tracking_emit(job, check_id))
         except Exception:
             self.store.update("checks", check_id, {"status": "error", "finished_at": now()})
-            self.store.update("skills", version["skill_id"], {"stage": "imported", "updated_at": now()})
+            self.store.update("skills", version["skill_id"], {"stage": before, "updated_at": now()})
             raise
         job.progress.pop("check", None)      # this check is over even if the job (a workflow) goes on
         data = to_dict(report)
@@ -82,8 +88,9 @@ class Checks:
         row = self.store.update("checks", check_id, {"status": status, "verdict": result.verdict,
                                                      "scores": result.scores, "reasons": result.verdict_reasons,
                                                      "finished_at": now()})
-        stage = STAGE_FOR_VERDICT.get(result.verdict, "needs_review") if status == "done" else "imported"
-        self.store.update("skills", version["skill_id"], {"stage": stage, "updated_at": now()})
+        if not partial:
+            stage = STAGE_FOR_VERDICT.get(result.verdict, "needs_review") if status == "done" else before
+            self.store.update("skills", version["skill_id"], {"stage": stage, "updated_at": now()})
         return row or {}
 
     def report(self, check_id: str) -> dict:
@@ -104,5 +111,6 @@ class Checks:
         return self.store.all("SELECT * FROM checks WHERE version_id = ? ORDER BY started_at DESC", version_id)
 
     def latest_for_version(self, version_id: str) -> dict | None:
-        return self.store.one("SELECT * FROM checks WHERE version_id = ? AND status = 'done' "
+        """The finished full check that decides this version's verdict (partial checks never do)."""
+        return self.store.one(f"SELECT * FROM checks WHERE version_id = ? AND status = 'done' AND {FULL_CHECK} "
                               "ORDER BY started_at DESC LIMIT 1", version_id)

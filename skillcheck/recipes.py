@@ -1,7 +1,8 @@
 """Tool recipes: add a checker or a maker without writing an adapter.
 
 A recipe is a JSON file in `<home>/recipes/`. The program runs as an argument list (never through a shell);
-placeholders in arguments are replaced with paths:
+these placeholders in arguments are replaced with paths (other text in braces, such as inline code, is left
+exactly as written):
 
     {skill_dir}  the skill folder being checked        {skill_md}  its SKILL.md
     {skill_name} the skill's name                      {out_file}  a file the tool may write its report to
@@ -36,9 +37,9 @@ ID = re.compile(r"^[a-z0-9][a-z0-9-]{1,47}$")
 ROLES = ("checker", "maker")
 FORMATS = ("sarif", "json", "exit_code", "lines")
 OPT_INS = ("", "llm", "live", "upload")
-PLACEHOLDER = re.compile(r"\{(\w+)\}")
 CHECKER_FIELDS = {"skill_dir", "skill_md", "skill_name", "out_file"}
 MAKER_FIELDS = {"workdir"}
+PLACEHOLDER = re.compile(r"\{(" + "|".join(sorted(CHECKER_FIELDS | MAKER_FIELDS)) + r")\}")
 FINDING_FIELDS = ("title", "severity", "file", "line", "rule", "message", "remediation", "category")
 MAX_FINDINGS = 500
 

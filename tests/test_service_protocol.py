@@ -25,7 +25,9 @@ class ServiceProtocolTest(unittest.TestCase):
         self.assertEqual([s["name"] for s in skills if s["id"] == skill_id], ["good-skill"])
         self.assertEqual(skills[0]["latest_version"]["number"], 1)
 
-        done = e.run_job("checks.start", {"skill_id": skill_id, "options": {"only": FAST_TOOLS}})
+        tools = [t["id"] for t in e.call("tools.list")]
+        e.call("settings.update", {"changes": {"skip": [t for t in tools if t not in FAST_TOOLS]}})
+        done = e.run_job("checks.start", {"skill_id": skill_id})
         self.assertEqual(done["status"], "done", done)
         self.assertEqual(done["result"]["verdict"], "INCOMPLETE")      # only built-in tools ran
         job_events = [ev for ev in e.all_events if ev["data"].get("job") == done["id"]]

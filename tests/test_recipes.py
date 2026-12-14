@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 from skillcheck.adapters import Context, build
-from skillcheck.recipes import RecipeAdapter, RecipeError, parse_recipe
+from skillcheck.recipes import RecipeAdapter, RecipeError, fill, parse_recipe
 from skillcheck.service.api import Service
 from skillcheck.service.jobs import Job
 from skillcheck.service.protocol import ApiError, Channel
@@ -64,7 +64,7 @@ class RecipeValidationTest(unittest.TestCase):
     def test_bad_recipes_say_what_is_wrong(self):
         cases = {
             "id": self.base(id="Bad Id"),
-            "placeholder": self.base(command=[PY, "{home_dir}"]),
+            "placeholder": self.base(command=[PY, "{workdir}"]),
             "program": self.base(command=["{skill_dir}"]),
             "parse.format": self.base(parse={"format": "xml"}),
             "kind": self.base(kind="vibes"),
@@ -76,6 +76,11 @@ class RecipeValidationTest(unittest.TestCase):
             with self.subTest(expected), self.assertRaises(RecipeError) as ctx:
                 parse_recipe(data)
             self.assertIn(expected, str(ctx.exception))
+
+    def test_braces_that_are_not_placeholders_pass_through(self):
+        code = "n = 3; print(f'{n} lines', {'a': 1})"
+        recipe = parse_recipe(self.base(command=[PY, "-c", code, "{skill_md}"]))
+        self.assertEqual(fill(recipe.command, {"skill_md": "S.md"}), [PY, "-c", code, "S.md"])
 
     def test_a_maker_recipe_only_gets_workdir(self):
         with self.assertRaises(RecipeError):

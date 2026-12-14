@@ -160,6 +160,16 @@ class MakeImproveTest(unittest.TestCase):
             self.service.improver.improve(self.job(), self.latest()["id"])
         self.assertEqual(self.fixer.calls, [])
 
+    def test_a_partial_check_does_not_replace_the_verdict_or_stage(self):
+        full = self.check_latest()
+        self.service.store.update("checks", full["id"], {"verdict": "PASS"})
+        self.service.store.update("skills", self.skill["id"], {"stage": "approved"})
+        partial = self.service.checks.run(self.job(), self.latest()["id"], {"only": ["builtin-structure"]})
+        self.assertEqual(partial["status"], "done")
+        self.assertEqual(self.service.workspace.skill(self.skill["id"])["stage"], "approved")
+        self.assertEqual(self.service.checks.latest_for_version(self.latest()["id"])["id"], full["id"])
+        self.assertEqual(self.service.skills_list({})[0]["latest_check"]["verdict"], "PASS")
+
     # ------------------------------------------------------------------ create
     def test_create_writes_a_new_skill_from_a_description(self):
         row = self.service.improver.create(self.job(), "weak-skill", "Turn CSV into Markdown tables", "fixer")
