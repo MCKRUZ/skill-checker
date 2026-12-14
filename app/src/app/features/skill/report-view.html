@@ -1,4 +1,10 @@
 @let r = result();
+@if (only().length) {
+  <p class="partial card" role="note">
+    Partial check: only {{ only().length }} {{ only().length === 1 ? 'checker' : 'checkers' }} ran.
+    This report doesn't change the skill's verdict or stage; those come from the last full check.
+  </p>
+}
 <section class="hero card">
   <div class="verdict">
     <sc-verdict [verdict]="r.verdict" size="lg" />

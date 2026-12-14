@@ -44,6 +44,7 @@ export interface Check {
   readonly scores: Scores;
   readonly reasons: readonly string[];
   readonly report_dir: string;
+  readonly options?: { readonly only?: readonly string[] } | null;
   readonly started_at: string;
   readonly finished_at: string | null;
 }

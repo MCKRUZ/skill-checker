@@ -41,6 +41,8 @@ export class ReportView {
   readonly result = input.required<SkillResult>();
   readonly check = input.required<Check>();
 
+  /** Checkers this run was limited to; empty for a full check. A partial check never sets the verdict. */
+  protected readonly only = computed(() => this.check().options?.only ?? []);
   protected readonly ran = computed(
     () => this.result().runs.filter((r) => r.status === 'ok').length,
   );
