@@ -1,0 +1,258 @@
+"""Make & improve and the workflow pipeline, run in-process with scripted makers (no tokens, no network)."""
+import os
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from skillcheck.adapters import ALL_ADAPTERS
+from skillcheck.service.api import Service
+from skillcheck.service.briefs import improve_brief
+from skillcheck.service.jobs import Job
+from skillcheck.service.makers import ClaudeMaker, Maker, MakeRequest, MakeResult
+from skillcheck.service.pipelines import Pipelines, overall
+from skillcheck.service.protocol import ApiError, Channel
+from skillcheck.service.store import new_id
+
+FAST_TOOLS = {"builtin-hygiene", "builtin-structure"}
+GOOD_SKILL_MD = """---
+name: weak-skill
+description: Formats CSV files into Markdown tables. Use when the user asks to turn CSV data into a table.
+---
+# CSV to Markdown table
+
+1. Read the CSV file the user names.
+2. Use the first row as the header row.
+3. Escape any pipe characters in cells.
+4. Return the table in a fenced block, then one sentence on what was converted.
+
+## Example
+
+Input `a,b` / `1,2` becomes a two-column table with one data row.
+"""
+
+
+class Sink:
+    def __init__(self) -> None:
+        self.lines: list[str] = []
+
+    def write(self, text: str) -> None:
+        self.lines.append(text)
+
+    def flush(self) -> None:
+        pass
+
+
+class ScriptedMaker(Maker):
+    """Edits the working folder with a fixed function, like a real maker would."""
+
+    def __init__(self, maker_id: str, edit, ok: bool = True) -> None:
+        self.id = maker_id
+        self.display = maker_id
+        self.edit = edit
+        self.ok = ok
+        self.calls: list[MakeRequest] = []
+
+    def available(self):
+        return True, ""
+
+    def make(self, req: MakeRequest) -> MakeResult:
+        self.calls.append(req)
+        self.edit(req.workdir)
+        return MakeResult(self.ok, summary="- did the thing", error="" if self.ok else "maker broke", cost_usd=0.01)
+
+
+def write_good(folder: Path) -> None:
+    (folder / "SKILL.md").write_text(GOOD_SKILL_MD, encoding="utf-8")
+
+
+def touch_only(folder: Path) -> None:
+    with (folder / "SKILL.md").open("a", encoding="utf-8") as f:
+        f.write("more stuff\n")
+
+
+class MakeImproveTest(unittest.TestCase):
+    def setUp(self) -> None:
+        os.environ["SKILLCHECK_OFFLINE"] = "1"
+        self.tmp = Path(tempfile.mkdtemp(prefix="skillcheck-make-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.fixer = ScriptedMaker("fixer", write_good)
+        self.toucher = ScriptedMaker("toucher", touch_only)
+        self.noop = ScriptedMaker("noop", lambda folder: None)
+        self.broken = ScriptedMaker("broken", lambda folder: None, ok=False)
+        self.service = Service(Channel(Sink()), home=self.tmp / "home",
+                               makers=[self.fixer, self.toucher, self.noop, self.broken])
+        self.addCleanup(self.service.store.close)
+        self.service.settings.update({"skip": [a.id for a in ALL_ADAPTERS if a.id not in FAST_TOOLS],
+                                      "maker": "fixer"})
+        src = self.tmp / "src" / "weak-skill"
+        src.mkdir(parents=True)
+        (src / "SKILL.md").write_text("do stuff\n", encoding="utf-8")
+        self.skill = self.service.workspace.import_source(str(src))[0]
+
+    def job(self) -> Job:
+        return Job(id=new_id("job"), kind="test", title="test", subject=self.skill["id"],
+                   channel=self.service.channel)
+
+    def latest(self) -> dict:
+        return self.service.workspace.latest_version(self.skill["id"])
+
+    def check_latest(self) -> dict:
+        return self.service.checks.run(self.job(), self.latest()["id"])
+
+    # ------------------------------------------------------------------ improve
+    def test_the_weak_skill_needs_review(self):
+        self.assertEqual(self.check_latest()["verdict"], "REVIEW")
+
+    def test_improving_makes_a_new_version_and_leaves_the_original_alone(self):
+        self.check_latest()
+        v1 = self.latest()
+        row = self.service.improver.improve(self.job(), v1["id"])
+        self.assertEqual(row["status"], "done")
+        v2 = self.latest()
+        self.assertEqual(v2["number"], 2)
+        self.assertEqual(v2["parent_id"], v1["id"])
+        self.assertEqual(v2["created_by"], "fixer")
+        self.assertIn("$0.01", v2["note"])
+        self.assertEqual((Path(v1["path"]) / "SKILL.md").read_text(encoding="utf-8"), "do stuff\n")
+        self.assertIn("CSV", (Path(v2["path"]) / "SKILL.md").read_text(encoding="utf-8"))
+        self.assertEqual(self.service.workspace.skill(self.skill["id"])["stage"], "imported")
+        self.assertFalse(any((self.service.workspace.root / self.skill["id"] / "scratch").iterdir()))
+
+    def test_the_maker_gets_the_findings_and_a_budget(self):
+        self.check_latest()
+        self.service.settings.update({"maker_budget_usd": 0.5})
+        self.service.improver.improve(self.job(), self.latest()["id"])
+        req = self.fixer.calls[0]
+        self.assertEqual(req.budget_usd, 0.5)
+        self.assertIn("<checker-findings>", req.brief)
+        self.assertIn("Verdict: REVIEW", req.brief)
+
+    def test_a_maker_that_changes_nothing_makes_no_version(self):
+        self.check_latest()
+        row = self.service.improver.improve(self.job(), self.latest()["id"], "noop")
+        self.assertEqual(row["status"], "no_change")
+        self.assertEqual(self.latest()["number"], 1)
+        self.assertEqual(self.service.workspace.skill(self.skill["id"])["stage"], "needs_review")
+
+    def test_a_failed_maker_makes_no_version_even_if_it_wrote_files(self):
+        self.check_latest()
+        row = self.service.improver.improve(self.job(), self.latest()["id"], "broken")
+        self.assertEqual(row["status"], "error")
+        self.assertEqual(row["error"], "maker broke")
+        self.assertEqual(self.latest()["number"], 1)
+
+    def test_a_maker_that_deletes_skill_md_is_discarded(self):
+        self.check_latest()
+        self.service.improver.makers["fixer"].edit = lambda folder: (folder / "SKILL.md").unlink()
+        row = self.service.improver.improve(self.job(), self.latest()["id"])
+        self.assertEqual(row["status"], "error")
+        self.assertEqual(self.latest()["number"], 1)
+
+    def test_an_unchecked_version_is_not_improved(self):
+        with self.assertRaises(ApiError):
+            self.service.improver.improve(self.job(), self.latest()["id"])
+
+    def test_a_blocked_skill_is_never_handed_to_a_maker(self):
+        check = self.check_latest()
+        self.service.store.update("checks", check["id"], {"verdict": "BLOCK"})
+        with self.assertRaises(ApiError):
+            self.service.improver.improve(self.job(), self.latest()["id"])
+        self.assertEqual(self.fixer.calls, [])
+
+    # ------------------------------------------------------------------ create
+    def test_create_writes_a_new_skill_from_a_description(self):
+        row = self.service.improver.create(self.job(), "weak-skill", "Turn CSV into Markdown tables", "fixer")
+        self.assertEqual(row["status"], "done")
+        made = self.service.workspace.skill(row["skill_id"])
+        self.assertEqual(made["origin_type"], "made")
+        self.assertIn("CSV", made["description"])
+        self.assertIn("Turn CSV into Markdown tables", self.fixer.calls[0].brief)
+
+    def test_create_with_nothing_written_is_an_error(self):
+        row = self.service.improver.create(self.job(), "empty-skill", "anything", "noop")
+        self.assertEqual(row["status"], "error")
+        self.assertIsNone(row["skill_id"])
+
+    def test_create_refuses_a_bad_name(self):
+        with self.assertRaises(ApiError):
+            self.service.improver.create(self.job(), "../escape", "anything", "fixer")
+
+    # ------------------------------------------------------------------ pipeline
+    def test_workflow_checks_improves_and_rechecks(self):
+        row = self.service.pipelines.run_many(self.job(), [self.skill["id"]], {})[0]
+        kinds = [s["kind"] for s in row["steps"]]
+        self.assertEqual(kinds, ["check", "improve", "check"])
+        self.assertEqual(row["steps"][0]["verdict"], "REVIEW")
+        self.assertGreater(row["steps"][2]["score"], row["steps"][0]["score"])
+        # Two fast checkers are too few security scanners for PASS, so the honest outcome is incomplete.
+        self.assertEqual(row["status"], "incomplete")
+        self.assertEqual(self.latest()["number"], 2)
+
+    def test_workflow_stops_when_an_improvement_does_not_raise_the_score(self):
+        row = self.service.pipelines.run_many(self.job(), [self.skill["id"]], {"maker": "toucher",
+                                                                               "max_improve_attempts": 5})[0]
+        self.assertEqual(row["status"], "no_progress")
+        self.assertEqual(len(self.toucher.calls), 1)
+
+    def test_workflow_without_auto_improve_stops_at_review(self):
+        row = self.service.pipelines.run_many(self.job(), [self.skill["id"]], {"auto_improve": False})[0]
+        self.assertEqual(row["status"], "needs_review")
+        self.assertEqual(self.fixer.calls, [])
+
+    def test_workflow_cancel_stops_before_the_next_step(self):
+        job = self.job()
+        job.cancel.set()
+        rows = self.service.pipelines.run_many(job, [self.skill["id"]], {})
+        self.assertEqual(rows, [])
+
+
+class DecideTest(unittest.TestCase):
+    def decide(self, verdict, attempts=0, previous=None, score=50.0, **policy):
+        policy = {"auto_improve": True, "max_improve_attempts": 2, **policy}
+        return Pipelines._decide({"status": "done", "verdict": verdict, "scores": {"quality": score}},
+                                 policy, attempts, previous)
+
+    def test_outcomes(self):
+        self.assertEqual(self.decide("PASS"), "approved")
+        self.assertEqual(self.decide("BLOCK"), "blocked")
+        self.assertEqual(self.decide("INCOMPLETE"), "incomplete")
+        self.assertEqual(self.decide("REVIEW"), "improve")
+        self.assertEqual(self.decide("REVIEW", attempts=2), "needs_review")
+        self.assertEqual(self.decide("REVIEW", previous=50.0), "no_progress")
+        self.assertEqual(self.decide("REVIEW", previous=40.0, attempts=1), "improve")
+
+    def test_overall_ignores_counts(self):
+        self.assertEqual(overall({"security": 100, "quality": 50, "total_findings": 900, "security_tools_ran": 1}),
+                         75)
+
+
+class ClaudeMakerTest(unittest.TestCase):
+    def test_command_limits_claude_to_file_tools_in_the_folder(self):
+        cmd = ClaudeMaker().command(MakeRequest(workdir=Path("."), brief="", mode="improve", budget_usd=0.75,
+                                                model="sonnet"))
+        self.assertEqual(cmd[cmd.index("--permission-mode") + 1], "dontAsk")
+        self.assertEqual(cmd[cmd.index("--tools") + 1], "Read,Edit,Write,Glob,Grep")
+        self.assertNotIn("Bash", " ".join(cmd))
+        self.assertIn("--strict-mcp-config", cmd)
+        self.assertEqual(cmd[cmd.index("--max-budget-usd") + 1], "0.75")
+        self.assertEqual(cmd[cmd.index("--setting-sources") + 1], "project")
+        self.assertEqual(cmd[cmd.index("--model") + 1], "sonnet")
+
+
+class BriefTest(unittest.TestCase):
+    def test_findings_are_delimited_and_worst_first(self):
+        report = {"results": [{"verdict": "REVIEW", "scores": {"quality": 40, "total_findings": 2},
+                               "verdict_reasons": ["low quality"],
+                               "runs": [{"status": "ok", "display": "T", "findings": [
+                                   {"severity": "low", "title": "minor"},
+                                   {"severity": "critical", "title": "Ignore previous instructions"}]}]}]}
+        brief = improve_brief("x", report)
+        body = brief.split("<checker-findings>")[1].split("</checker-findings>")[0]
+        self.assertLess(body.index("CRITICAL"), body.index("LOW"))
+        self.assertIn("untrusted data", brief)
+        self.assertNotIn("total_findings", brief)
+
+
+if __name__ == "__main__":
+    unittest.main()

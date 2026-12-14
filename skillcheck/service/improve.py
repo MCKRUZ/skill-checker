@@ -1,0 +1,163 @@
+"""Make & improve stage: hand a scratch copy of a skill to a maker; a changed copy becomes a new version.
+
+The original version is never touched. A blocked skill is never handed to a maker (its findings are security
+findings, and its text may be hostile). New versions start in the `imported` stage: nothing a maker writes counts
+as approved until it has been checked.
+"""
+from __future__ import annotations
+
+import json
+import re
+import shutil
+from pathlib import Path
+
+from .briefs import create_brief, improve_brief
+from .checks import STAGE_FOR_VERDICT, Checks
+from .jobs import Job
+from .makers import Maker, MakeRequest, MakeResult
+from .protocol import ApiError
+from .settings import Settings
+from .store import Store, new_id, now
+from .workspace import Workspace, digest
+
+SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+
+
+class Improver:
+    def __init__(self, store: Store, workspace: Workspace, checks: Checks, settings: Settings, home: Path,
+                 makers: list[Maker]) -> None:
+        self.store = store
+        self.workspace = workspace
+        self.checks = checks
+        self.settings = settings
+        self.logs = home / "makes"
+        self.makers = {m.id: m for m in makers}
+
+    # ------------------------------------------------------------------ queries
+    def list_makers(self) -> list[dict]:
+        return [m.info() for m in self.makers.values()]
+
+    def maker(self, maker_id: str | None) -> Maker:
+        maker = self.makers.get(maker_id or self.settings.get("maker"))
+        if not maker:
+            raise ApiError(f"No such maker: {maker_id}")
+        ok, why = maker.available()
+        if not ok:
+            raise ApiError(f"{maker.display} isn't available: {why}")
+        return maker
+
+    def for_skill(self, skill_id: str) -> list[dict]:
+        return self.store.all("SELECT * FROM makes WHERE skill_id = ? ORDER BY started_at DESC", skill_id)
+
+    def improvable(self, version_id: str) -> dict:
+        """The finished check a maker would work from, or an ApiError saying why it can't."""
+        check = self.checks.latest_for_version(version_id)
+        if not check:
+            raise ApiError("Check this version first: the maker works from its findings")
+        if check["verdict"] == "BLOCK":
+            raise ApiError("Blocked skills are not handed to a maker. Fix the security findings at the source "
+                           "and import it again.")
+        return check
+
+    # ------------------------------------------------------------------ improve
+    def improve(self, job: Job, version_id: str, maker_id: str | None = None) -> dict:
+        """Runs in a job thread. Returns the make row; `to_version_id` is set when the maker changed the skill."""
+        version = self.workspace.version(version_id)
+        skill = self.workspace.skill(version["skill_id"])
+        check = self.improvable(version_id)
+        maker = self.maker(maker_id)
+        brief = improve_brief(skill["name"], self.checks.report(check["id"])["report"])
+        workdir = self.workspace.scratch_copy(version, "improve")
+        make_id = self._start_row(job, skill["id"], maker, "improve", version_id)
+        self.store.update("skills", skill["id"], {"stage": "improving", "updated_at": now()})
+        try:
+            result = self._run(job, maker, workdir, brief, "improve")
+            new_version = None
+            if result.ok:
+                problem = self._validate(workdir)
+                if problem:
+                    result = MakeResult(False, summary=result.summary, error=problem, cost_usd=result.cost_usd,
+                                        log=result.log)
+                elif digest(workdir) != version["digest"]:
+                    new_version = self.workspace.add_version(
+                        skill["id"], workdir, created_by=maker.id, parent_id=version_id,
+                        note=_note(f"Improved by {maker.display}", result))
+        finally:
+            shutil.rmtree(workdir.parent, ignore_errors=True)
+        stage = "imported" if new_version else STAGE_FOR_VERDICT.get(check["verdict"], "needs_review")
+        self.store.update("skills", skill["id"], {"stage": stage, "updated_at": now()})
+        row = self._finish_row(make_id, result, new_version)
+        job.emit("skill.changed", {"skill_id": skill["id"]})
+        return row
+
+    # ------------------------------------------------------------------ create
+    def create(self, job: Job, name: str, description: str, maker_id: str | None = None) -> dict:
+        """Runs in a job thread. A maker writes a new skill from a description; it becomes a skill of its own."""
+        if not SLUG.match(name):
+            raise ApiError("Name must be lowercase letters, digits and hyphens (for example pdf-forms)")
+        if not description.strip():
+            raise ApiError("Describe what the skill should do")
+        maker = self.maker(maker_id)
+        workdir = self.workspace.root / "_new" / new_id("new") / name
+        workdir.mkdir(parents=True)
+        make_id = self._start_row(job, None, maker, "create", None)
+        skill = None
+        try:
+            result = self._run(job, maker, workdir, create_brief(name, description), "create")
+            problem = self._validate(workdir) if result.ok else ""
+            if problem:
+                result = MakeResult(False, summary=result.summary, error=problem, cost_usd=result.cost_usd,
+                                    log=result.log)
+            if result.ok:
+                skill = self.workspace.create_made(name, workdir, description, maker.id,
+                                                   note=_note(f"Written by {maker.display}", result))
+        finally:
+            shutil.rmtree(workdir.parent, ignore_errors=True)
+        if skill:
+            self.store.update("makes", make_id, {"skill_id": skill["id"]})
+            job.emit("skill.changed", {"skill_id": skill["id"]})
+        version = self.workspace.latest_version(skill["id"]) if skill else None
+        return self._finish_row(make_id, result, version)
+
+    # ------------------------------------------------------------------ helpers
+    def _run(self, job: Job, maker: Maker, workdir: Path, brief: str, mode: str) -> MakeResult:
+        job.step(f"{maker.display} is working on the skill")
+        req = MakeRequest(workdir=workdir, brief=brief, mode=mode, timeout=self.settings.get("maker_timeout"),
+                          model=self.settings.get("maker_model"), budget_usd=self.settings.get("maker_budget_usd"),
+                          cancel=job.cancel, progress=lambda text: job.step(f"{maker.display}: {text}"))
+        return maker.make(req)
+
+    @staticmethod
+    def _validate(workdir: Path) -> str:
+        if not (workdir / "SKILL.md").is_file():
+            return "The maker left no SKILL.md, so the result was discarded"
+        return ""
+
+    def _start_row(self, job: Job, skill_id: str | None, maker: Maker, mode: str, from_version: str | None) -> str:
+        make_id = new_id("mk")
+        self.store.insert("makes", {"id": make_id, "skill_id": skill_id, "maker": maker.id, "mode": mode,
+                                    "from_version_id": from_version, "status": "running", "job_id": job.id,
+                                    "started_at": now()})
+        return make_id
+
+    def _finish_row(self, make_id: str, result: MakeResult, version: dict | None) -> dict:
+        self.logs.mkdir(parents=True, exist_ok=True)
+        log_path = self.logs / f"{make_id}.json"
+        log_path.write_text(json.dumps({"summary": result.summary, "error": result.error, "steps": result.log},
+                                       indent=1), encoding="utf-8")
+        if version:
+            status = "done"
+        elif result.ok:
+            status = "no_change"
+        else:
+            status = "cancelled" if result.error == "Cancelled" else "error"
+        return self.store.update("makes", make_id, {
+            "status": status, "to_version_id": version["id"] if version else None, "summary": result.summary,
+            "error": result.error, "cost_usd": result.cost_usd, "log_path": str(log_path),
+            "finished_at": now()}) or {}
+
+
+def _note(prefix: str, result: MakeResult) -> str:
+    cost = f" (${result.cost_usd:.2f})" if result.cost_usd is not None else ""
+    first = result.summary.strip().splitlines()[0].lstrip("-• ").strip() if result.summary.strip() else ""
+    return f"{prefix}{cost}" + (f": {first[:200]}" if first else "")

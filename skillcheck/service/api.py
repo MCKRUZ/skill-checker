@@ -10,7 +10,10 @@ from .. import __version__
 from ..adapters import ALL_ADAPTERS, Context
 from .checks import Checks
 from .discover import search_skills_sh
+from .improve import Improver
 from .jobs import Jobs
+from .makers import BUILTIN_MAKERS, Maker
+from .pipelines import Pipelines
 from .protocol import ApiError, Channel
 from .settings import Settings
 from .store import Store
@@ -28,7 +31,7 @@ def need(params: dict, key: str, kind: type = str) -> Any:
 
 
 class Service:
-    def __init__(self, channel: Channel, home: Path | None = None) -> None:
+    def __init__(self, channel: Channel, home: Path | None = None, makers: list[Maker] | None = None) -> None:
         self.home = home or app_home()
         self.home.mkdir(parents=True, exist_ok=True)
         self.channel = channel
@@ -37,6 +40,9 @@ class Service:
         self.workspace = Workspace(self.store, self.home)
         self.jobs = Jobs(channel)
         self.checks = Checks(self.store, self.workspace, self.settings, self.home)
+        self.improver = Improver(self.store, self.workspace, self.checks, self.settings, self.home,
+                                 BUILTIN_MAKERS if makers is None else makers)
+        self.pipelines = Pipelines(self.store, self.workspace, self.checks, self.improver, self.settings)
 
     def handlers(self) -> dict[str, Callable[[dict], Any]]:
         return {
@@ -52,6 +58,10 @@ class Service:
             "skills.remove": self.skills_remove,
             "checks.start": self.checks_start,
             "checks.report": lambda p: self.checks.report(need(p, "check_id")),
+            "makers.list": lambda p: self.improver.list_makers(),
+            "improve.start": self.improve_start,
+            "make.create": self.make_create,
+            "pipeline.start": self.pipeline_start,
             "jobs.list": lambda p: self.jobs.list(),
             "jobs.cancel": lambda p: self.jobs.cancel(need(p, "job_id")),
             "versions.files": self.versions_files,
@@ -92,7 +102,9 @@ class Service:
     def _summary(self, skill: dict) -> dict:
         latest = self.store.one("SELECT * FROM versions WHERE skill_id = ? ORDER BY number DESC LIMIT 1", skill["id"])
         check = self.checks.latest_for_version(latest["id"]) if latest else None
-        return {**skill, "latest_version": latest, "latest_check": check}
+        pipeline = self.store.one("SELECT * FROM pipelines WHERE skill_id = ? ORDER BY started_at DESC LIMIT 1",
+                                  skill["id"])
+        return {**skill, "latest_version": latest, "latest_check": check, "latest_pipeline": pipeline}
 
     def skills_list(self, _p: dict) -> list[dict]:
         return [self._summary(s) for s in self.store.all("SELECT * FROM skills ORDER BY updated_at DESC")]
@@ -103,7 +115,8 @@ class Service:
         for v in versions:
             v["checks"] = self.checks.for_version(v["id"])
         installs = self.store.all("SELECT * FROM installs WHERE skill_id = ? ORDER BY installed_at DESC", skill["id"])
-        return {**self._summary(skill), "versions": versions, "installs": installs}
+        return {**self._summary(skill), "versions": versions, "installs": installs,
+                "makes": self.improver.for_skill(skill["id"]), "pipelines": self.pipelines.for_skill(skill["id"])}
 
     def skills_import(self, p: dict) -> dict:
         source = need(p, "source").strip()
@@ -143,6 +156,58 @@ class Service:
             return row
 
         return self.jobs.start("check", f"Check {skill['name']} v{version['number']}", skill["id"], work).view()
+
+    # ------------------------------------------------------------------ make, improve, workflow
+    def improve_start(self, p: dict) -> dict:
+        version_id = p.get("version_id") or self.workspace.latest_version(need(p, "skill_id"))["id"]
+        version = self.workspace.version(version_id)
+        skill = self.workspace.skill(version["skill_id"])
+        maker_id = p.get("maker") or None
+        self.improver.improvable(version_id)          # refuse now, not inside the job
+        self.improver.maker(maker_id)
+
+        def work(job):
+            row = self.improver.improve(job, version_id, maker_id)
+            if row.get("status") == "error":
+                raise ApiError(row.get("error") or "The maker failed")
+            if row.get("to_version_id") and p.get("recheck", True):
+                self.checks.run(job, row["to_version_id"])
+                job.emit("skill.changed", {"skill_id": skill["id"]})
+            return row
+
+        return self.jobs.start("improve", f"Improve {skill['name']} v{version['number']}", skill["id"], work).view()
+
+    def make_create(self, p: dict) -> dict:
+        name = need(p, "name").strip().lower()
+        description = need(p, "description")
+        maker_id = p.get("maker") or None
+        self.improver.maker(maker_id)
+
+        def work(job):
+            row = self.improver.create(job, name, description, maker_id)
+            if row.get("status") != "done":
+                raise ApiError(row.get("error") or "The maker wrote nothing")
+            if p.get("check", True) and row.get("to_version_id"):
+                self.checks.run(job, row["to_version_id"])
+                job.emit("skill.changed", {"skill_id": row["skill_id"]})
+            return row
+
+        return self.jobs.start("make", f"Make {name}", name, work).view()
+
+    def pipeline_start(self, p: dict) -> dict:
+        ids = p.get("skill_ids")
+        if not isinstance(ids, list) or not ids or not all(isinstance(i, str) for i in ids):
+            raise ApiError("skill_ids must be a non-empty list")
+        for skill_id in ids:
+            self.workspace.skill(skill_id)
+        overrides = p.get("policy") or {}
+        if not isinstance(overrides, dict):
+            raise ApiError("policy must be an object")
+        self.pipelines.policy(overrides)                # validate before starting
+        names = self.workspace.skill(ids[0])["name"] if len(ids) == 1 else f"{len(ids)} skills"
+        subject = ids[0] if len(ids) == 1 else "workflow"
+        return self.jobs.start("pipeline", f"Run workflow on {names}", subject,
+                               lambda job: self.pipelines.run_many(job, ids, overrides)).view()
 
     # ------------------------------------------------------------------ files
     def _version_root(self, p: dict) -> Path:

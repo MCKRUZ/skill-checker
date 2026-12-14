@@ -9,9 +9,11 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable
 
 # Child processes never get a console window: the desktop app has none, so each would pop one up.
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
@@ -147,19 +149,29 @@ class ProcResult:
     stderr: str
     duration: float
     timed_out: bool = False
+    cancelled: bool = False
 
 
-def run(cmd: list[str], timeout: int = 300, cwd: str | None = None, env: dict | None = None) -> ProcResult:
-    start = time.time()
+def _prepare(cmd: list[str], env: dict | None) -> tuple[list[str], dict]:
     full_env = dict(os.environ)
     full_env.update({"NO_COLOR": "1", "PYTHONIOENCODING": "utf-8", "TERM": "dumb", "COLUMNS": "200"})
-    if env:
-        full_env.update(env)
+    for key, value in (env or {}).items():
+        if value is None:
+            full_env.pop(key, None)
+        else:
+            full_env[key] = value
     if os.name == "nt":
         cmd = direct_command(cmd)
         shims = shim_dir()
         if shims:
             full_env["PATH"] = str(shims) + os.pathsep + full_env.get("PATH", "")
+    return cmd, full_env
+
+
+def run(cmd: list[str], timeout: int = 300, cwd: str | None = None, env: dict | None = None) -> ProcResult:
+    """Run a tool to completion. `env` values of None remove that variable from the child's environment."""
+    start = time.time()
+    cmd, full_env = _prepare(cmd, env)
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
                            timeout=timeout, cwd=cwd, env=full_env, stdin=subprocess.DEVNULL,
@@ -170,6 +182,78 @@ def run(cmd: list[str], timeout: int = 300, cwd: str | None = None, env: dict | 
         return ProcResult(-1, out, f"timed out after {timeout}s", time.time() - start, timed_out=True)
     except FileNotFoundError as e:
         return ProcResult(-2, "", str(e), time.time() - start)
+
+
+def _kill_tree(p: subprocess.Popen) -> None:
+    """Kill a child and everything it started (makers spawn their own helpers)."""
+    if p.poll() is not None:
+        return
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True,
+                       creationflags=NO_WINDOW, check=False)
+    else:
+        try:
+            os.killpg(p.pid, 9)
+        except OSError:
+            pass
+    try:
+        p.wait(10)
+    except subprocess.TimeoutExpired:
+        p.kill()
+
+
+def stream(cmd: list[str], *, input_text: str = "", timeout: int = 900, cwd: str | None = None,
+           env: dict | None = None, cancel: threading.Event | None = None,
+           on_line: Callable[[str], None] | None = None) -> ProcResult:
+    """Run a long child process: write `input_text` to its stdin, hand each stdout line to `on_line` as it
+    arrives, and kill the whole process tree on timeout or when `cancel` is set."""
+    start = time.time()
+    cmd, full_env = _prepare(cmd, env)
+    try:
+        p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             text=True, encoding="utf-8", errors="replace", cwd=cwd, env=full_env,
+                             creationflags=NO_WINDOW, start_new_session=os.name != "nt")
+    except OSError as e:
+        return ProcResult(-2, "", str(e), time.time() - start)
+    pin, pout, perr = p.stdin, p.stdout, p.stderr
+    assert pin is not None and pout is not None and perr is not None
+    out: list[str] = []
+    err: list[str] = []
+
+    def feed() -> None:
+        try:
+            pin.write(input_text)
+            pin.close()
+        except OSError:
+            pass  # the child exited before reading its input; its exit code says why
+
+    def read_out() -> None:
+        for line in pout:
+            out.append(line)
+            if on_line:
+                on_line(line.rstrip("\r\n"))
+
+    threads = [threading.Thread(target=f, daemon=True) for f in (feed, read_out, lambda: err.extend(perr))]
+    for t in threads:
+        t.start()
+    timed_out = cancelled = False
+    while p.poll() is None:
+        if cancel is not None and cancel.wait(0.25):
+            cancelled = True
+        elif cancel is None:
+            time.sleep(0.25)
+        if time.time() - start > timeout:
+            timed_out = True
+        if cancelled or timed_out:
+            _kill_tree(p)
+            break
+    for t in threads:
+        t.join(5)
+    for f in (pout, perr):
+        f.close()
+    stderr = "".join(err) + (f"\ntimed out after {timeout}s" if timed_out else "")
+    rc = -1 if timed_out or cancelled else p.returncode
+    return ProcResult(rc, "".join(out), stderr, time.time() - start, timed_out=timed_out, cancelled=cancelled)
 
 
 def load_json(text_or_path: str | Path) -> object | None:

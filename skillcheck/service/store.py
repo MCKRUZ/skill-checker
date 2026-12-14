@@ -37,6 +37,12 @@ CREATE TABLE IF NOT EXISTS installs (
     version_id TEXT NOT NULL, target_path TEXT NOT NULL, backup_path TEXT NOT NULL DEFAULT '',
     verdict TEXT NOT NULL, digest TEXT NOT NULL, installed_at TEXT NOT NULL, removed_at TEXT
 );
+CREATE TABLE IF NOT EXISTS makes (
+    id TEXT PRIMARY KEY, skill_id TEXT REFERENCES skills(id) ON DELETE CASCADE, maker TEXT NOT NULL,
+    mode TEXT NOT NULL, from_version_id TEXT, to_version_id TEXT, status TEXT NOT NULL, job_id TEXT NOT NULL,
+    summary TEXT NOT NULL DEFAULT '', error TEXT NOT NULL DEFAULT '', cost_usd REAL, log_path TEXT NOT NULL DEFAULT '',
+    started_at TEXT NOT NULL, finished_at TEXT
+);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL);
 """
 

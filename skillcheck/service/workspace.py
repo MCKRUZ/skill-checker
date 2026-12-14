@@ -124,6 +124,19 @@ class Workspace:
             imported.append(self.skill(sid))
         return imported
 
+    def create_made(self, name: str, folder: Path, description: str, maker_id: str, note: str) -> dict:
+        """Register a skill a maker wrote from a description."""
+        sid = new_id("sk")
+        ts = now()
+        loaded = load_skill(folder, folder.parent)
+        self.store.insert("skills", {"id": sid, "name": loaded.name or name,
+                                     "description": str(loaded.frontmatter.get("description") or "")[:2000],
+                                     "origin_type": "made", "origin_ref": f"made:{sid}",
+                                     "origin": {"type": "made", "maker": maker_id, "request": description[:4000]},
+                                     "stage": "imported", "created_at": ts, "updated_at": ts})
+        self.add_version(sid, folder, created_by=maker_id, note=note)
+        return self.skill(sid)
+
     def add_version(self, skill_id: str, src_dir: Path, created_by: str, note: str = "",
                     parent_id: str | None = None) -> dict:
         row = self.store.one("SELECT COALESCE(MAX(number), 0) AS n FROM versions WHERE skill_id = ?", skill_id)

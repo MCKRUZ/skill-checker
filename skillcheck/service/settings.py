@@ -19,10 +19,13 @@ DEFAULTS: dict[str, Any] = {
     "max_improve_attempts": 2,
     "maker": "claude-improver",   # default maker for Make & improve
     "maker_model": "",            # empty = the claude CLI's own default
+    "maker_timeout": 900,         # seconds a maker may run
+    "maker_budget_usd": 1.0,      # spending cap per maker run (claude --max-budget-usd)
 }
 
 BOOLS = {"llm", "live", "upload", "auto_improve"}
-INTS = {"workers": (1, 16), "timeout": (30, 3600), "max_improve_attempts": (0, 5)}
+INTS = {"workers": (1, 16), "timeout": (30, 3600), "max_improve_attempts": (0, 5), "maker_timeout": (60, 7200)}
+FLOATS = {"maker_budget_usd": (0.05, 25.0)}
 
 
 class Settings:
@@ -53,6 +56,11 @@ class Settings:
             if not isinstance(value, int) or isinstance(value, bool) or not lo <= value <= hi:
                 raise ApiError(f"{key} must be a whole number from {lo} to {hi}")
             return value
+        if key in FLOATS:
+            lo, hi = FLOATS[key]
+            if not isinstance(value, (int, float)) or isinstance(value, bool) or not lo <= value <= hi:
+                raise ApiError(f"{key} must be a number from {lo} to {hi}")
+            return float(value)
         if key == "skip":
             if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
                 raise ApiError("skip must be a list of tool ids")
