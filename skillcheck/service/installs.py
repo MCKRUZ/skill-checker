@@ -74,6 +74,8 @@ class Installs:
             allowed, reason = "no", f"The skill folder name {name!r} isn't safe to install"
         elif not check:
             allowed, reason = "no", "Check this version before installing it"
+        elif digest(source) != version["digest"]:
+            allowed, reason = "no", "This version's files changed after it was checked; import or check it again"
         elif verdict == "BLOCK":
             allowed, reason = "no", "Blocked skills are never installed"
         elif verdict == "PASS":
@@ -122,6 +124,8 @@ class Installs:
             raise ApiError(f"{target} appeared during the install and was left alone{kept}") from None
         try:
             copy_skill(self.workspace.version_dir(version), target, claimed=True)
+            if digest(target) != version["digest"]:
+                raise ApiError("The files changed during the install, so nothing was installed")
         except BaseException:
             # Our own half-written copy goes; whatever was there before comes back.
             shutil.rmtree(target, ignore_errors=True)
