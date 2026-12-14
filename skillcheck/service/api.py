@@ -163,6 +163,9 @@ class Service:
 
     def skills_remove(self, p: dict) -> dict:
         self._free(need(p, "skill_id"))
+        if self.installs.holds_a_way_back(p["skill_id"]):
+            raise ApiError("This skill is installed, or an install of it can still be restored. Uninstall it "
+                           "first, so the folder it replaced is put back.")
         self.workspace.remove(p["skill_id"])
         return {"removed": p["skill_id"]}
 

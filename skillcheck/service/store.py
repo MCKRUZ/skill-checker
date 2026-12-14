@@ -35,7 +35,8 @@ CREATE TABLE IF NOT EXISTS pipelines (
 CREATE TABLE IF NOT EXISTS installs (
     id TEXT PRIMARY KEY, skill_id TEXT NOT NULL REFERENCES skills(id) ON DELETE CASCADE,
     version_id TEXT NOT NULL, target_path TEXT NOT NULL, backup_path TEXT NOT NULL DEFAULT '',
-    verdict TEXT NOT NULL, digest TEXT NOT NULL, installed_at TEXT NOT NULL, removed_at TEXT
+    verdict TEXT NOT NULL, digest TEXT NOT NULL, installed_at TEXT NOT NULL, removed_at TEXT,
+    replaces_id TEXT
 );
 CREATE TABLE IF NOT EXISTS makes (
     id TEXT PRIMARY KEY, skill_id TEXT REFERENCES skills(id) ON DELETE CASCADE, maker TEXT NOT NULL,
@@ -79,6 +80,11 @@ class Store:
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute("PRAGMA foreign_keys=ON")
         self._db.executescript(SCHEMA)
+        # Columns added after a table was first created.
+        for table, column, decl in (("installs", "replaces_id", "TEXT"),):
+            cols = {r[1] for r in self._db.execute(f"PRAGMA table_info({table})")}
+            if column not in cols:
+                self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
 
     def close(self) -> None:
         with self._lock:

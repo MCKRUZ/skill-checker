@@ -4,6 +4,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from skillcheck.adapters import ALL_ADAPTERS
@@ -107,6 +108,71 @@ class InstallsTest(unittest.TestCase):
         self.assertEqual([m["id"] for m in self.service.installs.list()["managed"]], [second["id"]])
         self.service.installs.uninstall(second["id"])
         self.assertEqual((self.target() / "SKILL.md").read_text(encoding="utf-8"), SKILL_MD)
+
+    def new_version(self, extra: str) -> dict:
+        (self.src / "SKILL.md").write_text(SKILL_MD + extra, encoding="utf-8")
+        self.service.workspace.import_source(str(self.src))
+        v = self.service.workspace.latest_version(self.skill["id"])
+        self.checked("PASS", v)
+        return v
+
+    def active(self) -> list[str]:
+        return [m["id"] for m in self.service.installs.list()["managed"]]
+
+    def test_uninstalling_step_by_step_ends_with_the_users_own_folder(self):
+        # The user's folder must stay reachable however many versions were installed over it.
+        self.target().mkdir(parents=True)
+        (self.target() / "SKILL.md").write_text("the user's own tidy skill\n", encoding="utf-8")
+        self.checked("PASS")
+        first = self.service.installs.install(self.version["id"])
+        second = self.service.installs.install(self.new_version("Second.\n")["id"])
+
+        self.service.installs.uninstall(second["id"])
+        self.assertEqual((self.target() / "SKILL.md").read_text(encoding="utf-8"), SKILL_MD)
+        self.assertEqual(self.active(), [first["id"]])
+
+        self.service.installs.uninstall(first["id"])
+        self.assertEqual((self.target() / "SKILL.md").read_text(encoding="utf-8"), "the user's own tidy skill\n")
+        self.assertEqual(self.active(), [])
+
+    def test_a_failed_copy_puts_the_users_folder_back(self):
+        self.target().mkdir(parents=True)
+        (self.target() / "SKILL.md").write_text("the user's own tidy skill\n", encoding="utf-8")
+        self.checked("PASS")
+
+        def broken_copy(src, dest):
+            dest.mkdir(parents=True)
+            (dest / "half.md").write_text("half", encoding="utf-8")
+            raise OSError("disk full")
+
+        with mock.patch("skillcheck.service.installs.copy_skill", broken_copy):
+            with self.assertRaises(OSError):
+                self.service.installs.install(self.version["id"])
+
+        self.assertEqual(sorted(p.name for p in self.target().iterdir()), ["SKILL.md"])
+        self.assertEqual((self.target() / "SKILL.md").read_text(encoding="utf-8"), "the user's own tidy skill\n")
+        self.assertEqual(self.active(), [])
+
+    def test_an_installed_skill_cannot_be_removed_from_the_app(self):
+        self.checked("PASS")
+        self.service.installs.install(self.version["id"])
+        with self.assertRaises(ApiError):
+            self.service.skills_remove({"skill_id": self.skill["id"]})
+
+    def test_a_skill_whose_install_another_install_replaced_cannot_be_removed(self):
+        # Its install record still holds the way back to whatever was in the folder before.
+        self.checked("PASS")
+        self.service.installs.install(self.version["id"])
+        other_src = self.tmp / "src2" / "tidy"
+        other_src.mkdir(parents=True)
+        (other_src / "SKILL.md").write_text(SKILL_MD + "Other.\n", encoding="utf-8")
+        other = self.service.workspace.import_source(str(other_src))[0]
+        other_v = self.service.workspace.latest_version(other["id"])
+        self.checked("PASS", other_v)
+        self.service.installs.install(other_v["id"])
+
+        with self.assertRaises(ApiError):
+            self.service.skills_remove({"skill_id": self.skill["id"]})
 
     def test_list_shows_other_skills_in_the_folder(self):
         (self.root / "someone-elses").mkdir(parents=True)

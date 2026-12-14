@@ -92,11 +92,14 @@ class Installs:
 
     # ------------------------------------------------------------------ actions
     def install(self, version_id: str, override: bool = False) -> dict:
+        """Copy a checked version into the install root. Whatever is there is moved to backups first; if it was
+        one of our installs, the new install records that it replaced it, so uninstalling undoes one step."""
         plan = self.preview(version_id)
         if plan["allowed"] == "no" or (plan["allowed"] == "override" and not override):
             raise ApiError(plan["reason"])
         version = self.workspace.version(version_id)
         target = Path(plan["target_path"])
+        replaced = plan["replaces_install"]
         install_id = new_id("in")
         backup = ""
         if plan["exists"]:
@@ -104,18 +107,28 @@ class Installs:
             backup_dir.mkdir(parents=True)
             shutil.move(str(target), str(backup_dir / target.name))
             backup = str(backup_dir / target.name)
-            if plan["replaces_install"]:
-                self.store.update("installs", plan["replaces_install"]["id"], {"removed_at": now()})
         target.parent.mkdir(parents=True, exist_ok=True)
-        copy_skill(self.workspace.version_dir(version), target)
+        try:
+            copy_skill(self.workspace.version_dir(version), target)
+        except BaseException:
+            # Our own half-written copy goes; whatever was there before comes back.
+            shutil.rmtree(target, ignore_errors=True)
+            if backup:
+                shutil.move(backup, str(target))
+            raise
+        if replaced:
+            self.store.update("installs", replaced["id"], {"removed_at": now()})
         row = self.store.insert("installs", {"id": install_id, "skill_id": version["skill_id"],
                                              "version_id": version_id, "target_path": str(target),
                                              "backup_path": backup, "verdict": plan["verdict"],
-                                             "digest": digest(target), "installed_at": now()})
+                                             "digest": digest(target), "installed_at": now(),
+                                             "replaces_id": replaced["id"] if replaced else None})
         self.store.update("skills", version["skill_id"], {"stage": "installed", "updated_at": now()})
         return row
 
     def uninstall(self, install_id: str) -> dict:
+        """Undo one install: move our copy to backups and put back what it replaced. If that was an earlier
+        install of ours, it becomes the active install again, still holding the way back to what came before."""
         row = self.store.one("SELECT * FROM installs WHERE id = ?", install_id)
         if not row or row["removed_at"]:
             raise ApiError("That install isn't active")
@@ -131,7 +144,24 @@ class Installs:
             shutil.move(row["backup_path"], str(target))
             restored = str(target)
         self.store.update("installs", install_id, {"removed_at": now()})
-        check = self.checks.latest_for_version(row["version_id"])
-        stage = STAGE_FOR_VERDICT.get(check["verdict"], "needs_review") if check else "imported"
-        self.store.update("skills", row["skill_id"], {"stage": stage, "updated_at": now()})
-        return {"uninstalled": install_id, "moved_to": removed_to, "restored": restored}
+        previous = self.store.one("SELECT * FROM installs WHERE id = ?", row["replaces_id"]) \
+            if row["replaces_id"] and restored else None
+        if previous:
+            self.store.update("installs", previous["id"], {"removed_at": None})
+            self.store.update("skills", previous["skill_id"], {"stage": "installed", "updated_at": now()})
+        if not previous or previous["skill_id"] != row["skill_id"]:
+            check = self.checks.latest_for_version(row["version_id"])
+            stage = STAGE_FOR_VERDICT.get(check["verdict"], "needs_review") if check else "imported"
+            self.store.update("skills", row["skill_id"], {"stage": stage, "updated_at": now()})
+        return {"uninstalled": install_id, "moved_to": removed_to, "restored": restored,
+                "reactivated": previous["id"] if previous else ""}
+
+    def holds_a_way_back(self, skill_id: str) -> bool:
+        """Whether any install of this skill is active, or could become active again by undoing later installs.
+        Removing such a skill would drop the record of where the folder it replaced was backed up."""
+        row = self.store.one(
+            "WITH RECURSIVE chain(id, replaces_id) AS ("
+            " SELECT id, replaces_id FROM installs WHERE removed_at IS NULL"
+            " UNION SELECT i.id, i.replaces_id FROM installs i JOIN chain c ON i.id = c.replaces_id)"
+            " SELECT COUNT(*) AS n FROM installs WHERE skill_id = ? AND id IN (SELECT id FROM chain)", skill_id)
+        return bool(row and row["n"])
