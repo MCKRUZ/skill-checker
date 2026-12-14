@@ -152,7 +152,9 @@ class ProcResult:
     cancelled: bool = False
 
 
-def _prepare(cmd: list[str], env: dict | None) -> tuple[list[str], dict]:
+def _prepare(cmd: list[str], env: dict | None, shims: bool = True) -> tuple[list[str], dict]:
+    """The command and environment a child starts with. `shims` puts the batch-file shims first on PATH, for
+    tools that start other tools by name."""
     full_env = dict(os.environ)
     full_env.update({"NO_COLOR": "1", "PYTHONIOENCODING": "utf-8", "TERM": "dumb", "COLUMNS": "200"})
     for key, value in (env or {}).items():
@@ -162,9 +164,9 @@ def _prepare(cmd: list[str], env: dict | None) -> tuple[list[str], dict]:
             full_env[key] = value
     if os.name == "nt":
         cmd = direct_command(cmd)
-        shims = shim_dir()
-        if shims:
-            full_env["PATH"] = str(shims) + os.pathsep + full_env.get("PATH", "")
+        folder = shim_dir() if shims else None
+        if folder:
+            full_env["PATH"] = str(folder) + os.pathsep + full_env.get("PATH", "")
     return cmd, full_env
 
 
@@ -223,10 +225,11 @@ def _batch_refusal(cmd: list[str]) -> str | None:
     return None
 
 
-def run(cmd: list[str], timeout: int = 300, cwd: str | None = None, env: dict | None = None) -> ProcResult:
+def run(cmd: list[str], timeout: int = 300, cwd: str | None = None, env: dict | None = None,
+        shims: bool = True) -> ProcResult:
     """Run a tool to completion. `env` values of None remove that variable from the child's environment."""
     start = time.time()
-    cmd, full_env = _prepare(cmd, env)
+    cmd, full_env = _prepare(cmd, env, shims)
     refusal = _batch_refusal(cmd)
     if refusal:
         return ProcResult(-3, "", refusal, 0.0)
@@ -261,12 +264,12 @@ def _kill_tree(p: subprocess.Popen) -> None:
 
 
 def stream(cmd: list[str], *, input_text: str = "", timeout: int = 900, cwd: str | None = None,
-           env: dict | None = None, cancel: threading.Event | None = None,
+           env: dict | None = None, shims: bool = True, cancel: threading.Event | None = None,
            on_line: Callable[[str], None] | None = None) -> ProcResult:
     """Run a long child process: write `input_text` to its stdin, hand each stdout line to `on_line` as it
     arrives, and kill the whole process tree on timeout or when `cancel` is set."""
     start = time.time()
-    cmd, full_env = _prepare(cmd, env)
+    cmd, full_env = _prepare(cmd, env, shims)
     refusal = _batch_refusal(cmd)
     if refusal:
         return ProcResult(-3, "", refusal, 0.0)

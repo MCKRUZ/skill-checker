@@ -20,15 +20,19 @@ SE_SCANNER_OVERRIDES = {"SKILLEVALUATOR_BANDIT_PATH": "bandit", "SKILLEVALUATOR_
                         "SKILLEVALUATOR_SKILLSPECTOR_PATH": "skillspector"}
 
 
-def skillevaluator_env(skill_dir: str | None = None) -> dict[str, str]:
-    """Point SkillEvaluator's nested scanners at the shims that run them through their python. The shims are
-    batch files, which cmd.exe parses, so they are not used for a skill whose path or file names contain cmd.exe
-    syntax: SkillEvaluator then starts its scanners directly."""
+def skillevaluator_launch(skill_dir: str) -> dict:
+    """`run()` keyword arguments for SkillEvaluator: its *_PATH variables point its nested scanners at the shims
+    that run them through their python, and the shim folder goes first on PATH for scanners it looks up by name.
+    The shims are batch files, which cmd.exe parses, so neither is used for a skill whose path or file names
+    contain cmd.exe syntax: SkillEvaluator then starts its scanners directly."""
+    if tree_has_cmd_syntax(skill_dir):
+        return {"env": {}, "shims": False}
     folder = shim_dir() if os.name == "nt" else None
-    if not folder or (skill_dir and tree_has_cmd_syntax(skill_dir)):
-        return {}
-    return {var: str(folder / f"{name}.cmd") for var, name in SE_SCANNER_OVERRIDES.items()
-            if os.environ.get(var) is None and (folder / f"{name}.cmd").is_file()}
+    if not folder:
+        return {"env": {}, "shims": True}
+    return {"env": {var: str(folder / f"{name}.cmd") for var, name in SE_SCANNER_OVERRIDES.items()
+                    if os.environ.get(var) is None and (folder / f"{name}.cmd").is_file()},
+            "shims": True}
 
 
 QUALITY_CHECK_CATEGORY = {"quality_discoverability": "discoverability", "quality_efficiency": "efficiency",
@@ -126,7 +130,7 @@ class SkillEvaluatorT1(Adapter):
         cmd = [self.binary(), "tier1", skill.path, "-r", "json", "-o", str(outdir)]
         if not ctx.llm:
             cmd.append("--no-llm")
-        res = run(cmd, timeout=max(ctx.timeout, 600), env=skillevaluator_env(skill.path))
+        res = run(cmd, timeout=max(ctx.timeout, 600), **skillevaluator_launch(skill.path))
         reports = list(outdir.rglob("*tier1*.json")) or list(outdir.rglob("*.json"))
         data = load_json(reports[0]) if reports else None
         if not isinstance(data, dict):
@@ -182,11 +186,12 @@ class SkillEvaluatorT2(Adapter):
     def run(self, skill: Skill, ctx: Context) -> ToolRun:
         r = self.new_run()
         outdir = Path(tempfile.mkdtemp(prefix="se-t2-"))
-        env = skillevaluator_env(skill.path)
+        launch = skillevaluator_launch(skill.path)
         if not os.environ.get("SKILL_EVAL_EMBEDDING_PROVIDER"):
-            env["SKILL_EVAL_EMBEDDING_PROVIDER"] = "nv_build" if os.environ.get("NVIDIA_API_KEY") else "openai"
+            provider = "nv_build" if os.environ.get("NVIDIA_API_KEY") else "openai"
+            launch = {**launch, "env": {**launch["env"], "SKILL_EVAL_EMBEDDING_PROVIDER": provider}}
         res = run([self.binary(), "tier2", skill.path, "-r", "json", "-o", str(outdir)], timeout=max(ctx.timeout, 600),
-                  env=env)
+                  **launch)
         reports = list(outdir.rglob("*.json"))
         data = load_json(reports[0]) if reports else None
         if not isinstance(data, dict):

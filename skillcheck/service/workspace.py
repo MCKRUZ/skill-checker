@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import os
 import shutil
+from collections.abc import Iterator
 from pathlib import Path
 
 from ..models import Skill
@@ -23,13 +24,31 @@ def app_home() -> Path:
     return Path(os.environ.get("SKILLCHECK_HOME") or Path.home() / ".skillcheck").expanduser()
 
 
+def walk_skill(src: Path) -> Iterator[tuple[Path, Path, str]]:
+    """What a skill contains, as (relative path, path, kind) with kind 'dir', 'file' or 'skipped'. A folder comes
+    before its contents. Links (symlinks, junctions) are skipped, not entered, since they could point anywhere on
+    the machine; so are names that cmd.exe would read as commands. Copying and hashing both use this, so they
+    always agree on what a skill is."""
+    pending = [src]
+    while pending:
+        folder = pending.pop()
+        for p in sorted(folder.iterdir()):
+            if p.name in SKIP_DIRS:
+                continue
+            rel = p.relative_to(src)
+            if is_link(p) or has_cmd_syntax(p.name):
+                yield rel, p, "skipped"
+            elif p.is_dir():
+                yield rel, p, "dir"
+                pending.append(p)
+            elif p.is_file():
+                yield rel, p, "file"
+
+
 def digest(folder: Path) -> str:
     """Content hash of a skill folder (relative paths + bytes), used to spot unchanged re-imports."""
     h = hashlib.sha256()
-    for p in sorted(folder.rglob("*")):
-        rel = p.relative_to(folder)
-        if any(part in SKIP_DIRS for part in rel.parts) or not p.is_file() or p.is_symlink():
-            continue
+    for rel, p in sorted((rel, p) for rel, p, kind in walk_skill(folder) if kind == "file"):
         h.update(rel.as_posix().encode())
         h.update(b"\0")
         h.update(p.read_bytes())
@@ -38,25 +57,19 @@ def digest(folder: Path) -> str:
 
 
 def copy_skill(src: Path, dest: Path) -> list[str]:
-    """Copy a skill folder. Links (symlinks, junctions) are not followed or recreated, since they could point
-    anywhere on the machine, and names that cmd.exe would read as commands are not copied. Their paths are
-    returned so the caller can record them."""
+    """Copy a skill folder as `walk_skill` sees it into `dest`, which must not exist yet or be an empty folder
+    the caller made. The paths it skipped are returned so the caller can record them."""
     skipped: list[str] = []
-    dest.mkdir(parents=True, exist_ok=False)
-    pending = [src]
-    while pending:
-        folder = pending.pop()
-        for p in sorted(folder.iterdir()):
-            rel = p.relative_to(src)
-            if p.name in SKIP_DIRS:
-                continue
-            if is_link(p) or has_cmd_syntax(p.name):
-                skipped.append(rel.as_posix())
-            elif p.is_dir():
-                (dest / rel).mkdir()
-                pending.append(p)
-            elif p.is_file():
-                shutil.copy2(p, dest / rel)
+    dest.mkdir(parents=True, exist_ok=True)
+    if any(dest.iterdir()):
+        raise FileExistsError(f"Not an empty folder: {dest}")
+    for rel, p, kind in walk_skill(src):
+        if kind == "skipped":
+            skipped.append(rel.as_posix())
+        elif kind == "dir":
+            (dest / rel).mkdir()
+        else:
+            shutil.copy2(p, dest / rel)
     return skipped
 
 

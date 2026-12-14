@@ -58,6 +58,25 @@ class ReimportTest(unittest.TestCase):
         self.assertEqual(self.numbers(), [1, 2, 3])
         self.assertEqual((latest["created_by"], latest["parent_id"]), ("import", self.v1["id"]))
 
+    def test_an_unchanged_source_with_parts_the_copy_skips_adds_no_version(self):
+        src = self.tmp / "src2" / "notes"
+        src.mkdir(parents=True)
+        (src / "SKILL.md").write_text(SKILL_MD.replace("tidy", "notes"), encoding="utf-8")
+        (src / "R&D notes.md").write_text("not copied: cmd.exe would read the &", encoding="utf-8")
+        if os.name == "nt":
+            import _winapi
+            outside = self.tmp / "outside"
+            outside.mkdir()
+            (outside / "secret.txt").write_text("not part of the skill", encoding="utf-8")
+            _winapi.CreateJunction(str(outside), str(src / "docs"))
+        skill = self.ws.import_source(str(src))[0]
+
+        self.ws.import_source(str(src))
+        self.ws.import_source(str(src))
+
+        rows = self.service.store.all("SELECT number FROM versions WHERE skill_id = ?", skill["id"])
+        self.assertEqual(len(rows), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

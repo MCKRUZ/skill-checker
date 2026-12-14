@@ -115,6 +115,12 @@ class Installs:
             backup = str(backup_dir / target.name)
         target.parent.mkdir(parents=True, exist_ok=True)
         try:
+            target.mkdir()
+        except FileExistsError:
+            # Something else put a folder there after the preview. It isn't ours, so it stays as it is.
+            kept = f"; what was there before is in {backup}" if backup else ""
+            raise ApiError(f"{target} appeared during the install and was left alone{kept}") from None
+        try:
             copy_skill(self.workspace.version_dir(version), target)
         except BaseException:
             # Our own half-written copy goes; whatever was there before comes back.

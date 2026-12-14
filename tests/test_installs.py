@@ -141,7 +141,7 @@ class InstallsTest(unittest.TestCase):
         self.checked("PASS")
 
         def broken_copy(src, dest):
-            dest.mkdir(parents=True)
+            dest.mkdir(parents=True, exist_ok=True)
             (dest / "half.md").write_text("half", encoding="utf-8")
             raise OSError("disk full")
 
@@ -151,6 +151,24 @@ class InstallsTest(unittest.TestCase):
 
         self.assertEqual(sorted(p.name for p in self.target().iterdir()), ["SKILL.md"])
         self.assertEqual((self.target() / "SKILL.md").read_text(encoding="utf-8"), "the user's own tidy skill\n")
+        self.assertEqual(self.active(), [])
+
+    def test_a_folder_that_appears_during_the_install_is_left_alone(self):
+        # Another install (or the user) can put a folder there after the preview found none.
+        self.checked("PASS")
+        preview = self.service.installs.preview
+
+        def preview_then_folder_appears(version_id):
+            plan = preview(version_id)
+            self.target().mkdir(parents=True)
+            (self.target() / "SKILL.md").write_text("someone else's tidy skill\n", encoding="utf-8")
+            return plan
+
+        with mock.patch.object(self.service.installs, "preview", preview_then_folder_appears):
+            with self.assertRaises(ApiError):
+                self.service.installs.install(self.version["id"])
+
+        self.assertEqual((self.target() / "SKILL.md").read_text(encoding="utf-8"), "someone else's tidy skill\n")
         self.assertEqual(self.active(), [])
 
     def test_an_installed_skill_cannot_be_removed_from_the_app(self):

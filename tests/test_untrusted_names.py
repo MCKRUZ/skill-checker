@@ -5,8 +5,10 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from skillcheck.adapters.quality import skillevaluator_env
+from skillcheck.adapters.quality import skillevaluator_launch
+from skillcheck.runner import _prepare
 from skillcheck.service.workspace import copy_skill, safe_folder_name
 
 SKILL_MD = "---\nname: tidy\ndescription: Tidies lists.\n---\nSort the list.\n"
@@ -51,19 +53,45 @@ class CopySkillTest(unittest.TestCase):
 
 
 class SkillEvaluatorShimTest(unittest.TestCase):
-    def test_no_batch_shims_for_a_skill_whose_names_cmd_would_execute(self):
-        tmp = Path(tempfile.mkdtemp(prefix="skillcheck-se-"))
-        self.addCleanup(shutil.rmtree, tmp, True)
-        bad = tmp / "evil&calc"
-        bad.mkdir()
-        (bad / "SKILL.md").write_text(SKILL_MD, encoding="utf-8")
-        good = tmp / "tidy"
-        good.mkdir()
-        (good / "SKILL.md").write_text(SKILL_MD, encoding="utf-8")
-        (good / "x%PATH%.md").write_text("x", encoding="utf-8")
+    """SkillEvaluator finds the batch shims two ways: its *_PATH overrides, and the shim folder on PATH (for a
+    scanner not installed beside it). Neither may reach it for a skill with names cmd.exe would execute."""
 
-        self.assertEqual(skillevaluator_env(str(bad)), {})
-        self.assertEqual(skillevaluator_env(str(good)), {})
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp(prefix="skillcheck-se-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.shims = self.tmp / "shims"
+        self.shims.mkdir()
+        for name in ("bandit", "semgrep", "skillspector"):
+            (self.shims / f"{name}.cmd").write_text("@echo off\r\n", encoding="utf-8")
+        for target in ("skillcheck.runner.shim_dir", "skillcheck.adapters.quality.shim_dir"):
+            patcher = mock.patch(target, return_value=self.shims)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def _skill(self, folder: str, extra: str | None = None) -> str:
+        d = self.tmp / folder
+        d.mkdir()
+        (d / "SKILL.md").write_text(SKILL_MD, encoding="utf-8")
+        if extra:
+            (d / extra).write_text("x", encoding="utf-8")
+        return str(d)
+
+    def _child_env(self, skill_dir: str) -> dict:
+        _cmd, env = _prepare(["skillevaluator", "tier1", skill_dir], **skillevaluator_launch(skill_dir))
+        return env
+
+    @unittest.skipUnless(os.name == "nt", "the shims are Windows batch files")
+    def test_no_batch_shims_reach_skillevaluator_for_a_skill_whose_names_cmd_would_execute(self):
+        for skill_dir in (self._skill("evil&calc"), self._skill("tidy", "x%PATH%.md")):
+            env = self._child_env(skill_dir)
+            self.assertNotIn(str(self.shims), env["PATH"].split(os.pathsep), skill_dir)
+            self.assertFalse([k for k in env if k.startswith("SKILLEVALUATOR_")], skill_dir)
+
+    @unittest.skipUnless(os.name == "nt", "the shims are Windows batch files")
+    def test_a_safe_skill_still_gets_the_shims(self):
+        env = self._child_env(self._skill("pdf-forms"))
+        self.assertEqual(env["PATH"].split(os.pathsep)[0], str(self.shims))
+        self.assertEqual(env["SKILLEVALUATOR_SKILLSPECTOR_PATH"], str(self.shims / "skillspector.cmd"))
 
 
 if __name__ == "__main__":

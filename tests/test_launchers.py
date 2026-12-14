@@ -114,28 +114,36 @@ class SkillEvaluatorScannerTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, shims, True)
         for name in ("bandit", "skillspector"):
             (shims / f"{name}.cmd").write_text("@echo off\r\n", encoding="utf-8")
-        skill_dir = Path(tempfile.mkdtemp(prefix="se-skill-")) / "s"
-        skill_dir.mkdir()
-        (skill_dir / "SKILL.md").write_text("---\nname: s\ndescription: d\n---\n", encoding="utf-8")
-        self.addCleanup(shutil.rmtree, skill_dir.parent, True)
+        root = Path(tempfile.mkdtemp(prefix="se-skill-"))
+        self.addCleanup(shutil.rmtree, root, True)
         from skillcheck.adapters.base import Context
         from skillcheck.targets import load_skill
-        skill = load_skill(skill_dir, skill_dir.parent)
-        ctx = Context(out_dir=skill_dir.parent)
-        seen = []
 
-        def fake_run(cmd, timeout=300, cwd=None, env=None):
-            seen.append(env or {})
-            return ProcResult(1, "", "boom", 0.1)
+        def launches(folder: str) -> list[tuple[dict, bool]]:
+            skill_dir = root / folder
+            skill_dir.mkdir()
+            (skill_dir / "SKILL.md").write_text("---\nname: s\ndescription: d\n---\n", encoding="utf-8")
+            skill = load_skill(skill_dir, root)
+            seen = []
 
-        with mock.patch.object(quality, "shim_dir", return_value=shims), \
-                mock.patch.object(quality, "run", fake_run), mock.patch.object(live, "run", fake_run):
-            for cls in (quality.SkillEvaluatorT1, quality.SkillEvaluatorT2, live.SkillEvaluatorT3):
-                adapter = cls()
-                with mock.patch.object(cls, "binary", return_value="skillevaluator"):
-                    adapter.run(skill, ctx)
-        self.assertEqual(len(seen), 3)
-        for env in seen:
+            def fake_run(cmd, timeout=300, cwd=None, env=None, shims=True):
+                seen.append((env or {}, shims))
+                return ProcResult(1, "", "boom", 0.1)
+
+            with mock.patch.object(quality, "shim_dir", return_value=shims), \
+                    mock.patch.object(quality, "run", fake_run), mock.patch.object(live, "run", fake_run):
+                for cls in (quality.SkillEvaluatorT1, quality.SkillEvaluatorT2, live.SkillEvaluatorT3):
+                    with mock.patch.object(cls, "binary", return_value="skillevaluator"):
+                        cls().run(skill, Context(out_dir=root))
+            self.assertEqual(len(seen), 3)
+            return seen
+
+        for env, on_path in launches("s"):
+            self.assertTrue(on_path)
             self.assertEqual(env.get("SKILLEVALUATOR_BANDIT_PATH"), str(shims / "bandit.cmd"))
             self.assertEqual(env.get("SKILLEVALUATOR_SKILLSPECTOR_PATH"), str(shims / "skillspector.cmd"))
             self.assertNotIn("SKILLEVALUATOR_SEMGREP_PATH", env)    # no shim, so SkillEvaluator's own lookup
+        # A skill named so cmd.exe would run part of it: no shim reaches SkillEvaluator either way.
+        for env, on_path in launches("evil&calc"):
+            self.assertFalse(on_path)
+            self.assertFalse([k for k in env if k.startswith("SKILLEVALUATOR_")])
