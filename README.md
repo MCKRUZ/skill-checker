@@ -11,6 +11,34 @@ skillcheck check .\my-skill `
     --open
 ```
 
+## Desktop app
+
+`app/` is a Tauri 2 + Angular desktop app that runs the whole flow for many skills at once:
+
+1. **Find & import** a skill from a folder, a GitHub URL or your installed library, or write a new one with Claude.
+2. **Check & evaluate** with every scanner below (live progress, one merged report per version).
+3. **Make & improve**: on REVIEW, Claude rewrites a copy of the skill from the findings, and the new version is
+   checked again. The workflow stops when the score stops going up.
+4. **Install approved**: PASS installs into your skills folder; REVIEW needs an override and BLOCK never
+   installs. An existing folder is moved to `~/.skillcheck/backups`, never deleted, and put back on uninstall.
+
+Extra checkers and makers can be added without code as JSON recipes (Tool recipes page, or files in
+`~/.skillcheck/recipes`).
+
+The app's engine is this Python package: `skillcheck serve` speaks JSON lines to the Tauri shell. Data lives in
+`~/.skillcheck` (`SKILLCHECK_HOME` overrides it).
+
+Run it from source (Rust, Node and the `.venv` set up first):
+
+```powershell
+cd app; npm install; npx tauri dev
+```
+
+UI-only development against a browser: run `skillcheck serve --http 8765` with `SKILLCHECK_DEV_TOKEN=dev`, then
+`npm start` in `app/` and open http://localhost:4200.
+
+Python tests: `python -m unittest discover -s tests`. Angular tests: `npm test` in `app/`.
+
 ## Setup
 
 Windows (PowerShell, from this folder):

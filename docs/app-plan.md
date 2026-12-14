@@ -45,10 +45,12 @@ queue PASS for install approval.
 
 ## Tool recipes
 
-JSON files in `~/.skillcheck/recipes/` (only the app's own config, never from an imported skill).
-Fields: id, display, kind (security|quality|live|maker), argv list with placeholders (`{skill_dir}`, `{out_file}`,
-`{work_dir}`), output parser (`sarif` | `json` with a field mapping | `exit-code`), opt-in group, timeout.
-Run as an argv list, never through a shell.
+JSON files in `~/.skillcheck/recipes/` (only the app's own config, never from an imported skill), written by hand
+or on the Tool recipes page. Fields: `id`, `display`, `kind` (`security` | `quality` | `live` | `maker`), `argv`
+list, `parser`, `timeout`. Placeholders: `{skill_dir}`, `{skill_md}`, `{skill_name}`, `{out_file}`, and
+`{workdir}` for makers; any other brace text is passed through as written. Parsers: `sarif`, `json` (with
+`fields`, `severity_map`, `score`, `verdict`), `exit_code`, `lines`. A recipe can't reuse a built-in id. Run as an
+argv list, never through a shell.
 
 ## Build rules
 
@@ -69,3 +71,20 @@ Run as an argv list, never through a shell.
 ## Progress log
 
 * 2026-12-13 23:xx – Test encoding fix; git init with baseline commit 4b5f264; scanner install started; brief written.
+* 23:34 – SkillSpector runs on Windows; every child process starts with CREATE_NO_WINDOW (e6fe8fa).
+* 23:41 – Engine service (SQLite store, workspace, jobs, JSON-lines protocol, dev HTTP bridge) and the Tauri +
+  Angular shell (457d808).
+* 00:16 – Avast holds new `uv` launcher .exe files at start-up: uv tools now run through their env's python, and
+  PATH shims cover tools that other tools look up (b1b2c8e). Workflow board, skill pages, Find & import, Tools
+  and Settings pages (ed33d1c).
+* 00:25 – Make & improve: Claude maker (headless `claude -p`, tools limited to the working copy, no MCP, no user
+  plugins, budget cap), briefs that mark checker findings as untrusted data, the check → improve → re-check
+  workflow with its outcomes (570a714). Verified with a real run: overall 58 → 100 for $0.08.
+* 00:27 – Install approved: PASS installs, REVIEW/INCOMPLETE need an override, BLOCK never; an existing folder
+  is moved to backups and put back on uninstall (fd73ca2).
+* 00:35 – UI for improve, workflow runs, install and writing new skills; start-up recovery of interrupted work;
+  one job per skill at a time (2ba6605).
+* 00:39 – Tool recipes: checkers and makers from JSON files (7c03dca). 00:42 – SkillEvaluator's own bandit /
+  semgrep / skillspector go through the shims, which fixed a 10-minute hang (b10296b).
+* 00:48 – A partial check (one checker) no longer changes the verdict or stage, and its report says so
+  (7c67706, 51b907b). Install → backup → uninstall → restore checked in the UI against a scratch install root.
