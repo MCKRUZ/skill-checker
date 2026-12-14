@@ -11,6 +11,8 @@ import threading
 import time
 from pathlib import Path
 
+from skillcheck.runner import remove_tree
+
 ROOT = Path(__file__).resolve().parent.parent
 EXAMPLES = ROOT / "examples"
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
@@ -19,6 +21,7 @@ FAST_TOOLS = ["builtin-hygiene", "builtin-structure"]
 
 class EngineClient:
     def __init__(self, home: Path | None = None, env: dict | None = None) -> None:
+        self._own_home = home is None              # a home made here is removed again by close()
         self.home = home or Path(tempfile.mkdtemp(prefix="skillcheck-home-"))
         full_env = {**os.environ, "SKILLCHECK_HOME": str(self.home), "PYTHONUTF8": "1", "SKILLCHECK_OFFLINE": "1",
                     **(env or {})}
@@ -98,3 +101,6 @@ class EngineClient:
             self.proc.wait(timeout=15)
         except subprocess.TimeoutExpired:
             self.proc.kill()
+            self.proc.wait(timeout=15)
+        if self._own_home:
+            remove_tree(self.home)
