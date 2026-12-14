@@ -4,6 +4,7 @@ import { ActivityStore } from '../../core/activity.store';
 import { SkillSummary } from '../../core/models';
 import { SkillsStore } from '../../core/skills.store';
 import { AgoPipe, OutcomePipe, originLabel } from '../../shared/format';
+import { originTags } from '../../shared/origin-tags';
 import { ScoreMeter } from '../../shared/score-meter';
 import { VerdictBadge } from '../../shared/verdict-badge';
 
@@ -18,7 +19,13 @@ import { VerdictBadge } from '../../shared/verdict-badge';
         <span class="name">{{ s.name }}</span>
         <span class="ver faint">v{{ s.latest_version?.number }}</span>
       </div>
-      <div class="origin faint" [title]="s.origin_ref">{{ origin() }}</div>
+      @let t = tags();
+      <div class="tags" [title]="origin() + '\n' + s.origin_ref">
+        @if (t.where) {
+          <span class="tag where" [class.project]="t.whereKey !== 'global'">{{ t.where }}</span>
+        }
+        <span class="tag">{{ t.from }}</span>
+      </div>
       @if (s.description) {
         <p class="desc muted">{{ s.description }}</p>
       }
@@ -93,12 +100,31 @@ import { VerdictBadge } from '../../shared/verdict-badge';
       font-size: 11.5px;
       font-variant-numeric: tabular-nums;
     }
-    .origin {
-      font-size: 11.5px;
+    .tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 4px;
+    }
+    .tag {
+      font-size: 11px;
+      line-height: 1.5;
+      padding: 0 6px;
+      border-radius: var(--radius-sm);
+      background: var(--hover);
+      color: var(--ink-2);
+      max-width: 100%;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      margin-top: 1px;
+    }
+    .tag.where {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .tag.where.project {
+      background: var(--press);
+      color: var(--ink);
     }
     .desc {
       margin: 8px 0 0;
@@ -164,6 +190,7 @@ export class SkillCard {
   private readonly activity = inject(ActivityStore);
   private readonly store = inject(SkillsStore);
   protected readonly origin = computed(() => originLabel(this.skill().origin));
+  protected readonly tags = computed(() => originTags(this.skill().origin));
   protected readonly progress = computed(() => this.activity.checkFor(this.skill().id));
   protected readonly job = computed(() => this.activity.jobFor(this.skill().id));
   protected readonly queued = computed(() => !!this.activity.queuedIn(this.skill().id));

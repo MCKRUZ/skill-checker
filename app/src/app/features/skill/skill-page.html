@@ -13,7 +13,7 @@
             <span class="faint">{{ pl.status | outcome }}</span>
           }
         </div>
-        <p class="origin" [title]="s.origin_ref">{{ origin() }}</p>
+        <p class="origin" [title]="s.origin_ref">{{ placeLine() }}{{ origin() }}</p>
         @if (s.description) {
           <p class="desc">{{ s.description }}</p>
         }

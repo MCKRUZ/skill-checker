@@ -103,9 +103,13 @@ def load_skill(skill_dir: Path, root: Path, source: dict | None = None) -> Skill
     text = skill_md.read_text(encoding="utf-8", errors="replace")
     fm, body = parse_frontmatter(text)
     files = []
-    for p in sorted(skill_dir.rglob("*")):
-        if p.is_file() and not any(part in SKIP_DIRS for part in p.relative_to(skill_dir).parts):
-            files.append(p.relative_to(skill_dir).as_posix())
+    # Skipped folders are never entered (a node_modules can be large or unreadable), and an unreadable folder
+    # elsewhere is left out rather than failing the whole listing.
+    for dirpath, dirnames, filenames in os.walk(skill_dir, onerror=lambda _e: None):
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+        base = Path(dirpath).relative_to(skill_dir)
+        files += [(base / f).as_posix() for f in filenames]
+    files.sort()
     name = str(fm.get("name") or skill_dir.name)
     try:
         rel = skill_dir.relative_to(root).as_posix()

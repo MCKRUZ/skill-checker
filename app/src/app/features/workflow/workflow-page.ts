@@ -4,6 +4,7 @@ import { ActivityStore } from '../../core/activity.store';
 import { SkillSummary, Stage } from '../../core/models';
 import { Notifier } from '../../core/notifier';
 import { SkillsStore } from '../../core/skills.store';
+import { fromOptions, matches, whereOptions } from './board-filter';
 import { SkillCard } from './skill-card';
 
 interface Column {
@@ -55,14 +56,19 @@ export class WorkflowPage {
   protected readonly activity = inject(ActivityStore);
   private readonly notify = inject(Notifier);
   protected readonly filter = signal('');
+  protected readonly where = signal('');
+  protected readonly from = signal('');
   protected readonly busy = signal(false);
 
+  protected readonly whereChoices = computed(() => whereOptions(this.store.skills()));
+  protected readonly fromChoices = computed(() => fromOptions(this.store.skills()));
+  protected readonly filtered = computed(
+    () => !!(this.filter().trim() || this.where() || this.from()),
+  );
+
   protected readonly visible = computed(() => {
-    const q = this.filter().trim().toLowerCase();
-    const all = this.store.skills();
-    return q
-      ? all.filter((s) => `${s.name} ${s.description} ${s.origin_ref}`.toLowerCase().includes(q))
-      : all;
+    const f = { text: this.filter(), where: this.where(), from: this.from() };
+    return this.store.skills().filter((s) => matches(s, f));
   });
 
   protected readonly columns = computed(() =>
@@ -79,8 +85,9 @@ export class WorkflowPage {
       .join(' '),
   );
 
+  /** The bulk buttons act on what the board shows, so a filter limits how much they start. */
   protected readonly waiting = computed(() =>
-    this.store.skills().filter((s) => s.stage === 'imported' && !this.activity.busy(s.id)),
+    this.visible().filter((s) => s.stage === 'imported' && !this.activity.busy(s.id)),
   );
 
   /** Skills the workflow can still move forward: not yet checked, or checked and in need of work. */
@@ -119,10 +126,10 @@ export class WorkflowPage {
   }
 
   protected async importLibrary(): Promise<void> {
-    await this.store.import('library');
+    await this.store.import('claude-code');
     this.notify.info(
-      'Importing your skills library',
-      'Each skill is copied into the workspace; the originals are not changed.',
+      'Importing every skill Claude Code can load',
+      'Your skills folder, enabled plugins and your projects. Each skill is copied into the workspace; the originals are not changed.',
     );
   }
 }

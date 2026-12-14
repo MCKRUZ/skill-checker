@@ -24,8 +24,8 @@ interface QuickSource {
 const QUICK: readonly QuickSource[] = [
   {
     label: 'My Claude Code skills',
-    source: 'library',
-    hint: 'Everything in your skills folder (read only)',
+    source: 'claude-code',
+    hint: 'Your skills folder, enabled plugins and your projects (read only)',
   },
   {
     label: 'Anthropic skills',

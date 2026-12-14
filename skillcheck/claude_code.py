@@ -1,0 +1,224 @@
+"""Every skill Claude Code can load on this machine, each labelled with where it applies and where it came from.
+
+Claude Code reads skills from three kinds of place:
+
+  * the personal folder, ~/.claude/skills/<name>: loaded in every project. A skill there is the user's own
+    folder, a link into ~/.agents/skills made by a skill-pack installer (~/.agents/.skill-lock.json names the
+    repo), a skill synced from the Claude.ai account (synced/<account>/<name>), or a link into a project;
+  * enabled plugins: <plugin>/skills/<name>, plus the folders the plugin's manifest lists under "skills", or a
+    SKILL.md at the plugin root when it has neither. A user-scope plugin applies everywhere; one installed for
+    a project applies there only. Disabled plugins are skipped, since Claude Code does not load them. Plugins
+    synced from the Claude.ai account live apart, under ~/.claude/plugins/synced, and are on unless turned off;
+  * projects, <project>/.claude/skills/<name>: loaded only in that project. The projects are the ones Claude
+    Code has opened (~/.claude.json), less the home folder (its skills folder is the personal one) and Claude
+    Code's session worktrees, which are copies of their project.
+
+A skill reachable two ways (a personal link into a project's skills folder) is listed once, for the wider reach.
+Only these folders are read; nothing is searched recursively.
+"""
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .runner import is_link
+
+SOURCE = "claude-code"
+
+
+@dataclass(frozen=True)
+class Found:
+    path: Path                  # the folder holding SKILL.md, as Claude Code reaches it
+    rel: str                    # its path inside the place it was found
+    ref: str                    # stable identity: <personal folder>#<rel>, plugin:<id>#<rel>, project:<key>#<rel>
+    origin: dict = field(default_factory=dict)    # applies, via, and project / plugin / repo / linked_from
+
+
+def real_key(p: Path) -> str:
+    return os.path.normcase(os.path.realpath(p))
+
+
+def project_key(p: Path) -> str:
+    return os.path.normcase(str(Path(p).resolve()))
+
+
+def _read_json(path: Path) -> dict:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _skill_folders(folder: Path) -> list[Path]:
+    """`folder` itself if it is a skill, else its non-hidden children that are (one level, links followed)."""
+    if (folder / "SKILL.md").is_file():
+        return [folder]
+    try:
+        children = sorted(folder.iterdir())
+    except OSError:
+        return []
+    return [c for c in children if not c.name.startswith(".") and (c / "SKILL.md").is_file()]
+
+
+def _inside(path: str, folder: str) -> bool:
+    return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
+
+
+def _in_worktree(p: Path) -> bool:
+    parts = [x.lower() for x in p.parts]
+    return any(a == ".claude" and b == "worktrees" for a, b in zip(parts, parts[1:]))
+
+
+def projects(home: Path) -> list[Path]:
+    """The project folders Claude Code has opened that still exist, each once."""
+    found: dict[str, Path] = {}
+    home_key = real_key(home)
+    for raw in _read_json(home / ".claude.json").get("projects") or {}:
+        p = Path(raw)
+        if not p.is_dir():
+            continue
+        p = p.resolve()
+        key = real_key(p)
+        if key != home_key and not _in_worktree(p) and key not in found:
+            found[key] = p
+    return list(found.values())
+
+
+def _personal(home: Path, project_list: list[Path], seen: set[str]) -> list[Found]:
+    root = home / ".claude" / "skills"
+    if not root.is_dir():
+        return []
+    lock = _read_json(home / ".agents" / ".skill-lock.json").get("skills") or {}
+    packs = real_key(home / ".agents" / "skills")
+    out: list[Found] = []
+    for child in sorted(root.iterdir()):
+        if child.name.startswith("."):
+            continue
+        if child.name == "synced" and not (child / "SKILL.md").is_file():
+            for account in sorted(c for c in child.iterdir() if c.is_dir()):
+                for s in _skill_folders(account):
+                    out.append(_personal_found(root, s, {"applies": "global", "via": "claude_ai"}, seen))
+            continue
+        if not (child / "SKILL.md").is_file():
+            continue
+        labels: dict = {"applies": "global", "via": "own"}
+        if is_link(child):
+            target = real_key(child)
+            owner = next((p for p in project_list if _inside(target, real_key(p))), None)
+            if _inside(target, packs):
+                repo = (lock.get(child.name) or lock.get(Path(target).name) or {}).get("source")
+                labels = {"applies": "global", "via": "pack", **({"repo": repo} if repo else {})}
+            elif owner:
+                labels = {"applies": "global", "via": "project_link", "linked_from": str(owner)}
+            else:
+                labels = {"applies": "global", "via": "link", "linked_to": os.path.realpath(child)}
+        out.append(_personal_found(root, child, labels, seen))
+    return out
+
+
+def _personal_found(root: Path, folder: Path, labels: dict, seen: set[str]) -> Found:
+    """The ref is the one an import of the personal folder by its path (or as 'library') gives, so a skill
+    imported that way keeps its history."""
+    seen.add(real_key(folder))
+    rel = folder.relative_to(root).as_posix()
+    return Found(path=folder, rel=rel, ref=f"{root}#{rel}", origin=labels)
+
+
+def _plugin_folders(install: Path) -> list[Path]:
+    """The skill folders of one installed plugin, per Claude Code's plugin rules."""
+    listed = _read_json(install / ".claude-plugin" / "plugin.json").get("skills")
+    paths = [listed] if isinstance(listed, str) else [p for p in listed or [] if isinstance(p, str)]
+    folders: list[Path] = []
+    if (install / "skills").is_dir():
+        folders += _skill_folders(install / "skills")
+    for p in paths:
+        folders += _skill_folders(Path(os.path.normpath(install / p)))
+    if not folders and not paths and not (install / "skills").is_dir() and (install / "SKILL.md").is_file():
+        folders.append(install)
+    unique: dict[str, Path] = {}
+    for f in folders:
+        unique.setdefault(real_key(f), f)
+    return list(unique.values())
+
+
+def _enabled_in(project: Path, plugin_id: str) -> bool:
+    return any(_read_json(project / ".claude" / name).get("enabledPlugins", {}).get(plugin_id) is True
+               for name in ("settings.json", "settings.local.json"))
+
+
+def _plugins(home: Path, seen: set[str]) -> list[Found]:
+    enabled = _read_json(home / ".claude" / "settings.json").get("enabledPlugins") or {}
+    installed = _read_json(home / ".claude" / "plugins" / "installed_plugins.json").get("plugins") or {}
+    out: list[Found] = []
+    for plugin_id, entries in sorted(installed.items()):
+        for entry in entries if isinstance(entries, list) else [entries]:
+            if not isinstance(entry, dict) or not entry.get("installPath"):
+                continue
+            install = Path(entry["installPath"])
+            if entry.get("scope", "user") == "user":
+                if enabled.get(plugin_id) is not True:
+                    continue
+                labels: dict = {"applies": "global"}
+            else:
+                project = Path(entry.get("projectPath") or "")
+                if not entry.get("projectPath") or not project.is_dir() or not _enabled_in(project, plugin_id):
+                    continue
+                labels = {"applies": "project", "project": str(project.resolve())}
+            out += _plugin_found(install, plugin_id, labels, seen)
+    return out
+
+
+def _synced_plugins(home: Path, seen: set[str]) -> list[Found]:
+    """Plugins synced from the Claude.ai account (~/.claude/plugins/synced/<account>/<folder>). Claude Code loads
+    them unless the user turned one off, as "<name>@synced": false."""
+    enabled = _read_json(home / ".claude" / "settings.json").get("enabledPlugins") or {}
+    root = home / ".claude" / "plugins" / "synced"
+    out: list[Found] = []
+    for account in sorted(c for c in root.iterdir() if c.is_dir()) if root.is_dir() else []:
+        for install in sorted(c for c in account.iterdir() if c.is_dir() and not c.name.startswith(".")):
+            name = _read_json(install / ".claude-plugin" / "plugin.json").get("name") or install.name.split("~")[0]
+            plugin_id = f"{name}@synced"
+            if enabled.get(plugin_id) is not False:
+                out += _plugin_found(install, plugin_id, {"applies": "global"}, seen)
+    return out
+
+
+def _plugin_found(install: Path, plugin_id: str, labels: dict, seen: set[str]) -> list[Found]:
+    out: list[Found] = []
+    for folder in _plugin_folders(install):
+        key = real_key(folder)
+        if key in seen:
+            continue
+        seen.add(key)
+        rel = folder.relative_to(install).as_posix()
+        rel = "" if rel == "." else rel
+        out.append(Found(path=folder, rel=rel, ref=f"plugin:{plugin_id}#{rel}",
+                         origin={**labels, "via": "plugin", "plugin": plugin_id}))
+    return out
+
+
+def _project_skills(project_list: list[Path], listed: set[str]) -> list[Found]:
+    """Each project's own skills, less folders already listed as personal or plugin skills. A folder two
+    projects share (one links to the other's) is listed for each, since each project loads it."""
+    out: list[Found] = []
+    for project in project_list:
+        folder = project / ".claude" / "skills"
+        for s in _skill_folders(folder) if folder.is_dir() and not (folder / "SKILL.md").is_file() else []:
+            if real_key(s) in listed:
+                continue
+            rel = s.relative_to(folder).as_posix()
+            out.append(Found(path=s, rel=rel, ref=f"project:{project_key(project)}#{rel}",
+                             origin={"applies": "project", "project": str(project), "via": "project"}))
+    return out
+
+
+def find_skills(home: Path | None = None) -> list[Found]:
+    """Every skill Claude Code loads for this user, personal ones first so a link claims its target."""
+    home = home or Path.home()
+    project_list = projects(home)
+    seen: set[str] = set()
+    return (_personal(home, project_list, seen) + _plugins(home, seen) + _synced_plugins(home, seen)
+            + _project_skills(project_list, seen))

@@ -15,6 +15,7 @@ import { Check, InstallPreview, Report, SkillDetail, Version } from '../../core/
 import { Notifier } from '../../core/notifier';
 import { SkillsStore } from '../../core/skills.store';
 import { AgoPipe, OutcomePipe, StagePipe, originLabel } from '../../shared/format';
+import { originTags } from '../../shared/origin-tags';
 import { VerdictBadge } from '../../shared/verdict-badge';
 import { CheckProgressView } from './check-progress';
 import { FilesView } from './files-view';
@@ -78,6 +79,11 @@ export class SkillPage {
     () => this.activity.jobFor(this.id()) ?? this.activity.queuedIn(this.id()),
   );
   protected readonly origin = computed(() => originLabel(this.skill()?.origin ?? {}));
+  /** "Global · Plugin: deep-plan · " before the path, so the page says where Claude Code applies the skill. */
+  protected readonly placeLine = computed(() => {
+    const t = originTags(this.skill()?.origin ?? {});
+    return [t.where, t.from].filter(Boolean).join(' · ') + ' · ';
+  });
   /** Why "Improve" is unavailable for the selected version, or '' when a maker can work on it. */
   protected readonly cannotImprove = computed(() => {
     const check = this.lastCheck();

@@ -11,7 +11,7 @@ from unittest import mock
 from skillcheck.runner import remove_tree
 from skillcheck.service import workspace
 from skillcheck.service.api import Service
-from skillcheck.service.protocol import Channel
+from skillcheck.service.protocol import ApiError, Channel
 
 SKILL_MD = "---\nname: tidy\ndescription: Tidies lists.\n---\nSort the list.\n"
 
@@ -72,7 +72,7 @@ class ReimportTest(unittest.TestCase):
             (dest / "half.md").write_text("half", encoding="utf-8")
             raise OSError("disk full")
 
-        with mock.patch.object(workspace, "copy_skill", failing_copy), self.assertRaises(OSError):
+        with mock.patch.object(workspace, "copy_skill", failing_copy), self.assertRaises(ApiError):
             self.ws.import_source(str(src))
 
         self.assertIsNone(self.service.store.one("SELECT id FROM skills WHERE name = 'broken'"))
@@ -102,7 +102,7 @@ class ReimportTest(unittest.TestCase):
         for failure in failures:
             with self.subTest(failure=failure.attribute):
                 (self.src / "SKILL.md").write_text(SKILL_MD + f"Change {failure.attribute}.\n", encoding="utf-8")
-                with failure, self.assertRaises(OSError):
+                with failure, self.assertRaises(ApiError):
                     self.ws.import_source(str(self.src))
 
                 self.assertFalse((self.ws.root / self.skill["id"] / "v3").exists())
@@ -116,11 +116,49 @@ class ReimportTest(unittest.TestCase):
         (src / "SKILL.md").write_text(SKILL_MD.replace("tidy", "fresh"), encoding="utf-8")
 
         with mock.patch.object(workspace, "digest", mock.Mock(side_effect=PermissionError("locked"))), \
-                self.assertRaises(OSError):
+                self.assertRaises(ApiError):
             self.ws.import_source(str(src))
 
         self.assertIsNone(self.service.store.one("SELECT id FROM skills WHERE name = 'fresh'"))
         self.assertEqual([p.name for p in self.ws.root.iterdir()], [self.skill["id"]])
+
+    def test_one_skill_that_cannot_be_read_does_not_stop_the_others(self):
+        src = self.tmp / "src6"
+        for name in ("good", "bad"):
+            (src / name).mkdir(parents=True)
+            (src / name / "SKILL.md").write_text(SKILL_MD.replace("tidy", name), encoding="utf-8")
+        real_copy = workspace.copy_skill
+
+        def copy(src_dir, dest, claimed=False):
+            if src_dir.name == "bad":
+                raise PermissionError(13, "Access is denied")
+            return real_copy(src_dir, dest, claimed)
+
+        skipped = []
+        with mock.patch.object(workspace, "copy_skill", copy):
+            rows = self.ws.import_source(str(src), on_skip=lambda name, why: skipped.append((name, why)))
+
+        self.assertEqual([r["name"] for r in rows], ["good"])
+        self.assertEqual(len(skipped), 1)
+        self.assertEqual(skipped[0][0], "bad")
+        self.assertIn("Access is denied", skipped[0][1])
+        self.assertIsNone(self.service.store.one("SELECT id FROM skills WHERE name = 'bad'"))
+
+    def test_a_skill_too_large_to_copy_is_skipped_with_the_reason(self):
+        src = self.tmp / "src7"
+        for name, files in (("small", 1), ("huge", 4)):
+            (src / name).mkdir(parents=True)
+            (src / name / "SKILL.md").write_text(SKILL_MD.replace("tidy", name), encoding="utf-8")
+            for i in range(files - 1):
+                (src / name / f"part{i}.md").write_text("x", encoding="utf-8")
+
+        skipped = []
+        with mock.patch.object(workspace, "MAX_SKILL_FILES", 3):
+            rows = self.ws.import_source(str(src), on_skip=lambda name, why: skipped.append((name, why)))
+
+        self.assertEqual([r["name"] for r in rows], ["small"])
+        self.assertEqual([n for n, _why in skipped], ["huge"])
+        self.assertIn("too large", skipped[0][1])
 
     def test_a_made_skill_whose_version_fails_is_not_kept(self):
         made = self.tmp / "made" / "fresh"

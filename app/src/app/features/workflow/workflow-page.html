@@ -8,13 +8,6 @@
       </p>
     </div>
     @if (store.skills().length) {
-      <input
-        type="search"
-        placeholder="Filter skills"
-        [value]="filter()"
-        (input)="filter.set($any($event.target).value)"
-        aria-label="Filter skills"
-      />
       @if (waiting().length) {
         <button class="btn" (click)="checkWaiting()" [disabled]="busy()">
           Check {{ waiting().length }} waiting
@@ -33,6 +26,41 @@
     }
     <a class="btn primary" routerLink="/discover">Find & import</a>
   </div>
+
+  @if (store.skills().length) {
+    <div class="toolbar">
+      <input
+        type="search"
+        placeholder="Filter skills"
+        [value]="filter()"
+        (input)="filter.set($any($event.target).value)"
+        aria-label="Filter skills"
+      />
+      <select
+        [value]="where()"
+        (change)="where.set($any($event.target).value)"
+        aria-label="Where the skill applies"
+      >
+        <option value="">Applies anywhere</option>
+        @for (o of whereChoices(); track o.value) {
+          <option [value]="o.value">{{ o.label }} ({{ o.count }})</option>
+        }
+      </select>
+      <select
+        [value]="from()"
+        (change)="from.set($any($event.target).value)"
+        aria-label="Where the skill came from"
+      >
+        <option value="">From anywhere</option>
+        @for (o of fromChoices(); track o.value) {
+          <option [value]="o.value">{{ o.label }} ({{ o.count }})</option>
+        }
+      </select>
+      @if (filtered()) {
+        <span class="faint shown">Showing {{ visible().length }} of {{ store.skills().length }}</span>
+      }
+    </div>
+  }
 
   @if (store.loaded() && !store.skills().length) {
     <div class="card start">

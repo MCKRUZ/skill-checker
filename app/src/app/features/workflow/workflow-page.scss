@@ -5,8 +5,25 @@
   flex-direction: column;
 }
 
-.page-head input {
-  width: 200px;
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: -4px 0 12px;
+}
+
+.toolbar input {
+  width: 220px;
+}
+
+.toolbar select {
+  max-width: 240px;
+}
+
+.shown {
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .start {

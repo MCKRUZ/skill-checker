@@ -71,7 +71,15 @@ class Installs:
         target = self.root() / name
         check = self.checks.latest_for_version(version_id)
         verdict = check["verdict"] if check else ""
-        if not safe_install_name(name):
+        origin = self.workspace.skill(version["skill_id"])["origin"] or {}
+        if origin.get("via") == "plugin":
+            allowed, reason = "no", (f"This skill comes from the plugin {origin.get('plugin', '')}, and the plugin "
+                                     "installs it. A copy in your skills folder would load beside it.")
+        elif origin.get("applies") == "project":
+            allowed, reason = "no", ("This skill belongs to the project at "
+                                     f"{origin.get('project', '')}; installing it into your skills folder would "
+                                     "load it in every project.")
+        elif not safe_install_name(name):
             allowed, reason = "no", f"The skill folder name {name!r} isn't safe to install"
         elif not check:
             allowed, reason = "no", "Check this version before installing it"

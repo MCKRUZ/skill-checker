@@ -1,0 +1,52 @@
+import { SkillSummary } from '../../core/models';
+import { FROM_KIND_LABEL, FromKind, originTags } from '../../shared/origin-tags';
+
+/** What the board shows: free text, plus where a skill applies and where it came from ('' means any). */
+export interface BoardFilter {
+  readonly text: string;
+  readonly where: string;
+  readonly from: string;
+}
+
+export interface FilterOption {
+  readonly value: string;
+  readonly label: string;
+  readonly count: number;
+}
+
+export function matches(s: SkillSummary, f: BoardFilter): boolean {
+  const tags = originTags(s.origin);
+  if (f.where && tags.whereKey !== f.where) return false;
+  if (f.from && tags.fromKind !== f.from) return false;
+  const q = f.text.trim().toLowerCase();
+  if (!q) return true;
+  const hay = [s.name, s.description, s.origin_ref, tags.where ?? '', tags.from].join(' ');
+  return hay.toLowerCase().includes(q);
+}
+
+/** The "where" choices that some skill has: Global first, then each project by name, then the rest. */
+export function whereOptions(skills: readonly SkillSummary[]): FilterOption[] {
+  const counts = new Map<string, { label: string; count: number }>();
+  for (const s of skills) {
+    const t = originTags(s.origin);
+    const label = t.where ? t.where.replace(/^Project: /, '') : 'Not loaded by Claude Code';
+    const prev = counts.get(t.whereKey);
+    counts.set(t.whereKey, { label, count: (prev?.count ?? 0) + 1 });
+  }
+  const rank = (key: string): number => (key === 'global' ? 0 : key === 'none' ? 2 : 1);
+  return [...counts.entries()]
+    .map(([value, v]) => ({ value, ...v }))
+    .sort((a, b) => rank(a.value) - rank(b.value) || a.label.localeCompare(b.label));
+}
+
+/** The "came from" choices that some skill has, in a fixed order. */
+export function fromOptions(skills: readonly SkillSummary[]): FilterOption[] {
+  const counts = new Map<FromKind, number>();
+  for (const s of skills) {
+    const kind = originTags(s.origin).fromKind;
+    counts.set(kind, (counts.get(kind) ?? 0) + 1);
+  }
+  return (Object.keys(FROM_KIND_LABEL) as FromKind[])
+    .filter((k) => counts.has(k))
+    .map((k) => ({ value: k, label: FROM_KIND_LABEL[k], count: counts.get(k) ?? 0 }));
+}

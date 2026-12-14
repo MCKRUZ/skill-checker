@@ -157,3 +157,21 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   code through the bridge. New end-to-end test: closing a real engine's stdin ends a running stand-in scanner
   (fails without the shutdown step, fdf1800). Loop stopped: what remains waits on Matt (Avast exception,
   PyInstaller).
+* 2026-12-14 09:00 – Avast exception added by Matt for `app\src-tauri\target`; `tauri dev` now opens the desktop
+  window (Verified). Matt's first request from using it: say which skills come from a plugin and which are global
+  or project-only, and bring in everything Claude Code can load.
+* 2026-12-14 – New import source `claude-code` (`skillcheck/claude_code.py`): the personal folder (own folders,
+  skill-pack links with their repo from `~/.agents/.skill-lock.json`, Claude.ai-synced skills, links into
+  projects), enabled plugins (default `skills/`, manifest `skills` list or string, root SKILL.md; user and
+  project scope), Claude.ai-synced plugins (`~/.claude/plugins/synced`, on unless `<name>@synced` is false), and
+  each project Claude Code has opened (`~/.claude.json`, less home and session worktrees). Each skill's origin
+  records `applies` (global | project) and `via`; the board shows both as labels with "Applies" and "From"
+  filters, and its bulk buttons act only on what the filters show. Existing rows keep their identity (personal
+  skills are keyed by the folder path, as before) and get their labels on re-import. Install refuses plugin and
+  project skills with the reason. An import now skips a skill it can't read or that is over 2000 files / 100 MB
+  and names it, instead of failing all of them. Real import: 328 imported (78 kept, 250 new, no duplicate
+  versions), 3 skipped as too large (shepherd and pluralsight-skill are whole repositories; heygen-talking-head);
+  331 found, matching an independent count. 142 Python and 28 Angular tests pass.
+  Open: `design@synced` is off in settings.json yet this desktop session loads its skills, so the scan (which
+  follows the setting) may differ from what the desktop app loads; `test_close_ends_scanners` failed once in a
+  slow full run (126 s) and passed three times after.

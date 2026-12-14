@@ -14,11 +14,18 @@ import threading
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
+from .. import claude_code
 from ..models import Skill
 from ..runner import has_cmd_syntax, is_link, remove_tree
 from ..targets import SKIP_DIRS, load_skill, resolve
 from .protocol import ApiError
 from .store import Store, new_id, now
+
+
+# A skill bigger than this is not copied: the folder is likely a whole repository (a plugin whose root is its one
+# skill), and a copy per version would fill the disk. The import names it as skipped instead.
+MAX_SKILL_FILES = 2000
+MAX_SKILL_BYTES = 100 * 1024 * 1024
 
 
 def app_home() -> Path:
@@ -76,6 +83,25 @@ def copy_skill(src: Path, dest: Path, claimed: bool = False) -> list[str]:
     return skipped
 
 
+def too_large(folder: Path) -> str:
+    """Why `folder` is too large to import, or '' if it isn't. Stops counting at the limit."""
+    files = size = 0
+    for _rel, p, kind in walk_skill(folder):
+        if kind != "file":
+            continue
+        files += 1
+        size += p.stat().st_size
+        if files > MAX_SKILL_FILES or size > MAX_SKILL_BYTES:
+            return (f"too large to copy (over {MAX_SKILL_FILES} files or {MAX_SKILL_BYTES // (1024 * 1024)} MB); "
+                    "its folder may be a whole repository")
+    return ""
+
+
+def why(e: OSError) -> str:
+    text = e.strerror or str(e) or type(e).__name__
+    return f"{text}: {e.filename}" if e.filename else text
+
+
 def safe_folder_name(name: str) -> str:
     """The folder name with cmd.exe syntax replaced, so skill paths are safe to hand to batch-file tools."""
     return "".join("_" if has_cmd_syntax(c) else c for c in name)
@@ -116,43 +142,98 @@ class Workspace:
 
     # ------------------------------------------------------------------ import
     def import_source(self, source: str, refresh: bool = False, names: list[str] | None = None,
-                      claim: Callable[[list[str]], None] | None = None) -> list[dict]:
-        """Import every skill found at a local folder, GitHub target or 'library' (or only those whose name or
-        folder is in `names`). Re-importing an unchanged skill returns the existing entry; a changed one becomes
-        a new version. Imports run one at a time: they share downloaded repositories, and fetching one replaces
-        it. `claim` takes the existing skills this import will change, all or none, before anything is written,
-        so no other job works on them meanwhile."""
+                      claim: Callable[[list[str]], None] | None = None,
+                      on_skip: Callable[[str, str], None] | None = None) -> list[dict]:
+        """Import every skill found at a local folder, GitHub target, 'library' or 'claude-code' (or only those
+        whose name or folder is in `names`). Re-importing an unchanged skill returns the existing entry; a changed
+        one becomes a new version. A skill that can't be read or is too large is skipped and passed to `on_skip`
+        with the reason, and the rest still import; if none imports, the reasons are raised as an ApiError.
+        Imports run one at a time: they share downloaded repositories, and fetching one replaces it. `claim` takes
+        the existing skills this import will change, all or none, before anything is written, so no other job
+        works on them meanwhile."""
         with self._import_lock:
-            return self._import(source, refresh, names, claim)
+            skipped: list[tuple[str, str]] = []
+            try:
+                imported = self._import(source, refresh, names, claim, skipped)
+            finally:
+                for name, reason in skipped:
+                    if on_skip:
+                        on_skip(name, reason)
+            return imported
 
     def _import(self, source: str, refresh: bool, names: list[str] | None,
-                claim: Callable[[list[str]], None] | None) -> list[dict]:
-        _root, skills, meta = resolve(source, refresh=refresh)
+                claim: Callable[[list[str]], None] | None, skipped: list[tuple[str, str]]) -> list[dict]:
+        origin_type, found = self._find(source, refresh, skipped)
         if names:
             wanted = {n.lower() for n in names}
-            skills = [s for s in skills if s.name.lower() in wanted or Path(s.path).name.lower() in wanted]
-            if not skills:
+            found = [f for f in found if f[0].name.lower() in wanted or Path(f[0].path).name.lower() in wanted]
+            if not found:
                 raise ApiError(f"No skill named {', '.join(names)} in {source}")
-        origin_type = meta.get("type", "local")
-        plan = []                       # (skill, origin_ref, existing row, last import it changed from)
-        for s in skills:
-            origin_ref = f"{meta.get('url') or meta.get('input')}#{s.rel}"
-            existing = self.store.one("SELECT * FROM skills WHERE origin_ref = ?", origin_ref)
-            changed_from = self._changed_since_import(existing, Path(s.path)) if existing else None
-            plan.append((s, origin_ref, existing, changed_from))
+        plan = self._plan(found, skipped)
         if claim:
-            claim([existing["id"] for _s, _ref, existing, changed_from in plan if changed_from])
-        imported = []
-        for s, origin_ref, existing, changed_from in plan:
-            src_dir = Path(s.path)
-            if existing:
-                if changed_from:
-                    self.add_version(existing["id"], src_dir, created_by="import", note="Re-imported with changes",
-                                     parent_id=changed_from["id"])
-                imported.append(self.skill(existing["id"]))
-                continue
-            imported.append(self._new_skill(s, src_dir, origin_type, origin_ref, meta, source))
+            claim([p[3]["id"] for p in plan if p[4]])
+        imported, first_error = [], None
+        for s, origin_ref, origin, existing, changed_from in plan:
+            try:
+                imported.append(self._import_one(s, origin_type, origin_ref, origin, existing, changed_from, source))
+            except OSError as e:
+                skipped.append((s.name, why(e)))
+                first_error = first_error or e
+        if skipped and not imported:
+            raise ApiError("; ".join(f"Couldn't import {n}: {r}" for n, r in skipped)) from first_error
         return imported
+
+    def _plan(self, found: list[tuple[Skill, str, dict]], skipped: list[tuple[str, str]]) -> list[tuple]:
+        """(skill, origin_ref, origin, existing row, last import it changed from) for each skill that can be
+        imported; the others go to `skipped` with the reason."""
+        plan = []
+        for s, origin_ref, origin in found:
+            try:
+                problem = too_large(Path(s.path))
+                if not problem:
+                    existing = self.store.one("SELECT * FROM skills WHERE origin_ref = ?", origin_ref)
+                    changed_from = self._changed_since_import(existing, Path(s.path)) if existing else None
+                    plan.append((s, origin_ref, origin, existing, changed_from))
+            except OSError as e:
+                problem = why(e)
+            if problem:
+                skipped.append((s.name, problem))
+        return plan
+
+    def _import_one(self, s: Skill, origin_type: str, origin_ref: str, origin: dict, existing: dict | None,
+                    changed_from: dict | None, source: str) -> dict:
+        src_dir = Path(s.path)
+        if not existing:
+            return self._new_skill(s, src_dir, origin_type, origin_ref, origin, source)
+        if (existing["origin"], existing["origin_type"]) != (origin, origin_type):
+            self.store.update("skills", existing["id"], {"origin": origin, "origin_type": origin_type})
+        if changed_from:
+            self.add_version(existing["id"], src_dir, created_by="import", note="Re-imported with changes",
+                             parent_id=changed_from["id"])
+        return self.skill(existing["id"])
+
+    @staticmethod
+    def _find(source: str, refresh: bool,
+              skipped: list[tuple[str, str]]) -> tuple[str, list[tuple[Skill, str, dict]]]:
+        """The skills at `source` as (origin type, [(skill, origin_ref, origin)]). The origin_ref is the skill's
+        identity across re-imports; the origin records where it came from, as of this import."""
+        if source == claude_code.SOURCE:
+            found = []
+            for f in claude_code.find_skills():
+                try:
+                    s = load_skill(f.path, f.path.parent)
+                except OSError as e:
+                    skipped.append((f.path.name, why(e)))
+                    continue
+                s.rel = f.rel
+                found.append((s, f.ref, {"type": source, "input": source, "rel": f.rel, "path": str(f.path),
+                                         **f.origin}))
+            return source, found
+        _root, skills, meta = resolve(source, refresh=refresh)
+        base = {k: v for k, v in meta.items() if k != "input"}
+        return meta.get("type", "local"), [
+            (s, f"{meta.get('url') or meta.get('input')}#{s.rel}",
+             {**base, "input": source, "rel": s.rel, "path": str(Path(s.path))}) for s in skills]
 
     def _changed_since_import(self, existing: dict, src_dir: Path) -> dict | None:
         """The version last imported for this skill if the source differs from it, else None. Compared with what
@@ -163,12 +244,10 @@ class Workspace:
             existing["id"]) or self.latest_version(existing["id"])
         return last_import if last_import["digest"] != digest(src_dir) else None
 
-    def _new_skill(self, s: Skill, src_dir: Path, origin_type: str, origin_ref: str, meta: dict,
+    def _new_skill(self, s: Skill, src_dir: Path, origin_type: str, origin_ref: str, origin: dict,
                    source: str) -> dict:
         sid = new_id("sk")
         ts = now()
-        origin = {**{k: v for k, v in meta.items() if k != "input"}, "input": source, "rel": s.rel,
-                  "path": str(src_dir)}
         self.store.insert("skills", {"id": sid, "name": s.name,
                                      "description": str(s.frontmatter.get("description") or "")[:2000],
                                      "origin_type": origin_type, "origin_ref": origin_ref, "origin": origin,

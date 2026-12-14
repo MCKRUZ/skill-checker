@@ -153,12 +153,20 @@ class Service:
 
         def work(job):
             job.step(f"Looking for skills in {source}")
+            skipped: list[dict] = []
+
+            def skip(name: str, reason: str) -> None:
+                skipped.append({"name": name, "reason": reason})
+                job.step(f"Skipped {name}: {reason}")
+
             rows = self.workspace.import_source(source, refresh=refresh, names=names,
-                                                claim=lambda keys: self.jobs.claim_more(job, keys))
-            job.step(f"Imported {len(rows)} skill(s)")
+                                                claim=lambda keys: self.jobs.claim_more(job, keys), on_skip=skip)
+            names_skipped = ", ".join(s["name"] for s in skipped[:5]) + ("…" if len(skipped) > 5 else "")
+            job.step(f"Imported {len(rows)} skill(s)"
+                     + (f"; skipped {len(skipped)} ({names_skipped}): see the activity log" if skipped else ""))
             for row in rows:
                 job.emit("skill.changed", {"skill_id": row["id"]})
-            return {"skill_ids": [r["id"] for r in rows]}
+            return {"skill_ids": [r["id"] for r in rows], "skipped": skipped}
 
         return self.jobs.start("import", f"Import {source}", source, work).view()
 
