@@ -46,11 +46,13 @@ queue PASS for install approval.
 ## Tool recipes
 
 JSON files in `~/.skillcheck/recipes/` (only the app's own config, never from an imported skill), written by hand
-or on the Tool recipes page. Fields: `id`, `display`, `kind` (`security` | `quality` | `live` | `maker`), `argv`
-list, `parser`, `timeout`. Placeholders: `{skill_dir}`, `{skill_md}`, `{skill_name}`, `{out_file}`, and
-`{workdir}` for makers; any other brace text is passed through as written. Parsers: `sarif`, `json` (with
-`fields`, `severity_map`, `score`, `verdict`), `exit_code`, `lines`. A recipe can't reuse a built-in id. Run as an
-argv list, never through a shell.
+or on the Tool recipes page. Fields: `id`, `name`, `role` (`checker` | `maker`), `command` (the program, then its
+arguments, as a list), `kind` for checkers (`security` | `quality` | `live`), `output` (`stdout` | `file`),
+`parse.format` (`sarif`, `json` with a field mapping, `exit_code`, `lines` with a `pattern`), plus optional
+`requires`, `timeout`, `opt_in`, `description`, `homepage`, `install`. Placeholders: `{skill_dir}`, `{skill_md}`,
+`{skill_name}`, `{out_file}` for checkers and `{workdir}` for makers; any other brace text is passed through as
+written. A recipe can't reuse a built-in id. Commands run as an argv list, never through a shell, and a batch
+file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
 
 ## Build rules
 

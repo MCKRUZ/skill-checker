@@ -168,10 +168,30 @@ def _prepare(cmd: list[str], env: dict | None) -> tuple[list[str], dict]:
     return cmd, full_env
 
 
+# cmd.exe syntax. Windows runs .cmd/.bat files through cmd.exe, which acts on these even inside quoted
+# arguments, and arguments often carry skill paths and names chosen by whoever wrote the skill.
+_CMD_SYNTAX = set('&|<>^%!"\r\n')
+
+
+def _batch_refusal(cmd: list[str]) -> str | None:
+    """Why `cmd` must not run, if it hands cmd.exe syntax to a batch file; otherwise None."""
+    if os.name != "nt" or not cmd or not cmd[0].lower().endswith((".cmd", ".bat")):
+        return None
+    for arg in cmd[1:]:
+        bad = sorted(_CMD_SYNTAX.intersection(arg))
+        if bad:
+            return (f"Not run: {Path(cmd[0]).name} is a batch file, and cmd.exe would treat {''.join(bad)!r} in "
+                    f"an argument as a command ({arg[:120]})")
+    return None
+
+
 def run(cmd: list[str], timeout: int = 300, cwd: str | None = None, env: dict | None = None) -> ProcResult:
     """Run a tool to completion. `env` values of None remove that variable from the child's environment."""
     start = time.time()
     cmd, full_env = _prepare(cmd, env)
+    refusal = _batch_refusal(cmd)
+    if refusal:
+        return ProcResult(-3, "", refusal, 0.0)
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
                            timeout=timeout, cwd=cwd, env=full_env, stdin=subprocess.DEVNULL,
@@ -209,6 +229,9 @@ def stream(cmd: list[str], *, input_text: str = "", timeout: int = 900, cwd: str
     arrives, and kill the whole process tree on timeout or when `cancel` is set."""
     start = time.time()
     cmd, full_env = _prepare(cmd, env)
+    refusal = _batch_refusal(cmd)
+    if refusal:
+        return ProcResult(-3, "", refusal, 0.0)
     try:
         p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                              text=True, encoding="utf-8", errors="replace", cwd=cwd, env=full_env,

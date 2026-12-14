@@ -106,10 +106,14 @@ class Workspace:
             existing = self.store.one("SELECT * FROM skills WHERE origin_ref = ?", origin_ref)
             src_dir = Path(s.path)
             if existing:
-                latest = self.latest_version(existing["id"])
-                if latest["digest"] != digest(src_dir):
+                # Compare with what was last imported, not the newest version: an improved version always
+                # differs from the source, and must not be buried under a copy of an unchanged source.
+                last_import = self.store.one(
+                    "SELECT * FROM versions WHERE skill_id = ? AND created_by = 'import' ORDER BY number DESC LIMIT 1",
+                    existing["id"]) or self.latest_version(existing["id"])
+                if last_import["digest"] != digest(src_dir):
                     self.add_version(existing["id"], src_dir, created_by="import", note="Re-imported with changes",
-                                     parent_id=latest["id"])
+                                     parent_id=last_import["id"])
                 imported.append(self.skill(existing["id"]))
                 continue
             sid = new_id("sk")
