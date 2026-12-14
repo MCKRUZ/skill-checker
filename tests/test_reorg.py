@@ -1,4 +1,4 @@
-"""Retiring a global skill and moving it into a project. Each change is previewed first, never deletes anything
+"""Moving a global skill into a project, and setting a global copy aside so a project's own copy runs. Each change is previewed first, never deletes anything
 (an own folder moved away goes to the app's archive, a removed link leaves its target alone), can be undone, and keeps
 the skill's history on its row. Everything runs in a fake home folder, never the real ~/.claude."""
 import json
@@ -121,6 +121,82 @@ class MoveTest(ReorgBase):
         self.assertFalse(os.path.lexists(self.fake.proj_b / ".claude" / "skills" / "packed"))
         self.assertTrue(is_link(self.personal / "packed"))
         self.assertEqual(self.service.store.one("SELECT COUNT(*) AS n FROM reorg_changes")["n"], 0)
+
+
+class AsideTest(ReorgBase):
+    """Claude Code's off switch goes by name, so it can't let a project's own copy run while a global copy with
+    the same name exists. Setting the global copy aside can: an own folder goes to the archive, a link is removed."""
+
+    def project_copy(self, folder: str, project: Path) -> dict:
+        skill(project / ".claude" / "skills" / folder)
+        self.service.workspace.import_source(claude_code.SOURCE)
+        return self.service.store.one("SELECT * FROM skills WHERE origin_ref = ?",
+                                      f"project:{claude_code.project_key(project)}#{folder}")
+
+    def summary(self, skill_id: str) -> dict:
+        return next(s for s in self.service.handlers()["skills.list"]({}) if s["id"] == skill_id)
+
+    def test_set_aside_is_offered_only_when_a_project_has_its_own_copy(self) -> None:
+        refused = self.reorg.preview(self.row("own-a")["id"], "aside")
+        self.assertFalse(refused["allowed"])
+        self.assertIn("No project has its own copy", refused["reason"])
+        self.project_copy("own-a", self.fake.proj_a)
+        preview = self.reorg.preview(self.row("own-a")["id"], "aside")
+        self.assertTrue(preview["allowed"], preview["reason"])
+        self.assertIn("archive", " ".join(preview["steps"]))
+        self.assertIn("proj-a", " ".join(preview["notes"]), "it names the project whose copy then runs")
+
+    def test_setting_your_own_copy_aside_lets_the_project_copy_run_and_undo_puts_it_back(self) -> None:
+        self.project_copy("own-a", self.fake.proj_a)
+        row = self.row("own-a")
+        change = self.apply("own-a", "aside")
+        self.assertFalse(os.path.lexists(self.personal / "own-a"))
+        self.assertNotIn(row["origin_ref"], self.loaded())
+        self.assertEqual(self.row("own-a")["origin"]["applies"], "aside")
+        before = self.service.store.one("SELECT COUNT(*) AS n FROM skills")["n"]
+        self.service.workspace.import_source(claude_code.SOURCE)
+        self.assertEqual(self.service.store.one("SELECT COUNT(*) AS n FROM skills")["n"], before)
+        self.assertFalse(self.summary(row["id"])["returned"])
+        self.assertIn("Undo", self.reorg.preview(row["id"], "move", str(self.fake.proj_b))["reason"])
+
+        self.reorg.undo(FakeJob(), change["id"])
+        self.assertTrue((self.personal / "own-a" / "SKILL.md").is_file())
+        self.assertEqual(self.row("own-a")["origin"]["applies"], "global")
+
+    def test_a_pack_link_the_installer_puts_back_shows_and_can_be_set_aside_again(self) -> None:
+        self.project_copy("packed", self.fake.proj_a)
+        lock_before = (self.home / ".agents" / ".skill-lock.json").read_text(encoding="utf-8")
+        row = self.row("packed")
+        self.apply("packed", "aside")
+        self.assertFalse(os.path.lexists(self.personal / "packed"))
+        self.assertTrue((self.home / ".agents" / "skills" / "packed" / "SKILL.md").is_file())
+        self.assertEqual((self.home / ".agents" / ".skill-lock.json").read_text(encoding="utf-8"), lock_before)
+
+        os.symlink(self.home / ".agents" / "skills" / "packed", self.personal / "packed", target_is_directory=True)
+        self.service.workspace.import_source(claude_code.SOURCE)
+        self.assertEqual(self.row("packed")["origin"]["applies"], "aside", "an import doesn't undo the set-aside")
+        self.assertTrue(self.summary(row["id"])["returned"])
+        self.assertTrue(self.reorg.preview(row["id"], "aside")["allowed"])
+        self.apply("packed", "aside")
+        self.assertFalse(os.path.lexists(self.personal / "packed"))
+        self.assertFalse(self.summary(row["id"])["returned"])
+
+    def test_runs_after_the_global_copy_is_set_aside_go_to_the_project_copy(self) -> None:
+        project_row = self.project_copy("own-a", self.fake.proj_a)
+        personal_id = self.row("own-a")["id"]
+        logs = self.home / ".claude" / "projects" / "p"
+        logs.mkdir(parents=True)
+        change = self.apply("own-a", "aside")
+        self.service.store.update("reorg_changes", change["id"], {"at": "2030-01-01T00:00:00Z"})
+        lines = [json.dumps({"type": "assistant", "timestamp": at, "cwd": str(self.fake.proj_a), "uuid": at,
+                             "message": {"content": [{"type": "tool_use", "id": at, "name": "Skill",
+                                                      "input": {"skill": "own-a"}}]}})
+                 for at in ("2020-01-01T00:00:00Z", "2035-01-01T00:00:00Z")]
+        (logs / "s.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        self.service.usage.scan(FakeJob())
+        stats = self.service.usage.by_skill(self.service.store.all("SELECT * FROM skills"))
+        self.assertEqual(stats[personal_id]["uses"], 1)
+        self.assertEqual(stats[project_row["id"]]["uses"], 1)
 
 
 class RefuseTest(ReorgBase):

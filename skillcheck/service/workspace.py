@@ -193,8 +193,12 @@ class Workspace:
                 problem = too_large(Path(s.path))
                 if not problem:
                     existing = self.store.one("SELECT * FROM skills WHERE origin_ref = ?", origin_ref)
-                    changed_from = self._changed_since_import(existing, Path(s.path)) if existing else None
-                    plan.append((s, origin_ref, origin, existing, changed_from))
+                    if existing and (existing["origin"] or {}).get("applies") == "aside":
+                        # Its set-aside is still on record; the skill page offers setting it aside again or undoing.
+                        problem = "set aside here, but back in Claude Code's skills folder; see its page"
+                    else:
+                        changed_from = self._changed_since_import(existing, Path(s.path)) if existing else None
+                        plan.append((s, origin_ref, origin, existing, changed_from))
             except OSError as e:
                 problem = why(e)
             if problem:

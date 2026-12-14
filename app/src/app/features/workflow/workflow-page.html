@@ -56,6 +56,16 @@
           <option [value]="o.value">{{ o.label }} ({{ o.count }})</option>
         }
       </select>
+      <select
+        [value]="state()"
+        (change)="state.set($any($event.target).value)"
+        aria-label="Switched on or off, or in more than one place"
+      >
+        <option value="">Any switch</option>
+        @for (o of stateChoices(); track o.value) {
+          <option [value]="o.value">{{ o.label }} ({{ o.count }})</option>
+        }
+      </select>
       @if (store.usageRead()) {
         <select
           [value]="used()"

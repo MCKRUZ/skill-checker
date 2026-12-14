@@ -1,5 +1,6 @@
-"""Move a global skill into one project, with a preview first and an undo after. (Switching a skill off is
-done with Claude Code's own setting instead; see skill_switch.)
+"""Move a global skill into one project, or set it aside so the projects' own copies with its name run, with a
+preview first and an undo after. (Switching a skill off is done with Claude Code's own setting instead; see
+skill_switch. That setting goes by name, so it can't let a project's copy run while a global copy exists.)
 
 Only skills in the personal folder (~/.claude/skills) are changed here, and only Claude Code's entry for them: a
 pack skill's copy in ~/.agents/skills serves other tools too and is never touched. The plan is made from the
@@ -18,7 +19,8 @@ from .protocol import ApiError
 from .store import Store, new_id, now
 from .workspace import Workspace
 
-ACTIONS = ("move",)
+MOVE, ASIDE = "move", "aside"
+ACTIONS = (MOVE, ASIDE)
 MODES = ("copy", "link")
 REOPEN = "Claude Code sessions that are already open keep their old skill list until you restart them."
 
@@ -63,8 +65,10 @@ class Reorg:
         if o.get("applies") == "project":
             raise ApiError(f"This skill already belongs to the project at {o.get('project')}; only global skills "
                            "are moved here.")
+        if o.get("applies") == ASIDE and not self.returned(row):
+            raise ApiError("This skill's global copy is set aside. Undo that to bring it back.")
         entry = self.personal / str(o.get("rel") or "")
-        if o.get("applies") != "global" or entry.parent != self.personal:
+        if o.get("applies") not in ("global", ASIDE) or entry.parent != self.personal:
             raise ApiError("Claude Code doesn't load this skill from your skills folder, so there is nothing to change.")
         if not os.path.lexists(entry):
             raise ApiError(f"It is no longer at {entry}. Import your Claude Code skills again to refresh the board.")
@@ -81,6 +85,11 @@ class Reorg:
         if action not in ACTIONS or mode not in MODES:
             raise ApiError("Unknown change")
         loc = self._locate(row)
+        if action == ASIDE:
+            return self._aside(row, loc, change_id)
+        if (row["origin"] or {}).get("applies") == ASIDE:
+            raise ApiError("This skill's global copy is set aside, and its installer put it back. Set it aside "
+                           "again, or Undo the set-aside, before moving it.")
         entry: Path = loc["entry"]
         notes = [REOPEN]
         if loc["link"] and loc["pack"]:
@@ -95,6 +104,30 @@ class Reorg:
                      "repo won't have the skill.")
         return {**plan, "notes": notes, "after": after,
                 "before": {"origin": row["origin"], "origin_ref": row["origin_ref"]}}
+
+    def _aside(self, row: dict, loc: dict, change_id: str) -> dict:
+        projects = self._project_copies(row)
+        if not projects:
+            raise ApiError("No project has its own copy of this skill, so setting the global copy aside would only "
+                           "hide it. Switch it off instead; that needs no folder change.")
+        plan = self._leave(loc["entry"], loc, change_id)
+        notes = [REOPEN, f"Then the projects' own copies run: {', '.join(projects)}. Everywhere else, Claude Code "
+                         "no longer finds this skill."]
+        if loc["link"] and loc["pack"]:
+            notes.append("The skills installer may put the link back on an update; the skill's page then says so, "
+                         "and you can set it aside again.")
+        after = {"origin": {**row["origin"], "applies": ASIDE}, "origin_ref": row["origin_ref"]}
+        return {**plan, "notes": notes, "after": after,
+                "before": {"origin": row["origin"], "origin_ref": row["origin_ref"]}}
+
+    def _project_copies(self, row: dict) -> list[str]:
+        """Names of the projects with their own skill called the same."""
+        out = []
+        for r in self.store.all("SELECT * FROM skills WHERE name = ?", row["name"]):
+            o = r["origin"] or {}
+            if o.get("applies") == "project" and o.get("via") != "plugin" and o.get("project"):
+                out.append(Path(o["project"]).name)
+        return sorted(set(out))
 
     def _leave(self, entry: Path, loc: dict, change_id: str) -> dict:
         """Take Claude Code's global entry away: a link is removed, an own folder goes to the archive."""
@@ -136,6 +169,27 @@ class Reorg:
                            "applies": "project", "project": str(project), "via": "project"}}
 
     # ------------------------------------------------------------------ preview, apply, undo
+    def can(self, skill_id: str) -> dict:
+        """Whether each change is possible for this skill now ('' when it is), before any project is picked."""
+        row = self.workspace.skill(skill_id)
+        out = {}
+        for action in ACTIONS:
+            try:
+                self._locate(row)
+                if action == ASIDE and not self._project_copies(row):
+                    raise ApiError("No project has its own copy of this skill.")
+                if action == MOVE and (row["origin"] or {}).get("applies") == ASIDE:
+                    raise ApiError("This skill's global copy is set aside.")
+                out[action] = ""
+            except ApiError as e:
+                out[action] = str(e)
+        return out
+
+    def returned(self, row: dict) -> bool:
+        """A global copy set aside that is back in the skills folder: its installer, or a person, put it back."""
+        o = row.get("origin") or {}
+        return o.get("applies") == ASIDE and os.path.lexists(self.personal / str(o.get("rel") or ""))
+
     def preview(self, skill_id: str, action: str, project: str | None = None, mode: str = "copy") -> dict:
         row = self.workspace.skill(skill_id)
         base = {"skill_id": skill_id, "action": action, "mode": mode, "project": project}
@@ -155,7 +209,7 @@ class Reorg:
             reorg_ops.apply_all(plan["steps"])
         except reorg_ops.StepError as e:
             raise ApiError(str(e)) from e
-        change = {"id": change_id, "skill_id": skill_id, "action": action, "mode": mode if action == "move" else "",
+        change = {"id": change_id, "skill_id": skill_id, "action": action, "mode": mode if action == MOVE else "",
                   "project": project or "", "steps": plan["steps"], "texts": plan["texts"],
                   "before": plan["before"], "after": plan["after"], "at": utc_now()}
         self.store.insert("reorg_changes", change)

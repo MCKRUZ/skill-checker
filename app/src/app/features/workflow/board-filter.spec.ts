@@ -1,10 +1,18 @@
-import { SkillSummary, SkillUsage } from '../../core/models';
-import { fromOptions, matches, usedOptions, whereOptions } from './board-filter';
+import { SkillSummary, SkillUsage, SwitchInfo } from '../../core/models';
+import {
+  fromOptions,
+  matches,
+  sharedNames,
+  stateOptions,
+  usedOptions,
+  whereOptions,
+} from './board-filter';
 
 function skill(
   name: string,
   origin: Record<string, unknown>,
   usage: SkillUsage | null = null,
+  switchInfo: SwitchInfo | null = null,
 ): SkillSummary {
   return {
     id: name,
@@ -20,6 +28,7 @@ function skill(
     latest_check: null,
     latest_pipeline: null,
     usage,
+    switch: switchInfo,
   };
 }
 
@@ -27,9 +36,9 @@ const own = skill('tidy', { applies: 'global', via: 'own' });
 const plug = skill('deep-plan', { applies: 'global', via: 'plugin', plugin: 'deep-plan@pl' });
 const proj = skill('rota', { applies: 'project', project: 'C:\\Repos\\RotasAI', via: 'project' });
 const gh = skill('pdf', { type: 'github', owner: 'anthropics', repo: 'skills' });
-const gone = skill('old', { applies: 'retired', via: 'own' });
+const aside = skill('old', { applies: 'aside', via: 'own' });
 const all = [own, plug, proj, gh];
-const none = { text: '', where: '', from: '', used: '' };
+const none = { text: '', where: '', from: '', used: '', state: '' };
 const NOW = Date.parse('2026-12-14T12:00:00Z');
 
 function used(last: string, uses30: number, uses90: number): SkillUsage {
@@ -81,11 +90,11 @@ describe('board filter', () => {
     expect(fromOptions(all).map((o) => o.value)).toEqual(['own', 'plugin', 'project', 'github']);
   });
 
-  it('should list retired skills after the projects and before skills Claude Code never loaded', () => {
-    expect(whereOptions([...all, gone]).map((o) => [o.value, o.label])).toEqual([
+  it('should list global copies set aside after the projects and before skills never loaded', () => {
+    expect(whereOptions([...all, aside]).map((o) => [o.value, o.label])).toEqual([
       ['global', 'Global'],
       ['project:C:\\Repos\\RotasAI', 'RotasAI'],
-      ['retired', 'Retired'],
+      ['aside', 'Set aside'],
       ['none', 'Not loaded by Claude Code'],
     ]);
   });
@@ -104,6 +113,30 @@ describe('board filter', () => {
       ['idle30', 3],
       ['idle90', 2],
       ['never', 1],
+    ]);
+  });
+
+  it('should keep skills by their switch, and names that more than one skill has', () => {
+    const on: SwitchInfo = { state: 'on', off_in: [], on_in: [] };
+    const tidy = skill('tidy', { applies: 'global', via: 'own' }, null, { ...on, state: 'off' });
+    const twin = skill('tidy', { applies: 'project', project: 'C:\\R\\a', via: 'project' }, null, {
+      ...on,
+      state: 'off',
+      off_in: ['a'],
+    });
+    const some = skill('some', { applies: 'global', via: 'own' }, null, { ...on, state: 'some' });
+    const board = [tidy, twin, some, plug];
+    const shared = sharedNames(board);
+    const pick = (state: string) => board.filter((s) => matches(s, { ...none, state }, NOW, shared));
+    expect(pick('switchable')).toEqual([tidy, twin, some]);
+    expect(pick('off')).toEqual([tidy, twin]);
+    expect(pick('some')).toEqual([some]);
+    expect(pick('multi')).toEqual([tidy, twin]);
+    expect(stateOptions(board).map((o) => [o.value, o.count])).toEqual([
+      ['switchable', 3],
+      ['off', 2],
+      ['some', 1],
+      ['multi', 2],
     ]);
   });
 });

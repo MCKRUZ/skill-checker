@@ -1,12 +1,47 @@
 import { SkillSummary } from '../../core/models';
 import { FROM_KIND_LABEL, FromKind, originTags } from '../../shared/origin-tags';
 
-/** What the board shows: free text, where a skill applies, where it came from, how recently it ran ('' = any). */
+/**
+ * What the board shows: free text, where a skill applies, where it came from, how recently it ran, and its
+ * on/off switch or copies ('' = any).
+ */
 export interface BoardFilter {
   readonly text: string;
   readonly where: string;
   readonly from: string;
   readonly used: string;
+  readonly state: string;
+}
+
+/** Switch choices. Only global and project skills have a switch; plugin skills switch with their plugin. */
+export const STATE_LABEL: Record<string, string> = {
+  switchable: 'Can be switched on or off',
+  off: 'Switched off',
+  some: 'Off in some projects',
+  multi: 'In more than one place',
+};
+
+/** The names more than one skill on the board has. */
+export function sharedNames(skills: readonly SkillSummary[]): ReadonlySet<string> {
+  const seen = new Set<string>();
+  const shared = new Set<string>();
+  for (const s of skills) (seen.has(s.name) ? shared : seen).add(s.name);
+  return shared;
+}
+
+function stateIs(s: SkillSummary, state: string, shared: ReadonlySet<string>): boolean {
+  switch (state) {
+    case 'switchable':
+      return !!s.switch;
+    case 'off':
+      return s.switch?.state === 'off';
+    case 'some':
+      return s.switch?.state === 'some';
+    case 'multi':
+      return shared.has(s.name);
+    default:
+      return true;
+  }
 }
 
 const DAY = 86_400_000;
@@ -42,8 +77,14 @@ export interface FilterOption {
   readonly count: number;
 }
 
-export function matches(s: SkillSummary, f: BoardFilter, now = Date.now()): boolean {
+export function matches(
+  s: SkillSummary,
+  f: BoardFilter,
+  now = Date.now(),
+  shared: ReadonlySet<string> = new Set(),
+): boolean {
   const tags = originTags(s.origin);
+  if (f.state && !stateIs(s, f.state, shared)) return false;
   if (f.where && tags.whereKey !== f.where) return false;
   if (f.from && tags.fromKind !== f.from) return false;
   if (f.used && !usedAs(s, f.used, now)) return false;
@@ -53,7 +94,7 @@ export function matches(s: SkillSummary, f: BoardFilter, now = Date.now()): bool
   return hay.toLowerCase().includes(q);
 }
 
-/** The "where" choices that some skill has: Global, each project by name, Retired, then the rest. */
+/** The "where" choices that some skill has: Global, each project by name, Set aside, then the rest. */
 export function whereOptions(skills: readonly SkillSummary[]): FilterOption[] {
   const counts = new Map<string, { label: string; count: number }>();
   for (const s of skills) {
@@ -62,7 +103,7 @@ export function whereOptions(skills: readonly SkillSummary[]): FilterOption[] {
     const prev = counts.get(t.whereKey);
     counts.set(t.whereKey, { label, count: (prev?.count ?? 0) + 1 });
   }
-  const RANK: Record<string, number> = { global: 0, retired: 2, none: 3 };
+  const RANK: Record<string, number> = { global: 0, aside: 2, none: 3 };
   const rank = (key: string): number => RANK[key] ?? 1;
   return [...counts.entries()]
     .map(([value, v]) => ({ value, ...v }))
@@ -87,5 +128,15 @@ export function usedOptions(skills: readonly SkillSummary[], now = Date.now()): 
     value,
     label,
     count: skills.filter((s) => usedAs(s, value, now)).length,
+  }));
+}
+
+/** The switch choices, each with how many skills it keeps. */
+export function stateOptions(skills: readonly SkillSummary[]): FilterOption[] {
+  const shared = sharedNames(skills);
+  return Object.entries(STATE_LABEL).map(([value, label]) => ({
+    value,
+    label,
+    count: skills.filter((s) => stateIs(s, value, shared)).length,
   }));
 }

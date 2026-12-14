@@ -1,0 +1,103 @@
+.toolbar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.toolbar input {
+  width: 320px;
+}
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+.name {
+  font-weight: 600;
+}
+.market {
+  font-size: 12px;
+}
+.tag {
+  font-size: 11px;
+  line-height: 1.5;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--hover);
+  color: var(--ink-2);
+}
+.state {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--good-ink);
+}
+.state.is-off {
+  color: var(--warning-ink);
+}
+.line {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+}
+.warn {
+  color: var(--warning-ink);
+}
+.skills {
+  overflow-wrap: anywhere;
+}
+.skill:not(:last-child)::after {
+  content: ', ';
+}
+.panel {
+  margin-top: 10px;
+  padding-left: 12px;
+  border-left: 3px solid var(--accent);
+}
+h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+.pick {
+  font-size: 13px;
+}
+.steps {
+  margin: 10px 0 6px;
+  padding-left: 20px;
+  font-size: 13px;
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+.note {
+  margin: 4px 0;
+  font-size: 12.5px;
+}
+.bad {
+  color: var(--critical-ink);
+  font-weight: 500;
+  font-size: 13px;
+}
+.row {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.changes {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  font-size: 12.5px;
+}

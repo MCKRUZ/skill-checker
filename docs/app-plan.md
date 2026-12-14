@@ -234,3 +234,26 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   it. Usage history also keeps the time an undone change was in effect, instead of erasing it. 4 tests written
   first and seen failing; full suite 181 OK. Open: the app has no component tests (all 8 specs test plain
   functions), so the panel itself is covered only by the click-through.
+- 2026-12-14 (afternoon): **switches replace retire; Plugins page; same-name copies.** Matt chose Claude Code's
+  own settings switch over moving folders. A global or project skill is turned off (and back on) with
+  `skillOverrides`, everywhere (`~/.claude/settings.json`) or in one project (`<project>/.claude/settings.local.json`,
+  kept out of git through `.git/info/exclude` when nothing ignores it yet); plugins with `claude plugin
+  enable|disable --scope user|local` (`skillcheck/switches.py`, `service/skill_switch.py`, `service/plugin_switch.py`,
+  `service/switch_log.py`, `service/switch_api.py`). Every write is checked against the value seen, backed up,
+  written through a temp file and read back; every change is logged with Undo, and changes made outside
+  skillcheck are logged as "seen", so usage credit follows the switches over time. Verified against Claude Code
+  in a scratch folder: the switch goes by name across scopes (an "off" from a higher source hid the project's own
+  copy; the control skill in the same run stayed), and a local "on" beats a shared "off". Because it goes by
+  name, no setting lets a project's copy run while a global copy with that name exists, so, as Matt chose, a
+  global skill that also has a project copy can be **set aside** (own folder to the archive, pack link removed,
+  Undo puts it back); an installer that re-links it is flagged "Back in skills folder" and an import leaves the
+  row alone. Retire is gone (Matt's database had no retired skills). App: a Turn off/on panel and a Same-name
+  section on the skill page, "Set the global copy aside…" beside "Move to a project…", a Plugins page (on/off
+  everywhere or per project, where it differs, its skills, Undo, and for synced plugins the warning that the
+  desktop app may load them anyway: it loaded design@synced while the settings had it off), and on the board an
+  "Off" tag and a switch filter (switchable, off, off in some projects, in more than one place).
+  Checks: Python 196 OK; Angular 41 tests pass, build clean. Click-through on a fake home with a stand-in for the
+  `claude` command: off in one project, Undo, set aside, Undo, synced plugin off everywhere, Undo; Matt's real
+  settings untouched. Fixed in that pass: a plugin whose skill sits at its root listed the version folder as the
+  skill's name. Open: "on in one project while off everywhere" is not offered; openclaw's local settings file
+  isn't valid JSON, so switches there are refused with that reason; the app still has no component tests.

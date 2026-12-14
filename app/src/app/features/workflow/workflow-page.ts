@@ -5,7 +5,14 @@ import { ActivityStore } from '../../core/activity.store';
 import { SkillSummary, Stage } from '../../core/models';
 import { Notifier } from '../../core/notifier';
 import { SkillsStore } from '../../core/skills.store';
-import { fromOptions, matches, usedOptions, whereOptions } from './board-filter';
+import {
+  fromOptions,
+  matches,
+  sharedNames,
+  stateOptions,
+  usedOptions,
+  whereOptions,
+} from './board-filter';
 import { SkillCard } from './skill-card';
 
 interface Column {
@@ -60,13 +67,15 @@ export class WorkflowPage {
   protected readonly where = signal('');
   protected readonly from = signal('');
   protected readonly used = signal('');
+  protected readonly state = signal('');
   protected readonly busy = signal(false);
 
   protected readonly whereChoices = computed(() => whereOptions(this.store.skills()));
   protected readonly fromChoices = computed(() => fromOptions(this.store.skills()));
   protected readonly usedChoices = computed(() => usedOptions(this.store.skills()));
+  protected readonly stateChoices = computed(() => stateOptions(this.store.skills()));
   protected readonly filtered = computed(
-    () => !!(this.filter().trim() || this.where() || this.from() || this.used()),
+    () => !!(this.filter().trim() || this.where() || this.from() || this.used() || this.state()),
   );
   /** Hover text for the usage note: the runs that could not be credited to one skill. */
   protected readonly usageGaps = computed(() => {
@@ -83,8 +92,17 @@ export class WorkflowPage {
   });
 
   protected readonly visible = computed(() => {
-    const f = { text: this.filter(), where: this.where(), from: this.from(), used: this.used() };
-    return this.store.skills().filter((s) => matches(s, f));
+    const f = {
+      text: this.filter(),
+      where: this.where(),
+      from: this.from(),
+      used: this.used(),
+      state: this.state(),
+    };
+    const all = this.store.skills();
+    const shared = sharedNames(all);
+    const now = Date.now();
+    return all.filter((s) => matches(s, f, now, shared));
   });
 
   protected readonly columns = computed(() =>

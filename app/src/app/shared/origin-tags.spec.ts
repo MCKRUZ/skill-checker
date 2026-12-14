@@ -39,9 +39,9 @@ describe('originTags', () => {
     expect(tags.fromKind).toBe('project');
   });
 
-  it('should label a retired skill, which Claude Code no longer loads', () => {
-    const t = originTags({ type: 'claude-code', applies: 'retired', via: 'own' });
-    expect([t.where, t.whereKey, t.fromKind]).toEqual(['Retired', 'retired', 'own']);
+  it('should label a global copy set aside, which Claude Code no longer loads', () => {
+    const t = originTags({ type: 'claude-code', applies: 'aside', via: 'own' });
+    expect([t.where, t.whereKey, t.fromKind]).toEqual(['Set aside', 'aside', 'own']);
   });
 
   it('should give no "where" label to skills Claude Code does not load', () => {

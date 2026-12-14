@@ -179,7 +179,8 @@ class Usage:
         return [e[0] for e in events], layouts
 
     def _candidates(self, layout: list[dict], known_refs: set) -> list[dict]:
-        return layout + [{"id": NOT_IMPORTED + f["ref"], "name": f["name"], "origin": f["origin"]}
+        live = [s for s in layout if (s.get("origin") or {}).get("applies") != "aside"]
+        return live + [{"id": NOT_IMPORTED + f["ref"], "name": f["name"], "origin": f["origin"]}
                          for f in self.store.get_setting("usage.loaded", []) if f["ref"] not in known_refs]
 
     @staticmethod

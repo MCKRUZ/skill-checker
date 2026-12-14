@@ -16,9 +16,9 @@ export type FromKind =
   | 'made';
 
 export interface OriginTags {
-  /** "Global", "Project: <folder>", "Retired", or null when Claude Code never loaded the skill. */
+  /** "Global", "Project: <folder>", "Set aside", or null when Claude Code never loaded the skill. */
   readonly where: string | null;
-  /** A stable value for the "where" filter: 'global', 'project:<path>', 'retired' or 'none'. */
+  /** A stable value for the "where" filter: 'global', 'project:<path>', 'aside' or 'none'. */
   readonly whereKey: string;
   readonly from: string;
   readonly fromKind: FromKind;
@@ -84,8 +84,8 @@ export function originTags(origin: Origin): OriginTags {
       ? { where: 'Global', whereKey: 'global' }
       : origin['applies'] === 'project'
         ? { where: `Project: ${folderName(project)}`, whereKey: `project:${project}` }
-        : origin['applies'] === 'retired'
-          ? { where: 'Retired', whereKey: 'retired' }
+        : origin['applies'] === 'aside'
+          ? { where: 'Set aside', whereKey: 'aside' }
           : { where: null, whereKey: 'none' };
   return { ...where, ...from(origin) };
 }

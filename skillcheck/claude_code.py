@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .runner import is_link
+from .targets import parse_frontmatter
 
 SOURCE = "claude-code"
 
@@ -179,7 +180,15 @@ def plugins(home: Path) -> list[Plugin]:
 
 
 def plugin_skill_names(plugin: Plugin) -> list[str]:
-    return [f.name for f in _plugin_folders(plugin.install)]
+    """Each skill's name as its SKILL.md gives it (a skill at the plugin's root sits in a version folder)."""
+    names = []
+    for f in _plugin_folders(plugin.install):
+        try:
+            name = parse_frontmatter((f / "SKILL.md").read_text(encoding="utf-8", errors="replace"))[0].get("name")
+        except OSError:
+            name = None
+        names.append(name if isinstance(name, str) and name.strip() else f.name)
+    return names
 
 
 def _switched_on_in(project: Path, plugin_id: str):

@@ -77,16 +77,81 @@ export interface SkillSummary {
   readonly latest_pipeline: Pipeline | null;
   /** Runs found in Claude Code's session logs; null when none were found. */
   readonly usage?: SkillUsage | null;
-  /** A retired skill that is back in the skills folder (its installer, or a person, put it back). */
+  /** A global copy set aside that is back in the skills folder (its installer, or a person, put it back). */
   readonly returned?: boolean;
+  /** Where Claude Code's own switch has it off; null for skills it can't switch (plugin, Claude.ai, imports). */
+  readonly switch?: SwitchInfo | null;
 }
 
-/** A retire or move, kept so it can be undone. */
+/**
+ * Claude Code's skillOverrides switch for one skill. It goes by name, so it covers every copy with that name.
+ * A global skill is 'some' when it is off in some projects only.
+ */
+export interface SwitchInfo {
+  readonly state: 'on' | 'off' | 'some';
+  /** Projects where it is off (for a global skill on everywhere else, or a project skill's own project). */
+  readonly off_in: readonly string[];
+  /** Projects where a global skill that is off everywhere is still switched on. */
+  readonly on_in: readonly string[];
+}
+
+/** One change to a switch: skillcheck's own (undoable), or one seen in the settings files ('seen'). */
+export interface SwitchChange {
+  readonly id: string;
+  readonly section: 'skillOverrides' | 'enabledPlugins';
+  readonly name: string;
+  readonly file: string;
+  readonly project: string;
+  readonly before: unknown;
+  readonly after: unknown;
+  readonly source: 'skillcheck' | 'seen';
+  readonly texts: readonly string[] | null;
+  readonly at: string;
+  readonly undone_at: string | null;
+}
+
+/** Another skill with the same name, and what Claude Code does with it. */
+export interface SameNameCopy {
+  readonly id: string;
+  readonly name: string;
+  readonly origin: Readonly<Record<string, unknown>>;
+  /**
+   * plugin: runs under its plugin's name, beside the others. claude_ai: synced from the account. global: a global
+   * copy. aside: a global copy set aside. project: a project's copy that runs there. project_shadowed: a project's
+   * copy that doesn't run, because the global copy runs first. off: switched off by name.
+   */
+  readonly role: 'plugin' | 'claude_ai' | 'global' | 'aside' | 'project' | 'project_shadowed' | 'off';
+  readonly switch: SwitchInfo | null;
+}
+
+/** A plugin Claude Code has installed, for the Plugins page. */
+export interface PluginInfo {
+  readonly id: string;
+  readonly name: string;
+  readonly marketplace: string;
+  readonly synced: boolean;
+  /** The project it is installed for, or '' when it is installed for every project. */
+  readonly project: string;
+  readonly on: boolean;
+  /** Projects where it is switched the other way. */
+  readonly differs_in: readonly string[];
+  /** Its skills on the board. */
+  readonly skills: readonly { readonly id: string; readonly name: string }[];
+  readonly skill_names: readonly string[];
+  /** Why the switch may not hold everywhere; '' when there is nothing to warn about. */
+  readonly warning: string;
+  readonly changes: readonly SwitchChange[];
+}
+
+/** For each folder change ('move', 'aside'), why it can't be made for this skill now; '' when it can. */
+export type ReorgCheck = Readonly<Record<'move' | 'aside', string>>;
+
+/** A move into a project, or setting a global copy aside; kept so it can be undone. */
 export interface ReorgChange {
   readonly id: string;
   readonly skill_id: string;
-  readonly action: 'retire' | 'move';
-  /** copy | link for a move; empty for a retire. */
+  readonly action: 'move' | 'aside';
+  /** copy | link for a move; empty otherwise. */
   readonly mode: string;
   readonly project: string;
   /** What was done, step by step, in plain words. */
@@ -95,7 +160,7 @@ export interface ReorgChange {
   readonly undone_at: string | null;
 }
 
-/** What a retire or move would do, made from the folders as they are now. */
+/** What a change would do (a switch, a move, a set-aside), made from the files as they are now. */
 export interface ReorgPreview {
   readonly allowed: boolean;
   readonly reason: string;
@@ -155,6 +220,8 @@ export interface SkillDetail extends SkillSummary {
   readonly makes: readonly Make[];
   readonly pipelines: readonly Pipeline[];
   readonly changes: readonly ReorgChange[];
+  readonly switch_changes: readonly SwitchChange[];
+  readonly same_name: readonly SameNameCopy[];
 }
 
 /** One maker run (improve a version, or write a new skill). */

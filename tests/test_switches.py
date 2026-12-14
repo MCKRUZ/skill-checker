@@ -211,6 +211,14 @@ class SameNameTest(SwitchBase):
         roles = {c["id"]: c["role"] for c in self.sw.same_name(row, self.rows(), self.sw.snapshot())}
         self.assertEqual(roles[project_copy["id"]], "off", "the switch goes by name, so it covers this copy too")
 
+    def test_once_the_global_copy_is_set_aside_the_project_copy_runs(self) -> None:
+        row = self.personal("own-a")
+        project_copy = self.in_project(self.fake.proj_a, "own-a")
+        self.service.reorg.apply(FakeJob(), row["id"], "aside", None, "copy")
+        roles = {c["id"]: c["role"] for c in self.sw.same_name(project_copy, self.rows(), self.sw.snapshot())}
+        self.assertEqual(roles[row["id"]], "aside")
+        self.assertNotIn("project_shadowed", roles.values())
+
 
 class PluginSwitchTest(SwitchBase):
     def test_off_everywhere_goes_through_claude_code_and_undo_restores_the_entry(self) -> None:
@@ -221,6 +229,11 @@ class PluginSwitchTest(SwitchBase):
         self.assertFalse(listed["p1@m"]["on"])
         self.sw.log.undo(change["id"])
         self.assertIs(self.user_settings()[switches.PLUGINS]["p1@m"], True)
+
+    def test_a_plugin_lists_its_skills_by_the_names_on_the_board(self) -> None:
+        listed = {p["id"]: p for p in self.sw.plugins.list(self.rows())}
+        self.assertEqual(listed["p3@m"]["skill_names"], ["p3"], "a SKILL.md at the plugin's root, not its folder")
+        self.assertEqual(sorted(listed["p1@m"]["skill_names"]), ["d1", "e1"])
 
     def test_off_in_one_project_only_and_undo_removes_the_entry_it_added(self) -> None:
         change = self.sw.plugins.apply(FakeJob(), "p1@m", "off", str(self.fake.proj_a))

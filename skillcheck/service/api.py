@@ -78,6 +78,7 @@ class Service:
             "skills.remove": self.skills_remove,
             "usage.scan": self.usage_scan,
             "reorg.projects": lambda p: self.reorg.projects(),
+            "reorg.check": lambda p: self.reorg.can(need(p, "skill_id")),
             "reorg.preview": lambda p: self.reorg.preview(need(p, "skill_id"), *self._change(p)),
             "reorg.apply": self.reorg_apply,
             "reorg.undo": self.reorg_undo,
@@ -149,7 +150,7 @@ class Service:
                                   skill["id"])
         snap = snap or self.switches.snapshot()
         return {**skill, "latest_version": latest, "latest_check": check, "latest_pipeline": pipeline,
-                "switch": self.switches.info(skill, snap)}
+                "switch": self.switches.info(skill, snap), "returned": self.reorg.returned(skill)}
 
     def _skill_rows(self) -> list[dict]:
         return self.store.all("SELECT * FROM skills ORDER BY updated_at DESC")
@@ -220,18 +221,19 @@ class Service:
     def _change(p: dict) -> tuple[str, str | None, str]:
         action, mode, project = need(p, "action"), p.get("mode") or "copy", p.get("project") or None
         if action not in ACTIONS or mode not in MODES or (project is not None and not isinstance(project, str)):
-            raise ApiError("Invalid change: action must be move, mode copy or link")
+            raise ApiError("Invalid change: action must be move or aside, mode copy or link")
         return action, project, mode
 
     def reorg_apply(self, p: dict) -> dict:
         skill = self.workspace.skill(need(p, "skill_id"))
         action, project, mode = self._change(p)
         self._free(skill["id"])
-        title = f"Move {skill['name']} into {Path(project or '').name} ({mode})"
+        title = (f"Set the global {skill['name']} aside" if action == "aside"
+                 else f"Move {skill['name']} into {Path(project or '').name} ({mode})")
 
         def work(job):
             change = self.reorg.apply(job, skill["id"], action, project, mode)
-            job.emit("skill.changed", {"skill_id": skill["id"]})
+            self._changed_by_name(job, skill["name"])
             return change
 
         return self.jobs.start("reorg", title, skill["id"], work, claims=[skill["id"]]).view()
@@ -245,11 +247,16 @@ class Service:
 
         def work(job):
             undone = self.reorg.undo(job, change["id"])
-            job.emit("skill.changed", {"skill_id": skill["id"]})
+            self._changed_by_name(job, skill["name"])
             return undone
 
         return self.jobs.start("reorg", f"Undo: {change['action']} {skill['name']}", skill["id"], work,
                                claims=[skill["id"]]).view()
+
+    def _changed_by_name(self, job, name: str) -> None:
+        """A move or set-aside changes which copy runs, so every skill with that name is shown again."""
+        for r in self.store.all("SELECT id FROM skills WHERE name = ?", name):
+            job.emit("skill.changed", {"skill_id": r["id"]})
 
     # ------------------------------------------------------------------ checks
     def checks_start(self, p: dict) -> dict:

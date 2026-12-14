@@ -25,6 +25,8 @@ import { InstallPanel } from './install-panel';
 import { ReportView } from './report-view';
 import { UsagePanel } from './usage-panel';
 import { ReorgPanel } from './reorg-panel';
+import { SameName } from './same-name';
+import { SwitchPanel } from './switch-panel';
 import { offeredPlan, pickVersion } from './version-pick';
 
 type Tab = 'report' | 'files' | 'versions' | 'history';
@@ -42,6 +44,8 @@ type Tab = 'report' | 'files' | 'versions' | 'history';
     InstallPanel,
     UsagePanel,
     ReorgPanel,
+    SwitchPanel,
+    SameName,
     AgoPipe,
     StagePipe,
     OutcomePipe,

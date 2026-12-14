@@ -10,15 +10,16 @@ import {
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { Engine } from '../../core/engine';
-import { ProjectChoice, ReorgPreview, SkillDetail } from '../../core/models';
+import { ProjectChoice, ReorgCheck, ReorgPreview, SkillDetail } from '../../core/models';
 import { Notifier } from '../../core/notifier';
 import { changeSummary, undoable } from '../../shared/reorg';
 
-type Action = 'retire' | 'move';
+type Action = 'move' | 'aside';
 
 /**
- * Retire a global skill or move it into a project. Nothing changes until the preview, made from the folders as
- * they are now, has been read and confirmed; every change can be undone.
+ * Move a global skill into a project, or set its global copy aside so the projects' own copies with its name run
+ * (Claude Code's off switch goes by name, so it can't do that). Nothing changes until the preview, made from the
+ * folders as they are now, has been read and confirmed; every change can be undone.
  */
 @Component({
   selector: 'sc-reorg-panel',
@@ -28,25 +29,33 @@ type Action = 'retire' | 'move';
     @let s = skill();
     @if (s.returned) {
       <p class="warn">
-        This skill is retired, but it is back in your skills folder, so Claude Code loads it again.
-        Its installer may have put it back on an update. Retire it again to take it out, or undo the
-        retirement to keep it.
+        This skill's global copy is set aside, but it is back in your skills folder, so Claude Code
+        loads it again. Its installer may have put it back on an update. Set it aside again, or undo
+        the set-aside to keep it.
       </p>
     }
-    @if (canChange()) {
-      <div class="row">
-        <button class="btn small" (click)="open('retire')" [disabled]="busy()">Retire…</button>
-        <button class="btn small" (click)="open('move')" [disabled]="busy()">
-          Move to a project…
-        </button>
-      </div>
-    } @else if (why() && s.origin_type === 'claude-code') {
-      <p class="faint why">{{ why() }}</p>
+    @if (can(); as c) {
+      @if (!c.move || !c.aside) {
+        <div class="row">
+          @if (!c.move) {
+            <button class="btn small" (click)="open('move')" [disabled]="busy()">
+              Move to a project…
+            </button>
+          }
+          @if (!c.aside) {
+            <button class="btn small" (click)="open('aside')" [disabled]="busy()">
+              Set the global copy aside…
+            </button>
+          }
+        </div>
+      } @else if (global()) {
+        <p class="faint why">{{ c.move }}</p>
+      }
     }
 
     @if (action(); as a) {
-      <div class="card panel" role="region" [attr.aria-label]="a === 'retire' ? 'Retire' : 'Move'">
-        <h3>{{ a === 'retire' ? 'Retire ' + s.name : 'Move ' + s.name + ' into a project' }}</h3>
+      <div class="card panel" role="region" [attr.aria-label]="a === 'aside' ? 'Set aside' : 'Move'">
+        <h3>{{ a === 'aside' ? 'Set the global ' + s.name + ' aside' : 'Move ' + s.name + ' into a project' }}</h3>
         @if (a === 'move') {
           <div class="pick">
             <select
@@ -99,7 +108,7 @@ type Action = 'retire' | 'move';
             [disabled]="!preview()?.allowed || busy()"
             (click)="confirm()"
           >
-            {{ a === 'retire' ? 'Retire skill' : 'Move skill' }}
+            {{ a === 'aside' ? 'Set it aside' : 'Move skill' }}
           </button>
           <button class="btn ghost" (click)="close()">Cancel</button>
         </div>
@@ -180,18 +189,19 @@ export class ReorgPanel {
   protected readonly preview = signal<ReorgPreview | null>(null);
   protected readonly projects = signal<readonly ProjectChoice[]>([]);
   protected readonly busy = signal(false);
-  /** Why this skill can't be retired or moved here, or '' when it can. */
-  protected readonly why = signal('');
-  protected readonly canChange = computed(
-    () => !this.why() && this.skill().origin['applies'] === 'global',
-  );
+  /** Why each change can't be made for this skill now ('' when it can); null until the engine answers. */
+  protected readonly can = signal<ReorgCheck | null>(null);
+  /** A skill from the personal skills folder, whose reasons are worth showing. */
+  protected readonly global = computed(() => {
+    const o = this.skill().origin;
+    return ['global', 'aside'].includes(String(o['applies'])) && !['plugin', 'claude_ai'].includes(String(o['via']));
+  });
   protected readonly latest = computed(() => undoable(this.skill().changes));
   protected readonly summary = changeSummary;
   private asked = 0;
 
   constructor() {
-    // Ask the engine whether this skill can be changed here each time the skill changes (after a retire, a move
-    // or an undo it can't, or can again).
+    // Ask the engine what can be changed each time the skill changes (after a move, a set-aside or an undo).
     effect(() => {
       const s = this.skill();
       untracked(() => void this.check(s.id));
@@ -201,11 +211,8 @@ export class ReorgPanel {
   private async check(skillId: string): Promise<void> {
     const ask = ++this.asked;
     try {
-      const p = await this.engine.call<ReorgPreview>('reorg.preview', {
-        skill_id: skillId,
-        action: 'retire',
-      });
-      if (ask === this.asked) this.why.set(p.allowed ? '' : p.reason);
+      const can = await this.engine.call<ReorgCheck>('reorg.check', { skill_id: skillId });
+      if (ask === this.asked) this.can.set(can);
     } catch (e) {
       this.notify.error('Could not check this skill', e);
     }
@@ -214,7 +221,7 @@ export class ReorgPanel {
   protected async open(action: Action): Promise<void> {
     this.action.set(action);
     this.preview.set(null);
-    if (action === 'retire') {
+    if (action === 'aside') {
       await this.load();
       return;
     }

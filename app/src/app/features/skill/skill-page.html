@@ -69,7 +69,9 @@
         <button class="btn ghost" (click)="remove()" [disabled]="!!job()">Remove</button>
       </div>
     </div>
+    <sc-switch-panel class="reorg" [skill]="s" />
     <sc-reorg-panel class="reorg" [skill]="s" />
+    <sc-same-name [copies]="s.same_name" />
 
     @if (installPlan(); as plan) {
       <sc-install-panel

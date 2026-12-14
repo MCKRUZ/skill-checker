@@ -74,6 +74,8 @@ class SwitchApi:
                 role = "plugin"
             elif o.get("via") == "claude_ai":
                 role = "claude_ai"
+            elif o.get("applies") == "aside":
+                role = "aside"
             elif is_personal(other):
                 role = "global"
             else:

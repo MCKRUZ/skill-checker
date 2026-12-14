@@ -5,6 +5,7 @@ import { SkillSummary } from '../../core/models';
 import { SkillsStore } from '../../core/skills.store';
 import { AgoPipe, OutcomePipe, originLabel } from '../../shared/format';
 import { originTags } from '../../shared/origin-tags';
+import { switchTag } from '../../shared/switches';
 import { usageLine } from '../../shared/usage';
 import { ScoreMeter } from '../../shared/score-meter';
 import { VerdictBadge } from '../../shared/verdict-badge';
@@ -26,8 +27,11 @@ import { VerdictBadge } from '../../shared/verdict-badge';
           <span class="tag where" [class.project]="t.whereKey !== 'global'">{{ t.where }}</span>
         }
         <span class="tag">{{ t.from }}</span>
+        @if (off()) {
+          <span class="tag back" title="Claude Code's switch for this skill">{{ off() }}</span>
+        }
         @if (s.returned) {
-          <span class="tag back" title="Retired, but back in your skills folder">Back in skills folder</span>
+          <span class="tag back" title="Set aside, but back in your skills folder">Back in skills folder</span>
         }
       </div>
       @if (use()) {
@@ -208,6 +212,7 @@ export class SkillCard {
   private readonly store = inject(SkillsStore);
   protected readonly origin = computed(() => originLabel(this.skill().origin));
   protected readonly tags = computed(() => originTags(this.skill().origin));
+  protected readonly off = computed(() => switchTag(this.skill().switch));
   protected readonly use = computed(() => usageLine(this.skill().usage, this.store.usageRead()));
   protected readonly progress = computed(() => this.activity.checkFor(this.skill().id));
   protected readonly job = computed(() => this.activity.jobFor(this.skill().id));

@@ -17,9 +17,8 @@ from .skill_switch import EVERYWHERE, REOPEN, TURNS, same_key
 from .switch_log import SwitchLog
 
 SYNCED_WARNING = ("This plugin is synced from your Claude.ai account. The Claude desktop app may load it even when "
-                  "it is switched off here: on this computer it loads design@synced although Claude Code's settings "
-                  "switch it off. Terminal sessions follow the switch; in the desktop app, use its own plugin "
-                  "settings.")
+                  "it is switched off here (it has loaded design@synced while Claude Code's settings had it off). "
+                  "Terminal sessions follow the switch; in the desktop app, use its own plugin settings.")
 
 Cli = Callable[[list[str], Path], tuple[int, dict]]
 

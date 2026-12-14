@@ -5,7 +5,7 @@ function change(id: string, over: Partial<ReorgChange> = {}): ReorgChange {
   return {
     id,
     skill_id: 's',
-    action: 'retire',
+    action: 'aside',
     mode: '',
     project: '',
     texts: [],
@@ -24,7 +24,7 @@ describe('reorganising a skill', () => {
   });
 
   it('should describe a change in a few words', () => {
-    expect(changeSummary(change('c1'))).toBe('Retired');
+    expect(changeSummary(change('c1'))).toBe('Set the global copy aside');
     const moved = change('c2', { action: 'move', mode: 'link', project: 'C:\\Repos\\proj-b' });
     expect(changeSummary(moved)).toBe('Moved into proj-b by link');
     expect(changeSummary({ ...moved, undone_at: '2026-12-14T17:00:00Z' })).toBe(
