@@ -177,7 +177,7 @@
               @for (sec of sections(); track sec.status) {
                 <tbody (keydown)="step($event)">
                   @if (sec.title) {
-                    <tr class="group-head">
+                    <tr class="group-head" [attr.data-status]="sec.status">
                       <th colspan="4" scope="rowgroup">
                         <span class="title">{{ sec.title }}</span>
                         <span class="count">{{ sec.rows.length }}</span>

@@ -152,19 +152,38 @@ table.data thead th {
 
 /* A status heading in the By status view: a band across the table, its count and what it holds beside it. */
 .group-head th {
-  padding: 14px 10px 6px;
-  background: var(--surface-2);
+  padding: 14px 10px 6px 13px;
+  background: color-mix(in srgb, var(--bar) 10%, var(--surface-2));
+  /* A coloured edge, so the colour isn't the only thing that tells the headings apart. */
+  box-shadow: inset 3px 0 0 var(--bar);
   white-space: normal;
+}
+
+/* Amber for a decision waiting, green for running, grey for not running: the same colours as the rows' own words. */
+.group-head[data-status='needs'] {
+  --bar: var(--warning);
+  --tone: var(--warning-ink);
+}
+
+.group-head[data-status='running'] {
+  --bar: var(--good);
+  --tone: var(--good-ink);
+}
+
+.group-head[data-status='idle'] {
+  --bar: var(--axis);
+  --tone: var(--ink-2);
 }
 
 tbody:first-of-type .group-head th {
   padding-top: 8px;
 }
 
-.group-head .title {
+.group-head .title,
+.group-head .count {
   font-size: 13px;
   font-weight: 600;
-  color: var(--ink);
+  color: var(--tone);
 }
 
 .group-head .count {
