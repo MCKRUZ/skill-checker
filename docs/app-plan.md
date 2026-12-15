@@ -353,3 +353,17 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   covered 4 places; 17 more in the skill, plugin and MCP switches and project lists named projects with
   `Path.name` (three spellings, found by searching, not by the compiler), now all use `claude_code.project_label`.
   Checks: Python 289 OK (7 skipped); Angular 119 pass; build clean (servers page 54 kB).
+* 2026-12-15 (late afternoon) – Two views of MCP servers: By server and By project. Matt said the "Context at
+  start in [project]" line never changed. Cause, measured on his real data (read-only): his only saved test was of
+  src's waiting .mcp.json copy of context7, which runs in no project, and the cost line counts only copies that
+  run, so 0 of 79 projects had a number (with the same result moved to his own copy, 79 of 79 did). The detail
+  pane had opened on the most urgent copy, the waiting one, which steered him to test it. Now: a server opens on
+  the copy that runs in the most projects; a server's Context shows only running copies' tests (any tested copy if
+  none runs yet); and the picker is gone. In its place, a By server / By project switch above the list. By project
+  lists each project once with how many servers start there, what needs you (approvals, or project copies
+  waiting while yours runs) and the context total with "m of n measured". Choosing a project lists its servers
+  with switches and Test connection for that project only; every switch there is scoped to the project path, never
+  everywhere (a test fails if that changes; checked by changing it and watching two tests fail). The server
+  detail's "By project" section is now "This copy in each project", so the two don't share a name. Checks: Angular
+  132 pass; build clean (servers page 66 kB). Real data, read-only, at 1280 and 1024, light and dark: no text under
+  12 px, none under 4.5:1 (lowest 4.9 light, 4.64 dark), no sideways scroll; the (i) bubbles open.

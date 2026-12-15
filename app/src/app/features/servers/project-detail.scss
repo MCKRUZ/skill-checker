@@ -1,0 +1,98 @@
+:host {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding: 20px 22px 28px;
+}
+
+.btn[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.head {
+  display: grid;
+  gap: 6px;
+}
+
+.head p {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.mono {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.path {
+  overflow-wrap: anywhere;
+}
+
+.none {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.entries {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--grid);
+}
+
+.entry {
+  display: grid;
+  gap: 4px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--grid);
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.name {
+  font-weight: 600;
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+
+.state {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.waiting {
+  color: var(--warning-ink);
+}
+
+.problem {
+  color: var(--critical-ink);
+}
+
+.meta,
+.note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}

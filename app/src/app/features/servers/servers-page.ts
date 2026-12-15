@@ -21,6 +21,8 @@ import {
   ServerTestConfirm,
   ServersList,
 } from '../../core/server-models';
+import { ProjectDetail } from './project-detail';
+import { costText, projectEntries, projectRows } from './project-view';
 import { RunConfirmDialog } from './run-confirm-dialog';
 import { ServerAsk, ServerDetail, TestAsk } from './server-detail';
 import {
@@ -35,7 +37,6 @@ import {
   AttentionItem,
   batchSummary,
   problems,
-  projectCost,
   reviewCount,
   nameParts,
   sortServers,
@@ -61,7 +62,7 @@ const MOVES: Readonly<Record<string, number>> = { ArrowUp: -1, ArrowDown: 1 };
  */
 @Component({
   selector: 'sc-servers-page',
-  imports: [NgTemplateOutlet, InfoTip, ServerDetail, SwitchDialog, RunConfirmDialog],
+  imports: [NgTemplateOutlet, InfoTip, ProjectDetail, ServerDetail, SwitchDialog, RunConfirmDialog],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './servers-page.html',
   styleUrl: './servers-page.scss',
@@ -98,13 +99,14 @@ export class ServersPage {
         ...[...this.running().values()].filter((j) => j.kind === 'probe').map((j) => j.key),
       ]),
   );
-  /** The project the head's context total is for. */
-  protected readonly costChoice = signal('');
+  /** One row per server, or one row per project with its servers on the right. */
+  protected readonly view = signal<'server' | 'project'>('server');
+  /** The chosen row in the project view: a project path. */
+  protected readonly chosenProject = signal('');
   /** Jobs that finished before their start call replied, so the reply can still be settled. */
   private recent = new Map<string, FinishedJob>();
 
   protected readonly nameParts = nameParts;
-  protected readonly tokens = tokenText;
 
   protected readonly names = computed(
     () => new Map((this.list()?.projects ?? []).map((p) => [p.path, p.name])),
@@ -141,19 +143,25 @@ export class ServersPage {
     return { all: all.length, projects: this.list()?.projects.length ?? 0, on: on.length };
   });
 
-  /** Projects sorted by name, for the context-total picker. */
-  protected readonly projectChoices = computed(() =>
-    [...(this.list()?.projects ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
+  private readonly projects = computed(() =>
+    projectRows(this.groups(), this.list()?.servers ?? [], this.list()?.projects ?? [], this.names()),
   );
-  protected readonly costProject = computed(
+  protected readonly shownProjects = computed(() => {
+    const q = this.text().trim().toLowerCase();
+    const rows = q
+      ? this.projects().filter((p) => p.name.toLowerCase().includes(q))
+      : this.projects();
+    return rows.map((p) => ({ ...p, costText: costText(p.cost) }));
+  });
+  protected readonly selectedProject = computed(
     () =>
-      this.projectChoices().find((p) => p.path === this.costChoice()) ??
-      this.projectChoices()[0] ??
+      this.shownProjects().find((p) => p.path === this.chosenProject()) ??
+      this.shownProjects()[0] ??
       null,
   );
-  protected readonly cost = computed(() => {
-    const p = this.costProject();
-    return p ? projectCost(this.list()?.servers ?? [], p.path) : null;
+  protected readonly projectServers = computed(() => {
+    const p = this.selectedProject();
+    return p ? projectEntries(this.groups(), p.path) : [];
   });
 
   constructor() {
@@ -191,8 +199,27 @@ export class ServersPage {
     this.chosen.set(name);
   }
 
+  protected chooseProject(path: string): void {
+    this.chosenProject.set(path);
+  }
+
+  /** Switch views; the search box searches the other kind of name, so it starts empty. */
+  protected setView(view: 'server' | 'project'): void {
+    if (view === this.view()) return;
+    this.view.set(view);
+    this.text.set('');
+  }
+
+  /** The row ids of the view on show, in order, and the selected one. */
+  private rowIds(): { ids: string[]; at: string | undefined } {
+    return this.view() === 'server'
+      ? { ids: this.shown().map((g) => g.name), at: this.selected()?.name }
+      : { ids: this.shownProjects().map((p) => p.path), at: this.selectedProject()?.path };
+  }
+
   /** An attention item: show its server's row, clearing a search that hides it. */
   protected goTo(item: AttentionItem): void {
+    this.view.set('server');
     if (!this.shown().some((g) => g.name === item.name)) this.text.set('');
     this.chosen.set(item.name);
     this.chosenCopy.set(item.key);
@@ -201,8 +228,8 @@ export class ServersPage {
 
   /** Up, down, Home and End move the selection and the focus together. */
   protected step(event: KeyboardEvent): void {
-    const list = this.shown();
-    const at = list.findIndex((g) => g.name === this.selected()?.name);
+    const { ids: list, at: current } = this.rowIds();
+    const at = list.indexOf(current ?? '');
     const target =
       event.key === 'Home'
         ? 0
@@ -213,17 +240,17 @@ export class ServersPage {
             : -1;
     if (target < 0 || !list[target]) return;
     event.preventDefault();
-    this.chosen.set(list[target].name);
+    if (this.view() === 'server') this.chosen.set(list[target]);
+    else this.chosenProject.set(list[target]);
     this.focusRow();
   }
 
   /** Focus the selected row's button, e.g. when the button that opened the dialog is gone. */
   protected focusRow(): void {
-    const name = this.selected()?.name;
-    if (name === undefined) return;
-    const row = this.host.nativeElement.querySelector<HTMLElement>(
-      `[data-name="${CSS.escape(name)}"]`,
-    );
+    const { at } = this.rowIds();
+    if (at === undefined) return;
+    const attr = this.view() === 'server' ? 'data-server' : 'data-project';
+    const row = this.host.nativeElement.querySelector<HTMLElement>(`[${attr}="${CSS.escape(at)}"]`);
     row?.focus();
     row?.scrollIntoView({ block: 'nearest' });
   }

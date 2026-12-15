@@ -1,0 +1,87 @@
+@let p = project();
+
+<header class="head">
+  <h2>
+    @for (part of nameParts(p.name); track $index) {
+      <span>{{ part }}</span
+      ><wbr />
+    }
+  </h2>
+  <p class="mono path">{{ p.path }}</p>
+  <p>
+    {{ starts() }} {{ starts() === 1 ? 'server starts' : 'servers start' }} when you open a Claude
+    Code session here. Switches on this side change this project only.
+  </p>
+</header>
+
+@if (!rows().length) {
+  <p class="none">No MCP server is set up for this project.</p>
+} @else {
+  <ul class="entries">
+    @for (e of rows(); track e.group.name) {
+      <li class="entry">
+        <div class="top">
+          <span class="name">
+            @for (part of nameParts(e.group.name); track $index) {
+              <span>{{ part }}</span
+              ><wbr />
+            }
+          </span>
+          <span class="state" [class.waiting]="e.state === 'pending'">{{
+            stateWords[e.state]
+          }}</span>
+        </div>
+        <p class="meta">
+          {{ copyLabel(e.copy, names()) }} ·
+          @if (testing().has(e.copy.key)) {
+            Testing…
+          } @else if (e.copy.test?.status === 'ok') {
+            {{ tokens(e.copy.test!.loaded) }} at start
+          } @else if (e.copy.test) {
+            <span class="problem">Last test: {{ testWords[e.copy.test!.status] }}</span>
+          } @else {
+            context not measured
+          }
+        </p>
+        @if (e.waiting) {
+          <p class="note">
+            This project’s own copy (in its .mcp.json) waits for your approval; yours runs
+            meanwhile.
+          </p>
+        }
+        <div class="actions">
+          @for (a of e.actions; track a.action) {
+            <button
+              class="btn small"
+              type="button"
+              [class.danger]="a.action === 'reject'"
+              [attr.aria-disabled]="busy() || null"
+              (click)="open($event, a)"
+            >
+              {{ labels[a.action] }}
+            </button>
+          }
+          @for (a of e.waitingActions; track a.action) {
+            <button
+              class="btn small"
+              type="button"
+              [class.danger]="a.action === 'reject'"
+              [attr.aria-disabled]="busy() || null"
+              (click)="open($event, a)"
+            >
+              {{ a.action === 'approve' ? 'Approve its copy…' : 'Reject its copy…' }}
+            </button>
+          }
+          <button
+            class="btn small ghost"
+            type="button"
+            [attr.aria-disabled]="testing().has(e.copy.key) || null"
+            (click)="startTest($event, e)"
+          >
+            Test connection
+          </button>
+        </div>
+      </li>
+    }
+  </ul>
+}

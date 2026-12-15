@@ -312,4 +312,64 @@ describe('ServersPage', () => {
       expect(detailTag(rig)).toBe('Yours, for every project');
     });
   });
+
+  describe('by project', () => {
+    const B = 'C:\\code\\beta';
+    const LOCAL: Server = {
+      ...SERVER,
+      key: `local:${A}:files`,
+      scope: 'local',
+      project: A,
+      states: { [A]: 'on' },
+    };
+    const TWO: ServersList = {
+      servers: [{ ...SERVER, states: { [A]: 'shadowed', [B]: 'on' } }, LOCAL],
+      projects: [
+        { path: A, name: 'alpha' },
+        { path: B, name: 'beta' },
+      ],
+      everywhere: 'everywhere',
+    };
+
+    function el(rig: Rig): HTMLElement {
+      rig.fixture.detectChanges();
+      return rig.fixture.nativeElement as HTMLElement;
+    }
+
+    function button(rig: Rig, scope: string, text: string): HTMLButtonElement {
+      return [...el(rig).querySelectorAll<HTMLButtonElement>(`${scope} button`)].find(
+        (b) => b.textContent?.trim() === text,
+      )!;
+    }
+
+    async function byProject(): Promise<Rig> {
+      const rig = await setup(TWO);
+      button(rig, '.views', 'By project').click();
+      return rig;
+    }
+
+    it('should list one row per project', async () => {
+      const rig = await byProject();
+      const rows = [...el(rig).querySelectorAll('tbody tr')].map((r) => r.querySelector('.row')?.textContent);
+      expect(rows).toEqual(['alpha', 'beta']);
+    });
+
+    it('should switch a server in the chosen project only, never everywhere', async () => {
+      const rig = await byProject();
+      const dialog = rig.fixture.debugElement.query(By.directive(SwitchDialog)).componentInstance as SwitchDialog;
+      const open = vi.spyOn(dialog, 'open').mockImplementation(() => undefined);
+      button(rig, 'sc-project-detail', 'Turn off…').click();
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(open.mock.calls[0][0].scope).toBe(A);
+      expect(open.mock.calls[0][0].server.key).toBe(LOCAL.key);
+    });
+
+    it('should test the copy that runs in the chosen project', async () => {
+      const rig = await byProject();
+      rig.engine.testReply = job('running');
+      button(rig, 'sc-project-detail', 'Test connection').click();
+      await rig.fixture.whenStable();
+      expect(rig.engine.tests.map((t) => t['key'])).toEqual([LOCAL.key]);
+    });
+  });
 });

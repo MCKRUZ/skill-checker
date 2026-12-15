@@ -30,7 +30,7 @@ export interface TestAsk {
   readonly opener: HTMLElement | null;
 }
 
-const ACTION_LABEL: Readonly<Record<ServerAction, string>> = {
+export const ACTION_LABEL: Readonly<Record<ServerAction, string>> = {
   on: 'Turn on…',
   off: 'Turn off…',
   approve: 'Approve…',

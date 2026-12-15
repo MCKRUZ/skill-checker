@@ -267,13 +267,33 @@ td.num {
   font-size: 12px;
 }
 
-.cost {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
+/* By server / By project: two buttons that read as one control. */
+.views {
+  display: inline-flex;
+  margin-top: 8px;
+  padding: 2px;
+  border: 1px solid var(--ring);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
 }
 
-.cost select {
-  max-width: 260px;
+.seg {
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.seg:hover {
+  color: var(--ink);
+}
+
+.seg[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-weight: 600;
 }
