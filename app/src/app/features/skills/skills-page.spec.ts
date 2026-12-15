@@ -1,0 +1,170 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Engine } from '../../core/engine';
+import { EngineEvent } from '../../core/models';
+import { InventorySkill, SkillInventory } from '../../core/skill-inventory-models';
+import { SkillsPage } from './skills-page';
+import { skill } from './skill-words.spec';
+
+const MINE = skill('alpha', {
+  install: { id: 'inst1', installed_at: '2026-12-15T09:00:00', verdict: 'PASS' },
+  verdict: 'PASS',
+});
+const OFF = skill('beta', { switch: { state: 'some', off_in: ['web'], on_in: [] } });
+const NEW = skill('gamma', { board_id: null, switch: { state: 'on', off_in: [], on_in: [] } });
+const PROJECT = skill('delta', {
+  applies: 'project',
+  via: 'project',
+  project: 'C:\\R\\Billing\\src',
+  project_name: 'Billing\\src',
+});
+
+const LIST: SkillInventory = {
+  skills: [NEW, OFF, PROJECT, MINE],
+  folder: 'C:\\Users\\u\\.claude\\skills',
+  projects: 9,
+};
+
+/** Stands in for the engine: replies come back at once and every call is recorded. */
+class FakeEngine {
+  constructor(private readonly list: SkillInventory = LIST) {}
+  calls: [string, Record<string, unknown>][] = [];
+  on(_handler: (e: EngineEvent) => void): () => void {
+    return () => undefined;
+  }
+  call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
+    this.calls = [...this.calls, [method, params]];
+    if (method === 'skills.inventory') return Promise.resolve(this.list as T);
+    if (method === 'skills.list') return Promise.resolve([] as T);
+    return Promise.resolve(null as T);
+  }
+  made(method: string): Record<string, unknown>[] {
+    return this.calls.filter(([m]) => m === method).map(([, p]) => p);
+  }
+}
+
+interface Rig {
+  readonly fixture: ComponentFixture<SkillsPage>;
+  readonly engine: FakeEngine;
+  el(): HTMLElement;
+  rows(): string[];
+  selected(): string;
+  button(label: string, within?: string): HTMLButtonElement;
+  settle(): Promise<void>;
+}
+
+async function setup(list: SkillInventory = LIST): Promise<Rig> {
+  const engine = new FakeEngine(list);
+  TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: Engine, useValue: engine }] });
+  const fixture = TestBed.createComponent(SkillsPage);
+  await fixture.whenStable();
+  fixture.detectChanges();
+  const el = () => fixture.nativeElement as HTMLElement;
+  return {
+    fixture,
+    engine,
+    el,
+    rows: () => [...el().querySelectorAll('button.row')].map((b) => b.textContent!.trim()),
+    selected: () => el().querySelector('button.row[aria-current="true"]')!.textContent!.trim(),
+    button: (label, within = '') =>
+      [...el().querySelectorAll(`${within} button, ${within} a.btn`)].find(
+        (b) => b.textContent?.trim() === label,
+      ) as HTMLButtonElement,
+    settle: async () => {
+      await new Promise((r) => setTimeout(r));
+      await fixture.whenStable();
+      fixture.detectChanges();
+    },
+  };
+}
+
+describe('SkillsPage', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('should group the skills by where they come from, project skills under their project', async () => {
+    const { el, rows } = await setup();
+    const bands = [...el().querySelectorAll('.group-head .title')].map((t) =>
+      t.textContent!.trim(),
+    );
+    expect(bands).toEqual(['Your skills', 'Project skills']);
+    expect(el().querySelector('.sub-head')!.textContent).toContain('Billing\\src');
+    expect(rows()).toEqual(['alpha', 'beta', 'gamma', 'delta']);
+  });
+
+  it('should sum up what loads and what is off, and offer to import the skills the board lacks', async () => {
+    const { el } = await setup();
+    const head = el().querySelector('.page-head')!.textContent!.replace(/\s+/g, ' ');
+    expect(head).toContain(
+      'Claude Code loads 4 skills on this computer; 1 is switched off somewhere.',
+    );
+    expect(head).toContain('1 isn’t on the Workflow board yet');
+  });
+
+  it('should say plainly when no skill is switched off', async () => {
+    const { el } = await setup({ ...LIST, skills: [MINE, NEW] });
+    const head = el().querySelector('.page-head')!.textContent!.replace(/\s+/g, ' ');
+    expect(head).toContain('Claude Code loads 2 skills on this computer; none is switched off anywhere.');
+  });
+
+  it('should open the first skill, then the one chosen, by click or arrow key', async () => {
+    const { el, selected, settle, engine } = await setup();
+    expect(selected()).toBe('alpha');
+    expect(engine.made('skills.get')).toEqual([{ skill_id: 'id-alpha' }]);
+    (el().querySelector('button.row[data-ref$="#gamma"]') as HTMLButtonElement).click();
+    await settle();
+    expect(selected()).toBe('gamma');
+    expect(el().querySelector('sc-inventory-detail h2')!.textContent).toBe('gamma');
+    el()
+      .querySelector('button.row[aria-current="true"]')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    await settle();
+    expect(selected()).toBe('delta');
+    expect(document.activeElement?.textContent?.trim()).toBe('delta');
+  });
+
+  it('should import every Claude Code skill when one is not on the board', async () => {
+    const rig = await setup();
+    (rig.el().querySelector('button.row[data-ref$="#gamma"]') as HTMLButtonElement).click();
+    await rig.settle();
+    rig.button('Import to the board', 'sc-inventory-detail').click();
+    await rig.settle();
+    expect(rig.engine.made('skills.import')).toEqual([{ source: 'claude-code', refresh: false }]);
+  });
+
+  it('should uninstall a skill skillcheck installed only after asking', async () => {
+    const rig = await setup();
+    const ask = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    rig.button('Uninstall', 'sc-inventory-detail').click();
+    await rig.settle();
+    expect(rig.engine.made('installs.uninstall')).toEqual([]);
+    rig.button('Uninstall', 'sc-inventory-detail').click();
+    await rig.settle();
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(rig.engine.made('installs.uninstall')).toEqual([{ install_id: 'inst1' }]);
+  });
+
+  it('should search names, projects and descriptions, and say when nothing matches', async () => {
+    const { fixture, rows, el } = await setup();
+    const search = el().querySelector('input[type="search"]') as HTMLInputElement;
+    const type = (text: string) => {
+      search.value = text;
+      search.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    type('billing');
+    expect(rows()).toEqual(['delta']);
+    type('nothing like it');
+    expect(el().textContent).toContain('No skill matches.');
+  });
+
+  it('should keep the selection when the list is read again', async () => {
+    const { el, selected, settle, fixture } = await setup();
+    (el().querySelector('button.row[data-ref$="#beta"]') as HTMLButtonElement).click();
+    await settle();
+    const before: InventorySkill[] = [...LIST.skills];
+    fixture.componentInstance['list'].set({ ...LIST, skills: [...before].reverse() });
+    fixture.detectChanges();
+    expect(selected()).toBe('beta');
+  });
+});

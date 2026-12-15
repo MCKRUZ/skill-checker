@@ -1,0 +1,131 @@
+@let s = skill();
+
+<header class="head">
+  <h2>{{ s.name }}</h2>
+  @if (s.description) {
+    <p class="what">{{ s.description }}</p>
+  } @else {
+    <p class="what none">Its SKILL.md has no description, so Claude only sees its name.</p>
+  }
+  <div class="tags">
+    <span class="tag">{{ source() }}</span>
+    <span class="tag">{{ cost() }} each session</span>
+    @if (s.install) {
+      <span class="tag ours">Installed by skillcheck</span>
+    }
+  </div>
+  <p class="reach">{{ on() }}</p>
+  <div class="actions">
+    @if (s.board_id) {
+      <a class="btn small" [routerLink]="['/skills', s.board_id]">Open on the board</a>
+    } @else {
+      <button
+        class="btn small"
+        type="button"
+        [attr.aria-disabled]="busy() || null"
+        (click)="!busy() && importAll.emit()"
+      >
+        Import to the board
+      </button>
+    }
+    @if (s.install) {
+      <button class="btn small danger" type="button" (click)="uninstall.emit(s)">Uninstall</button>
+    }
+  </div>
+  @if (!s.board_id) {
+    <p class="hint">
+      It isn’t on the Workflow board yet, so it has no check and its runs aren’t counted. Importing
+      adds every skill Claude Code loads that the board doesn’t have; your folders aren’t changed.
+    </p>
+  }
+</header>
+
+<section class="part" aria-labelledby="on-title">
+  <h3 id="on-title">On or off</h3>
+  @switch (place()) {
+    @case ('plugin') {
+      <p class="plain">
+        It comes with the {{ pluginName() }} plugin, so it’s on wherever that plugin is on. Switch
+        the plugin on the <a routerLink="/plugins">Plugins page</a>.
+      </p>
+    }
+    @case ('claude_ai') {
+      <p class="plain">
+        It’s synced from your Claude.ai account. Switch it in Claude.ai’s skill settings.
+      </p>
+    }
+    @default {
+      @if (board(); as b) {
+        <sc-switch-panel [skill]="b" />
+      } @else if (s.board_id) {
+        <p class="plain">Reading its switch…</p>
+      } @else {
+        <p class="plain">Import it to the board to switch it from here.</p>
+      }
+    }
+  }
+</section>
+
+<section class="part" aria-labelledby="runs-title">
+  <h3 id="runs-title">How often it runs</h3>
+  @if (s.board_id) {
+    <sc-usage-panel [usage]="s.usage" [summary]="usageSummary()" />
+  } @else {
+    <p class="plain">Counted once it’s on the board.</p>
+  }
+</section>
+
+<section class="part" aria-labelledby="check-title">
+  <h3 id="check-title">Last check</h3>
+  @if (s.verdict) {
+    <p class="plain verdict">
+      <sc-verdict [verdict]="s.verdict" />
+      @if (s.checked_at) {
+        <span>{{ s.checked_at | date: 'd MMM y, HH:mm' }}</span>
+      }
+    </p>
+  } @else if (s.board_id) {
+    <p class="plain">Not checked yet. Check it from its page on the board.</p>
+  } @else {
+    <p class="plain">Not checked: it isn’t on the board yet.</p>
+  }
+  @if (s.install; as i) {
+    <p class="plain">
+      skillcheck installed it on {{ i.installed_at | date: 'd MMM y' }}, after a
+      {{ i.verdict }} check. Uninstall moves it to a backup and puts back any folder it replaced.
+    </p>
+  }
+</section>
+
+<dl class="facts">
+  <div class="wide">
+    <dt>Folder</dt>
+    <dd class="mono wrap">{{ s.path }}</dd>
+  </div>
+  <div>
+    <dt>Comes from</dt>
+    <dd class="wrap">{{ source() }}</dd>
+  </div>
+  @if (s.project_name) {
+    <div>
+      <dt>Project</dt>
+      <dd class="wrap" [title]="s.project">{{ s.project_name }}</dd>
+    </div>
+  }
+  @if (s.plugin) {
+    <div>
+      <dt>Plugin</dt>
+      <dd class="wrap">{{ s.plugin }}</dd>
+    </div>
+  }
+  @if (s.repo) {
+    <div>
+      <dt>Skill pack</dt>
+      <dd class="wrap">{{ s.repo }}</dd>
+    </div>
+  }
+  <div>
+    <dt>Context each session</dt>
+    <dd>{{ cost() }}, an estimate from its name and description</dd>
+  </div>
+</dl>

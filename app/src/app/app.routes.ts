@@ -18,11 +18,12 @@ export const routes: Routes = [
     loadComponent: () => import('./features/discover/discover-page').then((m) => m.DiscoverPage),
   },
   {
-    path: 'installed',
-    title: 'Installed · skillcheck',
-    loadComponent: () =>
-      import('./features/installed/installed-page').then((m) => m.InstalledPage),
+    path: 'skills',
+    pathMatch: 'full',
+    title: 'Skills · skillcheck',
+    loadComponent: () => import('./features/skills/skills-page').then((m) => m.SkillsPage),
   },
+  { path: 'installed', redirectTo: 'skills' },
   {
     path: 'plugins',
     title: 'Plugins · skillcheck',

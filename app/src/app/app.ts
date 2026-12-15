@@ -41,7 +41,7 @@ export class App {
   protected readonly nav: readonly NavItem[] = [
     { path: '/workflow', label: 'Workflow', icon: ICONS.flow },
     { path: '/discover', label: 'Find & import', icon: ICONS.find },
-    { path: '/installed', label: 'Installed', icon: ICONS.installed },
+    { path: '/skills', label: 'Skills', icon: ICONS.installed },
     { path: '/plugins', label: 'Plugins', icon: ICONS.plugins },
     { path: '/servers', label: 'MCP servers', icon: ICONS.servers },
     { path: '/tools', label: 'Tools', icon: ICONS.tools },

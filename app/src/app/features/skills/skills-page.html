@@ -1,0 +1,224 @@
+<div class="page">
+  <div class="page-head">
+    <div class="grow">
+      <h1>Skills</h1>
+      @if (list(); as l) {
+        @let t = totals();
+        <p>
+          Claude Code loads {{ t.all }} {{ t.all === 1 ? 'skill' : 'skills' }} on this computer;
+          @if (t.off) {
+            {{ t.off }} {{ t.off === 1 ? 'is' : 'are' }} switched off somewhere.
+          } @else {
+            none is switched off anywhere.
+          }
+          The ones that load in every project take about {{ t.everywhere }} of every session.
+        </p>
+        @if (t.missing) {
+          <p class="missing">
+            {{ t.missing }} {{ t.missing === 1 ? 'isn’t' : 'aren’t' }} on the Workflow board yet, so
+            {{ t.missing === 1 ? 'it has' : 'they have' }} no check or run count.
+            <button
+              class="btn small"
+              type="button"
+              [attr.aria-disabled]="busy() || null"
+              (click)="importAll()"
+            >
+              Import to the board
+            </button>
+          </p>
+        }
+      } @else {
+        <p>Reading the skills Claude Code loads…</p>
+      }
+    </div>
+    <input
+      type="search"
+      class="search"
+      placeholder="Search skills"
+      aria-label="Search skills by name, what they do, project or plugin"
+      [value]="text()"
+      (input)="text.set($any($event.target).value)"
+    />
+  </div>
+
+  @if (list(); as l) {
+    @if (!l.skills.length) {
+      <div class="card empty">
+        Claude Code loads no skills on this computer. Skills live in
+        <span class="mono">{{ l.folder }}</span
+        >, a project’s .claude\skills folder, or a plugin.
+      </div>
+    } @else {
+      <ng-template #skillWords>
+        <p>
+          A set of instructions Claude Code can use. Claude reads each one’s name and description at
+          the start of a session, and the rest only when it uses the skill.
+        </p>
+      </ng-template>
+      <ng-template #onWords>
+        <p>
+          Where Claude Code loads it. Your skills load in every project unless switched off; a
+          project’s skills only there; a plugin’s wherever the plugin is on.
+        </p>
+      </ng-template>
+      <ng-template #checkWords>
+        <p>The verdict of skillcheck’s last full check of its copy on the Workflow board.</p>
+        <p>“Not on the board” means it hasn’t been imported yet.</p>
+      </ng-template>
+      <ng-template #runsWords>
+        <p>How many times Claude Code’s logs show it ran in the last 30 days, on this computer.</p>
+        <p>A dash means it isn’t on the board yet, so its runs aren’t counted.</p>
+      </ng-template>
+      <ng-template #costWords>
+        <p>
+          An estimate, in tokens, of what its name and description take of Claude’s working memory
+          (its context) in every session where it loads.
+        </p>
+      </ng-template>
+
+      <div class="split">
+        <div class="table-pane">
+          <table class="data">
+            <thead>
+              <tr>
+                <th scope="col">
+                  <span class="head">
+                    Skill
+                    <sc-info-tip label="Skill"
+                      ><ng-container [ngTemplateOutlet]="skillWords"
+                    /></sc-info-tip>
+                  </span>
+                </th>
+                <th scope="col">
+                  <span class="head">
+                    On
+                    <sc-info-tip label="On"
+                      ><ng-container [ngTemplateOutlet]="onWords"
+                    /></sc-info-tip>
+                  </span>
+                </th>
+                <th scope="col" class="wide">
+                  <span class="head">
+                    Check
+                    <sc-info-tip label="Check"
+                      ><ng-container [ngTemplateOutlet]="checkWords"
+                    /></sc-info-tip>
+                  </span>
+                </th>
+                <th scope="col" class="num wide">
+                  <span class="head">
+                    Runs, 30 days
+                    <sc-info-tip label="Runs, 30 days"
+                      ><ng-container [ngTemplateOutlet]="runsWords"
+                    /></sc-info-tip>
+                  </span>
+                </th>
+                <th scope="col" class="num roomy">
+                  <span class="head">
+                    Context
+                    <sc-info-tip label="Context each session"
+                      ><ng-container [ngTemplateOutlet]="costWords"
+                    /></sc-info-tip>
+                  </span>
+                </th>
+              </tr>
+            </thead>
+            @for (sec of sections(); track sec.place) {
+              <tbody (keydown)="step($event)">
+                <tr class="group-head" [attr.data-place]="sec.place">
+                  <th colspan="5" scope="rowgroup">
+                    <span class="title">{{ sec.title }}</span>
+                    <span class="count">{{ sec.count }}</span>
+                    <span class="what">{{ sec.text }}</span>
+                  </th>
+                </tr>
+                @for (g of sec.groups; track g.label) {
+                  @if (g.label) {
+                    <tr class="sub-head">
+                      <th colspan="5" scope="rowgroup">
+                        {{ g.label }} <span class="count">{{ g.skills.length }}</span>
+                      </th>
+                    </tr>
+                  }
+                  @for (s of g.skills; track s.ref) {
+                    @let isSelected = s.ref === selected()?.ref;
+                    <tr
+                      class="click"
+                      [class.selected]="isSelected"
+                      [class.off]="isOff(s)"
+                      (click)="choose(s.ref)"
+                    >
+                      <td>
+                        <button
+                          type="button"
+                          class="row"
+                          [attr.data-ref]="s.ref"
+                          [attr.tabindex]="isSelected ? 0 : -1"
+                          [attr.aria-current]="isSelected ? 'true' : null"
+                          (click)="choose(s.ref)"
+                        >
+                          {{ s.name }}
+                        </button>
+                        @if (s.install) {
+                          <span class="ours">Installed by skillcheck</span>
+                        }
+                        @if (s.description) {
+                          <span class="about">{{ s.description }}</span>
+                        }
+                        <div class="folded">
+                          @if (s.board_id) {
+                            Check: {{ s.verdict ?? 'not checked' }} · Runs in 30 days:
+                            {{ runsText(s) }}
+                          } @else {
+                            Not on the board yet
+                          }
+                        </div>
+                      </td>
+                      <td class="on">{{ onLine(s, l.projects) }}</td>
+                      <td class="wide">
+                        @if (s.verdict) {
+                          <sc-verdict [verdict]="s.verdict" />
+                        } @else {
+                          <span class="faint-cell">{{
+                            s.board_id ? 'Not checked' : 'Not on the board'
+                          }}</span>
+                        }
+                      </td>
+                      <td class="num wide">{{ runsText(s) }}</td>
+                      <td class="num roomy">{{ tokenText(s.tokens) }}</td>
+                    </tr>
+                  }
+                }
+              </tbody>
+            } @empty {
+              <tbody>
+                <tr>
+                  <td colspan="5" class="none">
+                    No skill matches.
+                    <button class="btn small ghost" type="button" (click)="text.set('')">
+                      Clear search
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            }
+          </table>
+        </div>
+
+        <section class="detail-pane" aria-label="Skill details">
+          @if (selected(); as s) {
+            <sc-inventory-detail
+              [skill]="s"
+              [board]="board()"
+              [projects]="l.projects"
+              [usageSummary]="store.usage()"
+              [busy]="busy()"
+              (importAll)="importAll()"
+              (uninstall)="uninstall($event)"
+            />
+          }
+        </section>
+      </div>
+    }
+  }
+</div>

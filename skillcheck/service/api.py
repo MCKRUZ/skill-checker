@@ -13,6 +13,7 @@ from .diffs import diff_folders
 from .discover import search_skills_sh
 from .improve import Improver
 from .installs import Installs
+from .skill_inventory import SkillInventory
 from .jobs import Jobs
 from ..recipes import recipe_adapters
 from .makers import Maker, all_makers
@@ -65,6 +66,7 @@ class Service:
         self.servers = McpApi(self.store, self.jobs, self.switches.log, user_home, self.settings)
         self.usage = Usage(self.store, user_home / ".claude" / "projects",
                            loaded=lambda: claude_code.find_skills(user_home), switch_source=self.switches.events)
+        self.inventory = SkillInventory(self.store, self.switches, self.usage, self._latest_check, user_home)
 
     def handlers(self) -> dict[str, Callable[[dict], Any]]:
         return {
@@ -74,6 +76,7 @@ class Service:
             "tools.list": self.tools_list,
             "tools.install": self.tools_install,
             "skills.list": self.skills_list,
+            "skills.inventory": lambda p: self.inventory.list(),
             "skills.get": self.skills_get,
             "skills.import": self.skills_import,
             "discover.search": lambda p: search_skills_sh(need(p, "query")),
@@ -97,7 +100,6 @@ class Service:
             "improve.start": self.improve_start,
             "make.create": self.make_create,
             "pipeline.start": self.pipeline_start,
-            "installs.list": lambda p: self.installs.list(),
             "installs.preview": lambda p: self.installs.preview(self._version_id(p)),
             "installs.apply": self.installs_apply,
             "installs.uninstall": self.installs_uninstall,
@@ -146,8 +148,15 @@ class Service:
         if self.jobs.busy(skill_id):
             raise ApiError("Another job is working on this skill. Wait for it to finish, or cancel it.")
 
+    def _latest(self, skill_id: str) -> dict | None:
+        return self.store.one("SELECT * FROM versions WHERE skill_id = ? ORDER BY number DESC LIMIT 1", skill_id)
+
+    def _latest_check(self, skill_id: str) -> dict | None:
+        latest = self._latest(skill_id)
+        return self.checks.latest_for_version(latest["id"]) if latest else None
+
     def _summary(self, skill: dict, snap=None) -> dict:
-        latest = self.store.one("SELECT * FROM versions WHERE skill_id = ? ORDER BY number DESC LIMIT 1", skill["id"])
+        latest = self._latest(skill["id"])
         check = self.checks.latest_for_version(latest["id"]) if latest else None
         pipeline = self.store.one("SELECT * FROM pipelines WHERE skill_id = ? ORDER BY started_at DESC LIMIT 1",
                                   skill["id"])

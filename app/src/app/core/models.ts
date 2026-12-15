@@ -284,19 +284,6 @@ export interface InstallPreview {
   } | null;
 }
 
-export interface ManagedInstall extends Install {
-  readonly skill_name: string;
-  readonly version_number: number | null;
-  readonly present: boolean;
-  readonly modified: boolean;
-}
-
-export interface InstallsList {
-  readonly root: string;
-  readonly managed: readonly ManagedInstall[];
-  readonly others: readonly string[];
-}
-
 export interface Finding {
   readonly tool: string;
   readonly severity: Severity;

@@ -1,0 +1,247 @@
+/* The MCP servers page's layout: the page never scrolls; the table and detail panes scroll on their own. */
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  max-width: none;
+  padding-bottom: 22px;
+  box-sizing: border-box;
+}
+
+.page-head {
+  flex: none;
+  align-items: center;
+}
+
+.search {
+  width: 260px;
+}
+
+.btn[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.missing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink-2);
+}
+
+/* ------------------------------------------------------------------ split */
+.split {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 40%);
+  background: var(--surface);
+  border: 1px solid var(--ring);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.table-pane {
+  container-type: inline-size;
+  min-height: 0;
+  overflow: auto;
+  border-right: 1px solid var(--grid);
+}
+
+.detail-pane {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+table.data thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+}
+
+/* Where the skills come from: a band across the table with a coloured edge, so colour isn't the only cue. */
+.group-head th {
+  padding: 14px 10px 6px 13px;
+  background: color-mix(in srgb, var(--bar) 10%, var(--surface-2));
+  box-shadow: inset 3px 0 0 var(--bar);
+  white-space: normal;
+}
+
+.group-head[data-place='yours'] {
+  --bar: var(--accent);
+  --tone: var(--accent);
+}
+
+.group-head[data-place='project'] {
+  --bar: var(--good);
+  --tone: var(--good-ink);
+}
+
+.group-head[data-place='plugin'] {
+  --bar: var(--info);
+  --tone: var(--ink);
+}
+
+.group-head[data-place='claude_ai'] {
+  --bar: var(--axis);
+  --tone: var(--ink-2);
+}
+
+tbody:first-of-type .group-head th {
+  padding-top: 8px;
+}
+
+.group-head .title,
+.group-head .count {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tone);
+}
+
+.count {
+  margin-left: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.group-head .what {
+  display: block;
+  margin-top: 2px;
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+/* One project's skills, under the Project skills band. */
+.sub-head th {
+  padding: 10px 10px 4px 13px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.sub-head .count {
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+tr.selected td {
+  background: var(--accent-soft);
+  /* Faint text inside the blue tint uses the secondary grey: the faint one is under 4.5:1 on it. */
+  --ink-3: var(--ink-2);
+}
+
+.row {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+/* A skill that is off everywhere it would load: its name stays readable, the rest steps back. */
+tr.off .row {
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+tr.off td.on {
+  color: var(--ink-2);
+}
+
+.ours {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-size: 12px;
+}
+
+/* What it does, under its name: two lines at most; the detail pane has the rest. */
+.about {
+  display: -webkit-box;
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  /* Some descriptions hold a long path or link; it breaks rather than widening the table. */
+  overflow-wrap: anywhere;
+}
+
+/* A column name and its (i) explanation stay on one line. */
+.head {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+td {
+  color: var(--ink-2);
+}
+
+td.on {
+  color: var(--ink);
+}
+
+td.num {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.faint-cell {
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+/* A table pane under 720px (the five columns need about 700) keeps three: the check and the runs fold under the name. */
+.folded {
+  display: none;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+@container (max-width: 720px) {
+  .wide {
+    display: none;
+  }
+
+  .folded {
+    display: block;
+  }
+}
+
+@container (max-width: 420px) {
+  .roomy {
+    display: none;
+  }
+}
+
+.none,
+.empty {
+  color: var(--ink-2);
+}
+
+.mono {
+  font-family: var(--mono);
+  font-size: 12px;
+}

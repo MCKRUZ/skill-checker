@@ -403,3 +403,19 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   (ApplicationTemplate\src, C:\temp, the two openclaw folders). Also found: microsoft-learn's failed test was
   Avast's HTTPS scanning cutting the reply after 14 bytes over HTTP/1.1 (Claude Code failed too); an Avast exception
   for learn.microsoft.com fixed both, no code change. Checks: Python 326 OK (7 skipped); Angular 153 pass; build clean.
+
+- **2026-12-15, night: a Skills page replaces Installed.** The Installed page listed the folders in
+  ~/.claude/skills: 75 of its 77 rows were already on the board, 2 weren't skills (.trash, synced), and 61 were links
+  skillcheck's own tidy-up made, though the page called them "not installed by skillcheck". Matt chose a Skills page
+  like the Plugins and MCP servers pages. A new read-only engine call, `skills.inventory`
+  (skillcheck/service/skill_inventory.py), lists every skill Claude Code loads (`claude_code.find_skills`), joined
+  with its board copy by origin_ref (check, runs in 30 days), its on/off (the skill switch, or its plugin's on/off
+  via the new `PluginSwitch.state`), its context cost estimate ((name + description) / 4, as plugin_details) and any
+  skillcheck install, so Uninstall moved here. The page groups skills by where they come from (yours, projects
+  with one heading each, plugins, Claude.ai), says what isn't on the board yet with one Import button, and opens a
+  detail pane with the switch, runs and last check. `/installed` redirects to `/skills`; the unused `installs.list`
+  call went. Real data, read-only copy: 344 skills, 16 not on the board, none switched off anywhere (243 with a
+  switch all on, the 82 plugin skills' plugins all on). Browser checks on that copy, light and dark, 1024 and 1280:
+  no overflow, no text under 12 px, contrast at least 4.9. Fixed on the way: the Your skills heading used a
+  fill-text colour (white on light) and a long path in one description widened the table by 1 px. Checks: Python
+  332 OK (7 skipped); Angular 181 pass; build clean.

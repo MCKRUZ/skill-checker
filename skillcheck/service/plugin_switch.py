@@ -63,6 +63,14 @@ class PluginSwitch:
     def _on(snap: switches.Snapshot, p: claude_code.Plugin, project: Path | None) -> bool:
         return snap.effective(project, switches.PLUGINS, p.id, p.on_by_default()) is True
 
+    def state(self, snap: switches.Snapshot, p: claude_code.Plugin, labels: dict[Path, str]) -> tuple[bool, list[str]]:
+        """Whether the plugin is on (in its own project, for a project-only plugin), and the projects (by display
+        name) where it is switched the other way."""
+        if p.project is not None:
+            return self._on(snap, p, p.project), []
+        on = self._on(snap, p, None)
+        return on, [labels[q] for q in snap.projects if self._on(snap, p, q) != on]
+
     # ------------------------------------------------------------------ what the Plugins page shows
     def list(self, rows: list[dict]) -> list[dict]:
         projects = claude_code.projects(self.home)
@@ -75,12 +83,7 @@ class PluginSwitch:
                 by_plugin.setdefault(o.get("plugin", ""), []).append({"id": r["id"], "name": r["name"]})
         out = []
         for p in claude_code.plugins(self.home):
-            if p.project is not None:
-                on = self._on(snap, p, p.project)
-                differs: list[str] = []
-            else:
-                on = self._on(snap, p, None)
-                differs = [labels[q] for q in projects if self._on(snap, p, q) != on]
+            on, differs = self.state(snap, p, labels)
             name, _, market = p.id.partition("@")
             out.append({"id": p.id, "name": name, "marketplace": market, "synced": p.synced,
                         "project": str(p.project or ""), "project_name": self._name(labels, p.project), "scope": p.scope, "on": on, "differs_in": differs,
