@@ -117,7 +117,7 @@ class McpSwitch:
                 after = inv.state(server, p, ignore_off=True)
             else:
                 continue
-            rows.append({"project": str(p), "name": p.name, "before": state, "after": after})
+            rows.append({"project": str(p), "name": m.project_label(p), "before": state, "after": after})
         if not rows:
             raise ApiError(f"{server.name} is already {action} {'there' if single else 'everywhere it starts'}.")
         notes = []
@@ -174,7 +174,7 @@ class McpSwitch:
         if switches.needs_git_ignore(p):
             notes.append(f"Nothing ignores {local.name} in this project's git repo yet, so skillcheck will tell git "
                          "on this computer alone to ignore it (.git/info/exclude). Nothing committed changes.")
-        return edits, [{"project": str(p), "name": p.name, "before": state, "after": after}], notes
+        return edits, [{"project": str(p), "name": m.project_label(p), "before": state, "after": after}], notes
 
     # ------------------------------------------------------------------ preview and apply
     def preview(self, key: str, action: str, scope: str) -> dict:

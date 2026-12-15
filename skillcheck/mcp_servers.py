@@ -36,6 +36,11 @@ APPROVED, REJECTS, APPROVE_ALL = "enabledMcpjsonServers", "disabledMcpjsonServer
 NO_APPROVALS: tuple[frozenset, frozenset, bool] = (frozenset(), frozenset(), False)
 
 
+def project_label(p: Path) -> str:
+    """A project's display name: its folder name, or the whole path for a drive root such as C:\\, which has none."""
+    return p.name or str(p)
+
+
 def _frozen(spec: dict) -> Mapping:
     return MappingProxyType({k: (tuple(v) if isinstance(v, list) else v) for k, v in spec.items()})
 

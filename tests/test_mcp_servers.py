@@ -147,5 +147,16 @@ class InventoryTest(unittest.TestCase):
         self.assertNotIn(project_key(self.h.a), {project_key(p) for p in inv.projects})
 
 
+
+class ProjectLabelTest(unittest.TestCase):
+    def test_a_project_is_shown_by_its_folder_name(self) -> None:
+        self.assertEqual(m.project_label(Path("C:/code/alpha")), "alpha")
+
+    def test_a_drive_root_project_is_shown_by_its_path_never_a_blank(self) -> None:
+        root = Path(Path.cwd().anchor)
+        self.assertEqual(m.project_label(root), str(root))
+        self.assertTrue(m.project_label(root).strip())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -55,7 +55,7 @@ class McpApi:
             tested = self.store.one("SELECT * FROM server_tests WHERE id = ?", s.key)
             servers.append({**mcp_risks.masked(s.public()), "states": states, "notes": mcp_risks.notes(s),
                             "changes": self.changes(s.name), "test": tested and {**tested["result"], "at": tested["at"]}})
-        return {"servers": servers, "projects": [{"path": str(p), "name": p.name} for p in inv.projects],
+        return {"servers": servers, "projects": [{"path": str(p), "name": mcp_servers.project_label(p)} for p in inv.projects],
                 "everywhere": EVERYWHERE}
 
     def changes(self, name: str) -> list[dict]:
@@ -66,7 +66,7 @@ class McpApi:
     def apply(self, p: dict) -> dict:
         key, action, scope = _action(p)
         name = key.rsplit("|", 1)[-1]
-        where = "everywhere" if scope == EVERYWHERE else f"in {Path(scope).name}"
+        where = "everywhere" if scope == EVERYWHERE else f"in {mcp_servers.project_label(Path(scope))}"
 
         def work(job):
             done = self.switch.apply(job, key, action, scope)
