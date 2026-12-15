@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
-from .. import mcp_probe, mcp_risks, mcp_servers, switches
+from .. import claude_code, mcp_probe, mcp_risks, mcp_servers, switches
 from .jobs import Jobs
 from .mcp_switch import ACTIONS, EVERYWHERE, McpSwitch
 from .protocol import ApiError
@@ -55,7 +55,7 @@ class McpApi:
             tested = self.store.one("SELECT * FROM server_tests WHERE id = ?", s.key)
             servers.append({**mcp_risks.masked(s.public()), "states": states, "notes": mcp_risks.notes(s),
                             "changes": self.changes(s.name), "test": tested and {**tested["result"], "at": tested["at"]}})
-        return {"servers": servers, "projects": [{"path": str(p), "name": mcp_servers.project_label(p)} for p in inv.projects],
+        return {"servers": servers, "projects": [{"path": str(p), "name": claude_code.project_label(p)} for p in inv.projects],
                 "everywhere": EVERYWHERE}
 
     def changes(self, name: str) -> list[dict]:
@@ -66,7 +66,7 @@ class McpApi:
     def apply(self, p: dict) -> dict:
         key, action, scope = _action(p)
         name = key.rsplit("|", 1)[-1]
-        where = "everywhere" if scope == EVERYWHERE else f"in {mcp_servers.project_label(Path(scope))}"
+        where = "everywhere" if scope == EVERYWHERE else f"in {claude_code.project_label(Path(scope))}"
 
         def work(job):
             done = self.switch.apply(job, key, action, scope)
@@ -90,7 +90,7 @@ class McpApi:
             server, server.project, ignore_off=True) in (mcp_servers.PENDING, mcp_servers.REJECTED)
         if unapproved and p.get("confirmed") is not True:
             return {"needs_confirm": True, "runs": runs,
-                    "reason": f"{server.name} comes from {server.project.name}'s .mcp.json and isn't approved, so "  # type: ignore[union-attr]
+                    "reason": f"{server.name} comes from {claude_code.project_label(server.project)}'s .mcp.json and isn't approved, so "  # type: ignore[union-attr]
                               "testing it runs code from that project that you haven't agreed to run."}
 
         def work(job):

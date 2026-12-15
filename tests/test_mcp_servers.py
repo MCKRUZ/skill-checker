@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from skillcheck import mcp_servers as m
-from skillcheck.claude_code import project_key
+from skillcheck.claude_code import project_key, project_label
 from skillcheck.runner import remove_tree
 
 from test_claude_code_sources import write_json
@@ -148,14 +148,50 @@ class InventoryTest(unittest.TestCase):
 
 
 
+
+class UnapprovedProjectCopyTest(unittest.TestCase):
+    """A name defined as yours and in a project's .mcp.json. Claude Code 2.1.329 (`claude mcp get` and `claude mcp
+    list` against a throwaway home, 2026-12-15) used the project's copy only once approved; while it waited for
+    approval, or after a reject, it used yours."""
+
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(remove_tree, self.tmp)
+        home, self.p = self.tmp / "home", self.tmp / "proj"
+        self.p.mkdir()
+        names = ("dupPending", "dupApproved", "dupRejected")
+        write_json(home / ".claude.json", {"mcpServers": {n: stdio("user-copy") for n in names},
+                                           "projects": {self.p.as_posix(): {"hasTrustDialogAccepted": True}}})
+        write_json(self.p / ".mcp.json", {"mcpServers": {n: stdio("project-copy") for n in names}})
+        write_json(self.p / ".claude" / "settings.local.json",
+                   {"enabledMcpjsonServers": ["dupApproved"], "disabledMcpjsonServers": ["dupRejected"]})
+        self.inv = m.inventory(home)
+
+    def state(self, name: str, scope: str) -> str | None:
+        srv = next(s for s in self.inv.servers if s.name == name and s.scope == scope)
+        return self.inv.state(srv, self.p)
+
+    def test_yours_runs_while_the_project_copy_waits_for_approval(self) -> None:
+        self.assertEqual(self.state("dupPending", "user"), m.ON)
+        self.assertEqual(self.state("dupPending", "project"), m.PENDING)
+
+    def test_yours_runs_when_the_project_copy_is_rejected(self) -> None:
+        self.assertEqual(self.state("dupRejected", "user"), m.ON)
+        self.assertEqual(self.state("dupRejected", "project"), m.REJECTED)
+
+    def test_an_approved_project_copy_replaces_yours(self) -> None:
+        self.assertEqual(self.state("dupApproved", "project"), m.ON)
+        self.assertEqual(self.state("dupApproved", "user"), m.SHADOWED)
+
+
 class ProjectLabelTest(unittest.TestCase):
     def test_a_project_is_shown_by_its_folder_name(self) -> None:
-        self.assertEqual(m.project_label(Path("C:/code/alpha")), "alpha")
+        self.assertEqual(project_label(Path("C:/code/alpha")), "alpha")
 
     def test_a_drive_root_project_is_shown_by_its_path_never_a_blank(self) -> None:
         root = Path(Path.cwd().anchor)
-        self.assertEqual(m.project_label(root), str(root))
-        self.assertTrue(m.project_label(root).strip())
+        self.assertEqual(project_label(root), str(root))
+        self.assertTrue(project_label(root).strip())
 
 
 if __name__ == "__main__":

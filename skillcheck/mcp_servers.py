@@ -8,8 +8,9 @@ Where servers are defined (code.claude.com/docs/en/mcp.md):
 claude.ai connectors come from the account at run time and are not on disk, so they are not listed.
 
 When one name is defined at several scopes, a project uses the whole entry from the most specific one (local, then
-project, then user); the others are "shadowed" there. Measured on Claude Code 2.1.329 with `claude mcp get`
-against a throwaway home:
+project, then user); the others are "shadowed" there. A project's copy counts only once approved there: while it
+waits for approval, or after a reject, the project uses the user's copy. Measured on Claude Code 2.1.329 with
+`claude mcp get` and `claude mcp list` against a throwaway home:
   * "projects"[<path>]."disabledMcpServers" turns a server of any scope off in that project ("Disabled for this
     project"), project servers included;
   * a project server is approved by enableAllProjectMcpServers or by enabledMcpjsonServers, and rejected by
@@ -34,11 +35,6 @@ SCOPES = ("local", "project", "user", "plugin")   # most specific first
 DISABLED = "disabledMcpServers"
 APPROVED, REJECTS, APPROVE_ALL = "enabledMcpjsonServers", "disabledMcpjsonServers", "enableAllProjectMcpServers"
 NO_APPROVALS: tuple[frozenset, frozenset, bool] = (frozenset(), frozenset(), False)
-
-
-def project_label(p: Path) -> str:
-    """A project's display name: its folder name, or the whole path for a drive root such as C:\\, which has none."""
-    return p.name or str(p)
 
 
 def _frozen(spec: dict) -> Mapping:
@@ -115,7 +111,7 @@ class Inventory:
         `ignore_off`: as it would be with the server taken off the project's off list."""
         if not self.applies(server, project):
             return None
-        if server.scope in ("user", "local", "project") and self.winner(server.name, project) is not server:
+        if server.scope in ("user", "local", "project") and self._beaten(server, project):
             return SHADOWED
         if server.scope == "plugin" and not self._plugins_on.get((server.plugin, self._pk(project))):
             return PLUGIN_OFF
@@ -130,9 +126,20 @@ class Inventory:
         return ON
 
     def winner(self, name: str, project: Path) -> Server | None:
-        """The definition of `name` the project loads (plugin servers have names of their own)."""
-        defined = [s for s in self.servers if s.name == name and s.scope != "plugin" and self.applies(s, project)]
+        """The definition of `name` the project loads (plugin servers have names of their own). A project's copy
+        competes only once approved there."""
+        defined = [s for s in self.servers if s.name == name and s.scope != "plugin" and self.applies(s, project)
+                   and (s.scope != "project" or self._approved(s, project))]
         return min(defined, key=lambda s: SCOPES.index(s.scope), default=None)
+
+    def _approved(self, server: Server, project: Path) -> bool:
+        approved, rejected, approve_all = self._approvals.get(self._pk(project), NO_APPROVALS)
+        return server.name not in rejected and (approve_all or server.name in approved)
+
+    def _beaten(self, server: Server, project: Path) -> bool:
+        """A more specific copy loads instead (an unapproved project copy is beaten only by a local one)."""
+        won = self.winner(server.name, project)
+        return won is not None and won is not server and SCOPES.index(won.scope) < SCOPES.index(server.scope)
 
 
 def _entries(data: dict) -> tuple[dict[str, dict], dict[str, str]]:

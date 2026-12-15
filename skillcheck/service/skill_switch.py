@@ -63,12 +63,12 @@ class SkillSwitch:
         own = project_of_row(row)
         if own is not None:
             off = snap.effective(own, switches.SKILLS, name) == "off"
-            return {"state": "off" if off else "on", "off_in": [own.name] if off else [], "on_in": []}
+            return {"state": "off" if off else "on", "off_in": [claude_code.project_label(own)] if off else [], "on_in": []}
         if not is_personal(row):
             return None
         everywhere = snap.value(snap.user, switches.SKILLS, name) == "off"
-        off_in = [p.name for p in snap.projects if snap.effective(p, switches.SKILLS, name) == "off"]
-        on_in = [p.name for p in snap.projects if snap.effective(p, switches.SKILLS, name) != "off"]
+        off_in = [claude_code.project_label(p) for p in snap.projects if snap.effective(p, switches.SKILLS, name) == "off"]
+        on_in = [claude_code.project_label(p) for p in snap.projects if snap.effective(p, switches.SKILLS, name) != "off"]
         if everywhere:
             return {"state": "off", "off_in": [], "on_in": on_in}
         return {"state": "some" if off_in else "on", "off_in": off_in, "on_in": []}
@@ -93,11 +93,11 @@ class SkillSwitch:
         own = project_of_row(row)
         if scope == EVERYWHERE:
             if own is not None:
-                raise ApiError(f"This skill belongs to the project {own.name}; switch it there.")
+                raise ApiError(f"This skill belongs to the project {claude_code.project_label(own)}; switch it there.")
             return None
         project = self._project(scope)
         if own is not None and not same_key(own, project):
-            raise ApiError(f"This skill belongs to the project {own.name}, not {project.name}.")
+            raise ApiError(f"This skill belongs to the project {claude_code.project_label(own)}, not {claude_code.project_label(project)}.")
         return project
 
     def plan(self, row: dict, turn: str, scope: str, rows: list[dict]) -> dict:
@@ -113,7 +113,7 @@ class SkillSwitch:
             raise ApiError(str(e)) from e
         current = snap.value(file, switches.SKILLS, name)
         now = snap.effective(project, switches.SKILLS, name)
-        where = "everywhere" if project is None else f"in {project.name}"
+        where = "everywhere" if project is None else f"in {claude_code.project_label(project)}"
         if turn == "off":
             if now == "off":
                 raise ApiError(f"{name} is already off {where}.")
@@ -132,7 +132,7 @@ class SkillSwitch:
             notes.append(f"Nothing ignores {file.name} in this project's git repo yet, so skillcheck will tell git "
                          "on this computer alone to ignore it (.git/info/exclude). Nothing committed changes.")
         if turn == "on" and project is None:
-            still = [p.name for p in snap.projects if any(
+            still = [claude_code.project_label(p) for p in snap.projects if any(
                 snap.value(f, switches.SKILLS, name) == "off" for f in switches.project_files(p))]
             if still:
                 notes.append(f"It stays off in {', '.join(still)}, where the project's own settings switch it off.")
@@ -142,7 +142,7 @@ class SkillSwitch:
     def _why_off(name: str, project: Path | None, snap: switches.Snapshot) -> str:
         if project is not None and snap.value(snap.user, switches.SKILLS, name) == "off":
             return f"{name} is off everywhere, in your own settings. Switch it on everywhere instead."
-        return (f"{name} is switched off by {project.name}'s shared settings file (.claude/settings.json), which "
+        return (f"{name} is switched off by {claude_code.project_label(project)}'s shared settings file (.claude/settings.json), which "
                 "goes into git. skillcheck doesn't change committed files.") if project else f"{name} is on."
 
     @staticmethod
@@ -159,7 +159,7 @@ class SkillSwitch:
     @staticmethod
     def _place(row: dict) -> str:
         own = project_of_row(row)
-        return f"the copy in {own.name}" if own else f"your global copy ({_origin(row).get('via') or 'own'})"
+        return f"the copy in {claude_code.project_label(own)}" if own else f"your global copy ({_origin(row).get('via') or 'own'})"
 
     # ------------------------------------------------------------------ preview, apply
     def preview(self, row: dict, turn: str, scope: str, rows: list[dict]) -> dict:

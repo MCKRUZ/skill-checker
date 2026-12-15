@@ -89,21 +89,21 @@ class PluginSwitch:
         projects = claude_code.projects(self.home)
         if scope == EVERYWHERE:
             if p.project is not None:
-                raise ApiError(f"{plugin_id} is installed for the project {p.project.name} only; switch it there.")
+                raise ApiError(f"{plugin_id} is installed for the project {claude_code.project_label(p.project)} only; switch it there.")
             project, file = None, switches.user_file(self.home)
         else:
             project = next((q for q in projects if same_key(q, scope)), None)
             if project is None:
                 raise ApiError("Pick one of the projects Claude Code has opened.")
             if p.project is not None and not same_key(p.project, project):
-                raise ApiError(f"{plugin_id} is installed for the project {p.project.name}, not {project.name}.")
+                raise ApiError(f"{plugin_id} is installed for the project {claude_code.project_label(p.project)}, not {claude_code.project_label(project)}.")
             file = switches.project_files(project)[1]
         try:
             switches.read(file)
         except switches.SettingsError as e:
             raise ApiError(str(e)) from e
         snap = switches.Snapshot(self.home, projects)
-        where = "everywhere" if project is None else f"in {project.name}"
+        where = "everywhere" if project is None else f"in {claude_code.project_label(project)}"
         if self._on(snap, p, project) == (turn == "on"):
             raise ApiError(f"{plugin_id} is already {turn} {where}.")
         texts = [f"Switch the plugin {plugin_id} {turn} {where}: Claude Code's own command writes "

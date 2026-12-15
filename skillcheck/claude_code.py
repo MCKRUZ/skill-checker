@@ -41,6 +41,11 @@ def real_key(p: Path) -> str:
     return os.path.normcase(os.path.realpath(p))
 
 
+def project_label(p: Path) -> str:
+    """A project's display name: its folder name, or the whole path for a drive root such as C:\\, which has none."""
+    return p.name or str(p)
+
+
 def project_key(p: Path) -> str:
     return os.path.normcase(str(Path(p).resolve()))
 

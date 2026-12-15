@@ -98,7 +98,7 @@ class SwitchApi:
     def skill_apply(self, p: dict) -> dict:
         row = self.workspace.skill(need(p, "skill_id"))
         turn, scope = _switch(p)
-        where = "everywhere" if scope == EVERYWHERE else f"in {Path(scope).name}"
+        where = "everywhere" if scope == EVERYWHERE else f"in {claude_code.project_label(Path(scope))}"
 
         def work(job):
             change = self.skills.apply(job, row, turn, scope, self.rows())
@@ -112,7 +112,7 @@ class SwitchApi:
     def plugin_apply(self, p: dict) -> dict:
         plugin_id = need(p, "plugin_id")
         turn, scope = _switch(p)
-        where = "everywhere" if scope == EVERYWHERE else f"in {Path(scope).name}"
+        where = "everywhere" if scope == EVERYWHERE else f"in {claude_code.project_label(Path(scope))}"
 
         def work(job):
             change = self.plugins.apply(job, plugin_id, turn, scope)
@@ -141,7 +141,7 @@ class SwitchApi:
         return self.jobs.start("switch", f"Undo: {change['name']}", change["name"], work).view()
 
     def projects(self) -> list[dict]:
-        return [{"path": str(p), "name": p.name} for p in claude_code.projects(self.home)]
+        return [{"path": str(p), "name": claude_code.project_label(p)} for p in claude_code.projects(self.home)]
 
     def events(self) -> tuple[list, list[Path], str]:
         """The switch history for usage matching."""

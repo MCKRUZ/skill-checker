@@ -43,7 +43,7 @@ class Reorg:
 
     # ------------------------------------------------------------------ what can be changed
     def projects(self) -> list[dict]:
-        return [{"path": str(p), "name": p.name} for p in claude_code.projects(self.user_home)]
+        return [{"path": str(p), "name": claude_code.project_label(p)} for p in claude_code.projects(self.user_home)]
 
     def _project(self, project: str | None) -> Path:
         key = claude_code.project_key(Path(project)) if project else ""
@@ -126,7 +126,7 @@ class Reorg:
         for r in self.store.all("SELECT * FROM skills WHERE name = ?", row["name"]):
             o = r["origin"] or {}
             if o.get("applies") == "project" and o.get("via") != "plugin" and o.get("project"):
-                out.append(Path(o["project"]).name)
+                out.append(claude_code.project_label(Path(o["project"])))
         return sorted(set(out))
 
     def _leave(self, entry: Path, loc: dict, change_id: str) -> dict:
