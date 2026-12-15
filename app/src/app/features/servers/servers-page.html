@@ -105,8 +105,13 @@
           </ng-template>
           <ng-template #needsWords>
             <p>
-              “Approve or reject” means a project’s shared setup file (.mcp.json) asks for this server. Claude Code
-              won’t start it there until you approve; rejecting stops the question.
+              A project’s shared setup file (.mcp.json) can list its own copy of a server. Claude Code won’t start
+              that copy until you approve it there.
+            </p>
+            <p>
+              “Approve or reject”: nothing of this server runs in that project until you decide. “Your copy
+              runs”: your own copy runs there meanwhile; approving switches the project to its copy, rejecting keeps
+              yours and stops the question.
             </p>
             <p>Problems and notes to review come from skillcheck’s check of how the server is set up. Open the row to read them.</p>
           </ng-template>
@@ -175,8 +180,8 @@
                       <span class="copies">Set up in {{ g.copies.length }} places</span>
                     }
                     <ng-template #needs>
-                      @if (r.needs) {
-                        <span class="waiting">{{ r.needs }}</span>
+                      @for (n of r.needs; track n.text) {
+                        <span [class.waiting]="n.urgent">{{ n.text }}</span>
                       }
                       @if (r.notes.text) {
                         <span [class.problem]="r.notes.problems">{{ r.notes.text }}</span>

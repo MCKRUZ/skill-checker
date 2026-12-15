@@ -341,3 +341,15 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   screen. At 1280 and 1024 the folded headings read "Server (i) · Needs you (i)" and "· Context (i)". Open: the
   browser dev bridge sometimes cuts off the 211 kB server list mid-reply (connection reset, also from a Python
   client once); the desktop app talks to the engine over stdio and doesn't use it. Cause not found yet.
+* 2026-12-15 (afternoon) – Which copy a project uses, measured. Matt asked why context7 showed three copies.
+  skillcheck assumed a project's .mcp.json copy replaces your own even before it is approved, so it counted
+  context7 as running in 77 of 79 projects. Claude Code 2.1.329 against a throwaway home (`claude mcp get` and
+  `claude mcp list`, nothing real touched) showed otherwise: while the project's copy waits for approval, or after a
+  reject, the project uses your copy; only an approved one takes over. The engine now lets a project copy compete
+  only once approved (three tests copy the measurement). Real data, read-only: context7, github, microsoft-learn
+  and playwright now run in 79 of 79 (were 77, 76, 78, 78). The Needs you column keeps "Approve or reject" (warning
+  colour) for projects where nothing runs until Matt decides, and says "Your copy runs in …; it has its own
+  waiting" in plain grey where his copy covers it. Also finished the drive-root name fix from this morning: it had
+  covered 4 places; 17 more in the skill, plugin and MCP switches and project lists named projects with
+  `Path.name` (three spellings, found by searching, not by the compiler), now all use `claude_code.project_label`.
+  Checks: Python 289 OK (7 skipped); Angular 119 pass; build clean (servers page 54 kB).

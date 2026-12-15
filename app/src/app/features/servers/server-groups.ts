@@ -55,12 +55,34 @@ export function runsIn(group: ServerGroup, names: ProjectNames): string {
   return `${on.size} of ${names.size} projects`;
 }
 
-/** The approvals waiting on Matt; '' when there are none. */
-export function needsYou(group: ServerGroup, names: ProjectNames): string {
+/** One line of the Needs you column. */
+export interface Ask {
+  readonly text: string;
+  /** Nothing of this server runs in those projects until Matt decides. */
+  readonly urgent: boolean;
+}
+
+/**
+ * The approvals waiting on Matt. Where one of his own copies already runs (Claude Code uses it until the project's
+ * copy is approved), the question is optional, so it is worded gently and kept apart from the urgent ones.
+ */
+export function needsYou(group: ServerGroup, names: ProjectNames): Ask[] {
   const waiting = projectsIn(group, 'pending');
-  if (!waiting.size) return '';
-  const where = waiting.size === 1 ? byName(waiting, names)[0] : `${waiting.size} projects`;
-  return `Approve or reject in ${where}`;
+  const on = projectsIn(group, 'on');
+  const covered = [...waiting].filter((p) => on.has(p));
+  const bare = [...waiting].filter((p) => !on.has(p));
+  const asks: Ask[] = [];
+  if (bare.length) {
+    const where = bare.length === 1 ? byName(bare, names)[0] : `${bare.length} projects`;
+    asks.push({ text: `Approve or reject in ${where}`, urgent: true });
+  }
+  if (covered.length) {
+    const where =
+      covered.length <= 2 ? byName(covered, names).join(' and ') : `${covered.length} projects`;
+    const own = covered.length === 1 ? 'it has its own waiting' : 'each has its own waiting';
+    asks.push({ text: `Your copy runs in ${where}; ${own}`, urgent: false });
+  }
+  return asks;
 }
 
 /** Problems (problem notes and failed tests) and review notes across every copy. */

@@ -147,18 +147,34 @@ describe('runsIn', () => {
 
 describe('needsYou', () => {
   it('should ask for nothing when no project is waiting for approval', () => {
-    expect(needsYou(groupServers([user()])[0], NAMES)).toBe('');
+    expect(needsYou(groupServers([user()])[0], NAMES)).toEqual([]);
   });
 
-  it('should name the one project waiting for approval', () => {
-    expect(needsYou(groupServers([user(), shared(C, 'pending')])[0], NAMES)).toBe(
-      'Approve or reject in gamma',
-    );
+  it('should ask urgently where nothing runs until you decide', () => {
+    expect(needsYou(groupServers([shared(C, 'pending')])[0], NAMES)).toEqual([
+      { text: 'Approve or reject in gamma', urgent: true },
+    ]);
+    const [two] = groupServers([shared(A, 'pending'), shared(B, 'pending')]);
+    expect(needsYou(two, NAMES)).toEqual([{ text: 'Approve or reject in 2 projects', urgent: true }]);
   });
 
-  it('should count projects when more than one is waiting', () => {
-    const [group] = groupServers([shared(A, 'pending'), shared(B, 'pending')]);
-    expect(needsYou(group, NAMES)).toBe('Approve or reject in 2 projects');
+  it('should ask gently where your own copy runs in the meantime', () => {
+    const [group] = groupServers([user(), shared(C, 'pending'), shared(D, 'pending')]);
+    expect(needsYou(group, NAMES)).toEqual([
+      { text: 'Your copy runs in delta and gamma; each has its own waiting', urgent: false },
+    ]);
+  });
+
+  it('should keep the two kinds apart when a server has both', () => {
+    const [group] = groupServers([
+      user({ states: all('on', [A, 'off']) }),
+      shared(A, 'pending'),
+      shared(B, 'pending'),
+    ]);
+    expect(needsYou(group, NAMES)).toEqual([
+      { text: 'Approve or reject in alpha', urgent: true },
+      { text: 'Your copy runs in beta; it has its own waiting', urgent: false },
+    ]);
   });
 });
 
