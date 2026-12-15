@@ -1,0 +1,103 @@
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { Server, ServerAction } from '../../core/server-models';
+import {
+  ProjectNames,
+  batchSummary,
+  liveBatch,
+  projectName,
+  reachLine,
+  rowAction,
+  scopeLabel,
+  stateWords,
+  transportWords,
+} from './server-words';
+
+/** A request to open the switch dialog; the dialog keeps its own copy of the server. */
+export interface ServerAsk {
+  readonly server: Server;
+  readonly action: ServerAction;
+  readonly scope: string;
+  readonly opener: HTMLElement | null;
+}
+
+const ACTION_LABEL: Readonly<Record<ServerAction, string>> = {
+  on: 'Turn on…',
+  off: 'Turn off…',
+  approve: 'Approve…',
+  reject: 'Reject…',
+};
+
+/** Everything about one tool server, as a datasheet, with its switches and history. */
+@Component({
+  selector: 'sc-server-detail',
+  imports: [DatePipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './server-detail.html',
+  styleUrl: './server-detail.scss',
+})
+export class ServerDetail {
+  readonly server = input.required<Server>();
+  readonly names = input.required<ProjectNames>();
+  readonly everywhere = input.required<string>();
+  readonly busy = input(false);
+  readonly ask = output<ServerAsk>();
+  readonly undo = output<string>();
+
+  protected readonly labels = ACTION_LABEL;
+  protected readonly scopeLabel = scopeLabel;
+  protected readonly transportWords = transportWords;
+
+  protected readonly reach = computed(() => reachLine(this.server(), this.names()));
+  protected readonly problems = computed(() =>
+    this.server().notes.filter((n) => n.level === 'problem'),
+  );
+  protected readonly reviews = computed(() =>
+    this.server().notes.filter((n) => n.level === 'review'),
+  );
+  protected readonly projectLabel = computed(() => {
+    const p = this.server().project;
+    return p ? projectName(p, this.names()) : '';
+  });
+  /** Head actions act where the server lives: its own project, or every project. */
+  protected readonly headScope = computed(() => this.server().project ?? this.everywhere());
+  protected readonly canApprove = computed(
+    () => this.server().scope === 'project' && !!this.server().project,
+  );
+  private readonly stateSet = computed(() => new Set(Object.values(this.server().states)));
+  protected readonly anyOn = computed(() => this.stateSet().has('on'));
+  protected readonly anyOff = computed(() => this.stateSet().has('off'));
+  protected readonly rows = computed(() => {
+    const s = this.server();
+    return Object.entries(s.states)
+      .map(([path, state]) => {
+        const action = rowAction(s, path, state);
+        return {
+          path,
+          name: projectName(path, this.names()),
+          words: stateWords[state],
+          on: state === 'on',
+          action,
+          label: action ? ACTION_LABEL[action] : '',
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path));
+  });
+  protected readonly batches = computed(() =>
+    batchSummary(this.server().changes, this.names()).map((b) => ({
+      ...b,
+      texts: b.rows.flatMap((r) => r.texts),
+    })),
+  );
+  protected readonly live = computed(() => liveBatch(this.server().changes));
+
+  protected open(event: Event, action: ServerAction | null, scope: string, blocked = false): void {
+    if (!action || blocked || this.busy()) return;
+    const opener = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+    this.ask.emit({ server: this.server(), action, scope, opener });
+  }
+
+  protected undoChange(changeId: string): void {
+    if (!this.busy()) this.undo.emit(changeId);
+  }
+}

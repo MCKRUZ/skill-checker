@@ -22,6 +22,7 @@ const ICONS = {
     'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM4 12h2M18 12h2M12 4v2M12 18v2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4',
   recipes: 'M6 4h9l3 3v13H6zM9 10h6M9 14h6M9 18h3',
   plugins: 'M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3',
+  servers: 'M4 4h16v7H4zM4 13h16v7H4zM8 7.5h1M8 16.5h1',
 };
 
 @Component({
@@ -42,6 +43,7 @@ export class App {
     { path: '/discover', label: 'Find & import', icon: ICONS.find },
     { path: '/installed', label: 'Installed', icon: ICONS.installed },
     { path: '/plugins', label: 'Plugins', icon: ICONS.plugins },
+    { path: '/servers', label: 'Tool servers', icon: ICONS.servers },
     { path: '/tools', label: 'Tools', icon: ICONS.tools },
     { path: '/recipes', label: 'Tool recipes', icon: ICONS.recipes },
     { path: '/settings', label: 'Settings', icon: ICONS.settings },

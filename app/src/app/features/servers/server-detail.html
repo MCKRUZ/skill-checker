@@ -1,0 +1,188 @@
+@let s = server();
+
+<header class="head">
+  <h2>{{ s.name }}</h2>
+  <div class="tags">
+    <span class="tag">{{ scopeLabel(s.scope) }}</span>
+    <span class="tag"
+      >{{ s.transport === 'stdio' ? 'Program' : 'Web address' }} · {{ s.transport }}</span
+    >
+  </div>
+  <p class="reach">Starts: {{ reach() }}</p>
+  <div class="actions">
+    <button
+      class="btn small"
+      type="button"
+      [attr.aria-disabled]="busy() || !anyOff() || null"
+      (click)="open($event, 'on', headScope(), !anyOff())"
+    >
+      {{ labels.on }}
+    </button>
+    <button
+      class="btn small"
+      type="button"
+      [attr.aria-disabled]="busy() || !anyOn() || null"
+      (click)="open($event, 'off', headScope(), !anyOn())"
+    >
+      {{ labels.off }}
+    </button>
+    @if (canApprove()) {
+      <button
+        class="btn small"
+        type="button"
+        [attr.aria-disabled]="busy() || null"
+        (click)="open($event, 'approve', s.project!)"
+      >
+        {{ labels.approve }}
+      </button>
+      <button
+        class="btn small danger"
+        type="button"
+        [attr.aria-disabled]="busy() || null"
+        (click)="open($event, 'reject', s.project!)"
+      >
+        {{ labels.reject }}
+      </button>
+    }
+  </div>
+</header>
+
+@if (problems().length || reviews().length) {
+  <section class="part" aria-label="Notes">
+    <ul class="notes">
+      @for (n of problems(); track n.code + n.text) {
+        <li class="problem"><strong>Problem:</strong> {{ n.text }}</li>
+      }
+      @for (n of reviews(); track n.code + n.text) {
+        <li class="review"><strong>Worth a look:</strong> {{ n.text }}</li>
+      }
+    </ul>
+  </section>
+}
+
+<dl class="facts">
+  <div class="wide">
+    <dt>What it runs</dt>
+    <dd class="mono wrap">
+      @if (s.transport === 'stdio') {
+        {{ s.command }}
+        @for (a of s.args; track $index) {
+          {{ ' ' + a }}
+        }
+      } @else {
+        {{ s.url }}
+      }
+    </dd>
+  </div>
+  <div>
+    <dt>How it connects</dt>
+    <dd>{{ transportWords(s.transport) }}</dd>
+  </div>
+  <div>
+    <dt>Always loads its tools</dt>
+    <dd>{{ s.always_load ? 'Yes' : 'No' }}</dd>
+  </div>
+  <div class="wide">
+    <dt>Where it's defined</dt>
+    <dd>
+      {{ scopeLabel(s.scope) }}
+      <span class="mono wrap block">{{ s.source }}</span>
+    </dd>
+  </div>
+  @if (s.project) {
+    <div>
+      <dt>Project</dt>
+      <dd class="wrap">{{ projectLabel() }}</dd>
+    </div>
+  }
+  @if (s.plugin) {
+    <div>
+      <dt>Plugin</dt>
+      <dd class="wrap">{{ s.plugin }}</dd>
+    </div>
+  }
+  @if (s.env_names.length) {
+    <div class="wide">
+      <dt>Settings it is given (environment variables)</dt>
+      <dd>
+        <span class="mono wrap">{{ s.env_names.join(', ') }}</span>
+        <span class="hint block">Names only; values are never shown.</span>
+      </dd>
+    </div>
+  }
+  @if (s.header_names.length) {
+    <div class="wide">
+      <dt>Headers it sends</dt>
+      <dd>
+        <span class="mono wrap">{{ s.header_names.join(', ') }}</span>
+        <span class="hint block">Names only; values are never shown.</span>
+      </dd>
+    </div>
+  }
+</dl>
+
+<section class="part">
+  <h3>
+    By project <span class="count">{{ rows().length }}</span>
+  </h3>
+  @if (rows().length) {
+    <ul class="plain projects">
+      @for (r of rows(); track r.path) {
+        <li>
+          <span class="dot" [class.on]="r.on" aria-hidden="true"></span>
+          <span class="pname wrap" [title]="r.path">{{ r.name }}</span>
+          <span class="state">{{ r.words }}</span>
+          @if (r.action) {
+            <button
+              class="btn small"
+              type="button"
+              [attr.aria-label]="r.label + ' ' + s.name + ' in ' + r.name"
+              [attr.aria-disabled]="busy() || null"
+              (click)="open($event, r.action, r.path)"
+            >
+              {{ r.label }}
+            </button>
+          }
+        </li>
+      }
+    </ul>
+  } @else {
+    <p class="hint">No project Claude Code has opened would start this server.</p>
+  }
+</section>
+
+@if (batches().length) {
+  <section class="part">
+    <h3>Recent changes</h3>
+    <ul class="plain history">
+      @for (b of batches(); track b.id) {
+        <li>
+          <div class="line">
+            <span>{{ b.text }}</span>
+            <span class="when">{{ b.at | date: 'd MMM y, HH:mm' }}</span>
+            @if (b.id === live()) {
+              <button
+                class="btn small ghost"
+                type="button"
+                [attr.aria-disabled]="busy() || null"
+                (click)="undoChange(b.changeId)"
+              >
+                Undo
+              </button>
+            }
+          </div>
+          @if (b.texts.length) {
+            <details>
+              <summary>The exact file edits ({{ b.texts.length }})</summary>
+              <ul>
+                @for (t of b.texts; track $index) {
+                  <li class="wrap">{{ t }}</li>
+                }
+              </ul>
+            </details>
+          }
+        </li>
+      }
+    </ul>
+  </section>
+}

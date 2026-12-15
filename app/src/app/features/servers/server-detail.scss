@@ -1,0 +1,203 @@
+:host {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  padding: 20px 22px 28px;
+}
+
+.btn[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ------------------------------------------------------------------ head */
+.head {
+  display: grid;
+  gap: 8px;
+}
+
+h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tag {
+  font-size: 12px;
+  line-height: 1.6;
+  padding: 0 7px;
+  border-radius: var(--radius-sm);
+  background: var(--hover);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.reach {
+  margin: 0;
+  color: var(--ink);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ------------------------------------------------------------------ notes */
+.notes {
+  list-style: none;
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+}
+
+.notes li {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  line-height: 1.45;
+}
+
+.notes .problem {
+  color: var(--critical-ink);
+  border-left: 3px solid var(--critical);
+}
+
+.notes .review {
+  color: var(--warning-ink);
+  border-left: 3px solid var(--warning);
+}
+
+/* ------------------------------------------------------------------ facts */
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px 22px;
+  margin: 0;
+  padding: 14px 0;
+  border-top: 1px solid var(--grid);
+  border-bottom: 1px solid var(--grid);
+}
+
+.facts div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.facts .wide {
+  grid-column: 1 / -1;
+}
+
+dt {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+dd {
+  margin: 0;
+  color: var(--ink);
+}
+
+.mono {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.wrap {
+  overflow-wrap: anywhere;
+}
+
+.block {
+  display: block;
+}
+
+.hint {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+/* ------------------------------------------------------------------ parts */
+.part {
+  display: grid;
+  gap: 10px;
+}
+
+.part h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: 15px;
+}
+
+.count {
+  color: var(--ink-2);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.plain {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.projects li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--grid);
+}
+
+.projects .dot {
+  background: var(--low);
+}
+
+.projects .dot.on {
+  background: var(--good);
+}
+
+.state {
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.history li {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--grid);
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.when {
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+details {
+  margin-top: 4px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+details ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}

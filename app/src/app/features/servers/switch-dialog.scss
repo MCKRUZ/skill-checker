@@ -1,0 +1,116 @@
+dialog {
+  width: min(560px, 92vw);
+  max-height: 86vh;
+  padding: 20px 22px 18px;
+  border: 1px solid var(--ring);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+dialog::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+h2 {
+  margin: 0;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+
+.where {
+  display: grid;
+  gap: 4px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.body {
+  min-height: 60px;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.body p {
+  margin: 0 0 8px;
+}
+
+.refused {
+  color: var(--critical-ink);
+}
+
+.waiting {
+  color: var(--ink-2);
+}
+
+.changes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.changes li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--grid);
+}
+
+.pname {
+  font-weight: 600;
+  margin-right: 6px;
+  overflow-wrap: anywhere;
+}
+
+.from {
+  color: var(--ink-2);
+}
+
+.notes {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  color: var(--warning-ink);
+}
+
+details {
+  margin-top: 10px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+details ol {
+  margin: 6px 0 0;
+  padding-left: 20px;
+}
+
+.wrap {
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* White on the dark theme's --accent is about 3.4:1; --q500 is about 4.9:1 in both themes, --q700 darker still. */
+.btn.primary {
+  background: var(--q500);
+  border-color: var(--q500);
+}
+
+.btn.primary:hover:not(:disabled) {
+  background: var(--q700);
+  border-color: var(--q700);
+  filter: none;
+}

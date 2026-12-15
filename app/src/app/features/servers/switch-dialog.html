@@ -1,0 +1,68 @@
+<dialog #dialog aria-labelledby="switch-title" (close)="closed()">
+  <h2 id="switch-title">{{ title() }}</h2>
+
+  <label class="where">
+    <span>Where</span>
+    <select (change)="choose($any($event.target).value)" [disabled]="scopes().length < 2">
+      @for (o of scopes(); track o.value) {
+        <option [value]="o.value" [selected]="o.value === snap()?.scope">{{ o.label }}</option>
+      }
+    </select>
+  </label>
+
+  <div class="body" aria-live="polite">
+    @if (failed()) {
+      <p class="refused">Could not work out what would change: {{ failed() }}</p>
+    } @else if (preview(); as p) {
+      @if (!p.allowed) {
+        <p class="refused">{{ p.reason }}</p>
+      } @else {
+        <p>What changes, per project ({{ p.projects.length }}):</p>
+        <ul class="changes">
+          @for (r of p.projects; track r.project) {
+            <li>
+              <span class="pname">{{ r.name }}</span>
+              <span class="from">{{ words[r.before] }}</span>
+              <span aria-hidden="true">→</span>
+              <span class="sr-only">becomes</span>
+              <span class="to">{{ words[r.after] }}</span>
+            </li>
+          }
+        </ul>
+        @if (p.notes.length) {
+          <ul class="notes">
+            @for (n of p.notes; track $index) {
+              <li>{{ n }}</li>
+            }
+          </ul>
+        }
+        @if (p.steps.length) {
+          <details>
+            <summary>The exact file edits ({{ p.steps.length }})</summary>
+            <ol>
+              @for (step of p.steps; track $index) {
+                <li class="wrap">{{ step }}</li>
+              }
+            </ol>
+          </details>
+        }
+      }
+    } @else if (snap()) {
+      <p class="waiting">Working out what would change…</p>
+    }
+  </div>
+
+  <div class="buttons">
+    <button #cancel class="btn" type="button" (click)="close()">Cancel</button>
+    <button
+      class="btn"
+      type="button"
+      [class.primary]="!danger()"
+      [class.danger]="danger()"
+      [disabled]="!canConfirm()"
+      (click)="confirm()"
+    >
+      {{ verb() }}
+    </button>
+  </div>
+</dialog>

@@ -29,6 +29,11 @@ export const routes: Routes = [
     loadComponent: () => import('./features/plugins/plugins-page').then((m) => m.PluginsPage),
   },
   {
+    path: 'servers',
+    title: 'Tool servers · skillcheck',
+    loadComponent: () => import('./features/servers/servers-page').then((m) => m.ServersPage),
+  },
+  {
     path: 'tools',
     title: 'Tools · skillcheck',
     loadComponent: () => import('./features/tools/tools-page').then((m) => m.ToolsPage),

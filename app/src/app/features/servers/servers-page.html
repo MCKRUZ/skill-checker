@@ -1,0 +1,148 @@
+<div class="page">
+  <div class="page-head">
+    <div class="grow">
+      <h1>Tool servers</h1>
+      @if (list()) {
+        @let t = totals();
+        <p>
+          Tool servers give Claude Code extra tools. {{ t.all }} servers across
+          {{ t.projects }} projects; {{ t.on }} start in at least one project.
+        </p>
+      } @else {
+        <p>Reading Claude Code's tool servers…</p>
+      }
+    </div>
+    <input
+      type="search"
+      class="search"
+      placeholder="Search server names"
+      [value]="text()"
+      (input)="text.set($any($event.target).value)"
+      aria-label="Search server names"
+    />
+  </div>
+
+  <div class="undo-bar" role="status">
+    @if (lastSwitch(); as last) {
+      <span>{{ last.text }}</span>
+      <button
+        class="btn small"
+        type="button"
+        [attr.aria-disabled]="busy() || null"
+        (click)="undo(last.changeId)"
+      >
+        Undo
+      </button>
+    }
+  </div>
+
+  @if (list(); as l) {
+    @if (attention().length || reviews()) {
+      <section class="attention" aria-labelledby="attention-title">
+        <h2 id="attention-title">
+          Needs attention <span class="count">{{ attention().length }}</span>
+        </h2>
+        @if (attention().length) {
+          <ul>
+            @for (a of attention(); track a.key + '|' + a.kind + '|' + (a.project ?? a.text)) {
+              <li>
+                <button
+                  type="button"
+                  class="item"
+                  [class.problem]="a.kind === 'problem'"
+                  (click)="goTo(a)"
+                >
+                  <span class="name">{{ a.name }}</span>
+                  <span class="what">{{ a.text }}</span>
+                </button>
+              </li>
+            }
+          </ul>
+        }
+        @if (reviews()) {
+          <p class="reviews">
+            {{ reviews() }} review {{ reviews() === 1 ? 'note' : 'notes' }} on their rows.
+          </p>
+        }
+      </section>
+    }
+
+    @if (!l.servers.length) {
+      <div class="card empty">
+        Claude Code has no tool servers set up. Add one with
+        <span class="mono">claude mcp add</span>; it appears here on the next visit.
+      </div>
+    } @else {
+      <div class="split">
+        <div class="table-pane">
+          <table class="data">
+            <thead>
+              <tr>
+                <th scope="col">Server</th>
+                <th scope="col">Where it's defined</th>
+                <th scope="col">Where it starts</th>
+                <th scope="col">Notes</th>
+              </tr>
+            </thead>
+            <tbody (keydown)="step($event)">
+              @for (s of shown(); track s.key) {
+                @let isSelected = s.key === selected()?.key;
+                <tr class="click" [class.selected]="isSelected" (click)="choose(s.key)">
+                  <td>
+                    <button
+                      type="button"
+                      class="row"
+                      [attr.data-key]="s.key"
+                      [attr.tabindex]="isSelected ? 0 : -1"
+                      [attr.aria-current]="isSelected ? 'true' : null"
+                      (click)="choose(s.key)"
+                    >
+                      {{ s.name }}
+                    </button>
+                  </td>
+                  <td>{{ scopeLabel(s.scope) }}</td>
+                  <td>{{ reach(s, names()) }}</td>
+                  <td class="notes">
+                    @if (waiting(s)) {
+                      <span class="waiting">Waiting for approval</span>
+                    }
+                    <span [class.problem]="hasProblem(s)">{{ noteCount(s) }}</span>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="4" class="none">
+                    No server name matches.
+                    <button class="btn small ghost" type="button" (click)="text.set('')">
+                      Clear search
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <section class="detail-pane" aria-label="Server details">
+          @if (selected(); as s) {
+            <sc-server-detail
+              [server]="s"
+              [names]="names()"
+              [everywhere]="everywhere()"
+              [busy]="busy()"
+              (ask)="ask($event)"
+              (undo)="undo($event)"
+            />
+          }
+        </section>
+      </div>
+    }
+  }
+
+  <sc-switch-dialog
+    [projects]="list()?.projects ?? []"
+    [everywhere]="everywhere()"
+    (started)="track($event)"
+    (lostFocus)="focusRow()"
+  />
+</div>

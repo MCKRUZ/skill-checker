@@ -1,0 +1,195 @@
+/* The page fills `main` and never scrolls; the table and detail panes scroll on their own. */
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  max-width: none;
+  padding-bottom: 22px;
+  box-sizing: border-box;
+}
+
+.page-head {
+  flex: none;
+  align-items: center;
+}
+
+.search {
+  width: 260px;
+}
+
+.btn[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ------------------------------------------------------------------ undo bar */
+.undo-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--ring);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.undo-bar:empty {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* ------------------------------------------------------------------ attention */
+.attention {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  max-height: 180px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--critical) 40%, transparent);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.attention h2 {
+  flex: none;
+  margin-bottom: 6px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.count {
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+.attention ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.item {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--warning-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.item.problem {
+  color: var(--critical-ink);
+}
+
+.item:hover {
+  background: var(--hover);
+}
+
+.item .name {
+  flex: none;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.reviews {
+  flex: none;
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+/* ------------------------------------------------------------------ split */
+.split {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 44%);
+  background: var(--surface);
+  border: 1px solid var(--ring);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.table-pane {
+  min-height: 0;
+  overflow: auto;
+  border-right: 1px solid var(--grid);
+}
+
+.detail-pane {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+table.data thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+}
+
+tr.selected td {
+  background: var(--accent-soft);
+}
+
+.row {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+td {
+  color: var(--ink-2);
+}
+
+td.notes span {
+  display: block;
+}
+
+.problem {
+  color: var(--critical-ink);
+}
+
+.waiting {
+  color: var(--warning-ink);
+}
+
+.none {
+  color: var(--ink-2);
+}
+
+.empty {
+  color: var(--ink-2);
+}
+
+.mono {
+  font-family: var(--mono);
+  font-size: 12px;
+}
