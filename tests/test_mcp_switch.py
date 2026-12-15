@@ -6,7 +6,9 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
+from skillcheck import mcp_probe
 from skillcheck import mcp_servers as m
 from skillcheck.runner import remove_tree
 from skillcheck.service.api import Service
@@ -207,6 +209,60 @@ class ServersRequestTest(unittest.TestCase):
         user_b = self.server(self.call["servers.list"]({}), "userB", "user")
         self.assertEqual(user_b["states"][str(self.h.b)], m.ON)
         self.assertTrue(user_b["changes"][0]["undone_at"])
+
+
+class ServerTestRequestTest(unittest.TestCase):
+    """Test connection: the probe runs as a job and its latest result is kept per server; a project's server that
+    Matt hasn't approved runs only after he confirms the exact command."""
+
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(remove_tree, self.tmp)
+        self.h = ServerHome(self.tmp)
+        self.service = Service(Channel(Sink()), home=self.tmp / "app-home", makers=[], claude_home=self.h.home)
+        self.addCleanup(self.service.store.close)
+        self.call = self.service.handlers()
+
+    def server(self, name: str, scope: str) -> dict:
+        return next(s for s in self.call["servers.list"]({})["servers"] if s["name"] == name and s["scope"] == scope)
+
+    def probe_it(self, key: str, **extra):
+        reply = self.call["servers.test"]({"key": key, **extra})
+        self.service.jobs.wait_all(timeout=30)
+        return reply
+
+    def test_a_result_is_kept_per_server_and_listed(self) -> None:
+        self.assertIsNone(self.server("userA", "user")["test"])
+        ok = mcp_probe.build_result(mcp_probe.OK, 42, instructions="Use it.",
+                                    tools=(mcp_probe.ToolInfo("echo", "Echo back.", "{}", False),))
+        with mock.patch.object(mcp_probe, "probe", return_value=ok) as probe:
+            self.probe_it(self.server("userA", "user")["key"])
+        self.assertEqual(probe.call_args.args[0]["env"], {"TOKEN": "secret-value"})   # started as Claude Code would
+        test = self.server("userA", "user")["test"]
+        self.assertEqual((test["status"], test["latency_ms"], [t["name"] for t in test["tools"]]), ("ok", 42, ["echo"]))
+        self.assertGreater(test["at_start"], 0)
+        self.assertGreaterEqual(test["all_tools"], test["at_start"])
+        self.assertTrue(test["at"])
+        self.assertNotIn("secret-value", json.dumps(self.call["servers.list"]({})))
+
+    def test_a_server_that_cannot_start_is_a_failed_result_not_an_error(self) -> None:
+        self.probe_it(self.server("userB", "user")["key"])          # its command, run-it, doesn't exist
+        self.assertEqual(self.server("userB", "user")["test"]["status"], "failed")
+
+    def test_an_unapproved_project_server_runs_only_after_a_confirm_that_shows_the_command(self) -> None:
+        key = self.server("projPending", "project")["key"]
+        with mock.patch.object(mcp_probe, "probe") as probe:
+            reply = self.probe_it(key)
+            self.assertTrue(reply["needs_confirm"])
+            self.assertIn("run-it", reply["runs"])
+            probe.assert_not_called()
+            probe.return_value = mcp_probe.build_result(mcp_probe.FAILED, 5, error="nope")
+            self.probe_it(key, confirmed=True)
+            probe.assert_called_once()
+        with mock.patch.object(mcp_probe, "probe") as probe:    # an approved one needs no confirm
+            probe.return_value = mcp_probe.build_result(mcp_probe.OK, 5)
+            self.assertFalse(self.probe_it(self.server("projApproved", "project")["key"]).get("needs_confirm"))
+            probe.assert_called_once()
 
 
 if __name__ == "__main__":

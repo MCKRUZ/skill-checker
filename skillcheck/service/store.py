@@ -61,13 +61,16 @@ CREATE TABLE IF NOT EXISTS switch_changes (
     project TEXT NOT NULL DEFAULT '', before_json TEXT NOT NULL, after_json TEXT NOT NULL, source TEXT NOT NULL,
     texts_json TEXT NOT NULL DEFAULT '[]', at TEXT NOT NULL, undone_at TEXT
 );
+CREATE TABLE IF NOT EXISTS server_tests (
+    id TEXT PRIMARY KEY, at TEXT NOT NULL, result_json TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS usage_files (
     path TEXT PRIMARY KEY, size INTEGER NOT NULL, mtime INTEGER NOT NULL, read_to INTEGER NOT NULL
 );
 """
 
 JSON_COLUMNS = {"origin_json", "scores_json", "reasons_json", "options_json", "policy_json", "steps_json",
-                "texts_json", "before_json", "after_json", "keys_json"}
+                "texts_json", "before_json", "after_json", "keys_json", "result_json"}
 
 
 def now() -> str:

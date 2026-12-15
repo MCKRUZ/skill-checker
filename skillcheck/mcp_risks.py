@@ -61,6 +61,21 @@ def masked(public: dict) -> dict:
             "url": _mask_url(url) if isinstance(url, str) else url}
 
 
+def scrub(text: str, public: dict) -> str:
+    """Text the server printed (an error), with every secret spotted in its arguments or URL masked, and any text
+    shaped like a known key."""
+    args = list(public.get("args") or [])
+    for i in _secret_args(args):
+        option = _OPTION.match(args[i])
+        value = option.group(3) if option else args[i]
+        if len(value) >= 4:
+            text = text.replace(value, MASK)
+    for m in _QUERY.finditer(public.get("url") or ""):
+        if not _REFERENCE.match(m.group(2)) and len(m.group(2)) >= 4:
+            text = text.replace(m.group(2), MASK)
+    return _KNOWN.sub(MASK, text)
+
+
 def _runner(command: str) -> str:
     base = re.split(r"[\\/]", command)[-1].lower()
     return _RUNNERS.get(base.removesuffix(".cmd").removesuffix(".exe"), "")

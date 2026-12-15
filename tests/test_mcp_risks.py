@@ -48,6 +48,15 @@ class RiskNotesTest(unittest.TestCase):
         # a real key in capitals is still caught by its known prefix
         self.assertIn("secret_in_config", codes(srv(command="x", args=["--secret", "AKIAABCDEFGHIJKLMNOP"])))
 
+    def test_text_a_server_printed_has_its_spotted_secrets_masked(self) -> None:
+        s = srv(command="node", args=["x.js", "--password", "correct-horse", "--token=hunter2hunter2"],
+                url="https://mcp.example.test/sse?api_key=plainvalue99")
+        text = "bad password correct-horse; token hunter2hunter2; url key plainvalue99; ghp_abcdefghijklmnopqrstuvwxyz0123"
+        clean = r.scrub(text, s.public())
+        for secret in ("correct-horse", "hunter2hunter2", "plainvalue99", "ghp_abc"):
+            self.assertNotIn(secret, clean)
+        self.assertIn("bad password", clean)
+
     def test_env_values_are_not_reported_as_written_in_plain_sight_by_this_note(self) -> None:
         # env values live in the config too, but they are where secrets belong and are never shown
         self.assertNotIn("secret_in_config", codes(srv(command="x", env={"API_KEY": "sk-ant-abcdef1234567890abcdef"})))
