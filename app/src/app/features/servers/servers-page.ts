@@ -26,12 +26,15 @@ import { costText, projectEntries, projectRows } from './project-view';
 import { RunConfirmDialog } from './run-confirm-dialog';
 import { ServerAsk, ServerDetail, TestAsk } from './server-detail';
 import {
+  STATUS_HEADINGS,
   ServerGroup,
+  ServerStatus,
   groupCost,
   groupNotes,
   groupServers,
   needsYou,
   runsIn,
+  statusOf,
 } from './server-groups';
 import {
   AttentionItem,
@@ -54,6 +57,11 @@ type FinishedJob = Pick<JobView, 'id' | 'title' | 'status' | 'error'> & {
 type JobKind = 'switch' | 'undo' | 'probe';
 
 const MOVES: Readonly<Record<string, number>> = { ArrowUp: -1, ArrowDown: 1 };
+
+/** One row per server, the same rows under status headings, or one row per project. */
+type View = 'server' | 'status' | 'project';
+
+const STATUS_ORDER = new Map(STATUS_HEADINGS.map((h, i) => [h.status, i]));
 
 /**
  * Every MCP server Claude Code can start: what needs attention, one row per server (all its copies together),
@@ -99,8 +107,7 @@ export class ServersPage {
         ...[...this.running().values()].filter((j) => j.kind === 'probe').map((j) => j.key),
       ]),
   );
-  /** One row per server, or one row per project with its servers on the right. */
-  protected readonly view = signal<'server' | 'project'>('server');
+  protected readonly view = signal<View>('server');
   /** The chosen row in the project view: a project path. */
   protected readonly chosenProject = signal('');
   /** Jobs that finished before their start call replied, so the reply can still be settled. */
@@ -113,9 +120,13 @@ export class ServersPage {
   );
   protected readonly everywhere = computed(() => this.list()?.everywhere ?? 'everywhere');
   private readonly groups = computed(() => groupServers(this.list()?.servers ?? []));
+  /** Server rows in the order shown: by status heading first in the By status view. */
   protected readonly shown = computed(() => {
     const q = this.text().trim().toLowerCase();
-    return q ? this.groups().filter((g) => g.name.toLowerCase().includes(q)) : this.groups();
+    const found = q ? this.groups().filter((g) => g.name.toLowerCase().includes(q)) : this.groups();
+    if (this.view() !== 'status') return found;
+    const at = (g: ServerGroup) => STATUS_ORDER.get(statusOf(g)) ?? 0;
+    return [...found].sort((a, b) => at(a) - at(b));
   });
   /** What each row says, worked out once per list rather than on every check. */
   protected readonly rows = computed(() =>
@@ -125,8 +136,19 @@ export class ServersPage {
       needs: needsYou(g, this.names()),
       notes: groupNotes(g),
       cost: groupCost(g),
+      status: statusOf(g),
     })),
   );
+  /** The server rows as table sections: one untitled section, or one per status heading that has servers. */
+  protected readonly sections = computed(() => {
+    const rows = this.rows();
+    if (this.view() !== 'status') {
+      return rows.length ? [{ status: 'all' as ServerStatus | 'all', title: '', text: '', rows }] : [];
+    }
+    return STATUS_HEADINGS.map((h) => ({ ...h, rows: rows.filter((r) => r.status === h.status) })).filter(
+      (sec) => sec.rows.length,
+    );
+  });
   protected readonly selected = computed(
     () => this.shown().find((g) => g.name === this.chosen()) ?? this.shown()[0] ?? null,
   );
@@ -203,23 +225,23 @@ export class ServersPage {
     this.chosenProject.set(path);
   }
 
-  /** Switch views; the search box searches the other kind of name, so it starts empty. */
-  protected setView(view: 'server' | 'project'): void {
+  /** Switch views; a search for servers is kept, but project names are another kind of name, so it starts empty. */
+  protected setView(view: View): void {
     if (view === this.view()) return;
+    if ((view === 'project') !== (this.view() === 'project')) this.text.set('');
     this.view.set(view);
-    this.text.set('');
   }
 
   /** The row ids of the view on show, in order, and the selected one. */
   private rowIds(): { ids: string[]; at: string | undefined } {
-    return this.view() === 'server'
+    return this.view() !== 'project'
       ? { ids: this.shown().map((g) => g.name), at: this.selected()?.name }
       : { ids: this.shownProjects().map((p) => p.path), at: this.selectedProject()?.path };
   }
 
   /** An attention item: show its server's row, clearing a search that hides it. */
   protected goTo(item: AttentionItem): void {
-    this.view.set('server');
+    if (this.view() === 'project') this.view.set('server');
     if (!this.shown().some((g) => g.name === item.name)) this.text.set('');
     this.chosen.set(item.name);
     this.chosenCopy.set(item.key);
@@ -240,7 +262,7 @@ export class ServersPage {
             : -1;
     if (target < 0 || !list[target]) return;
     event.preventDefault();
-    if (this.view() === 'server') this.chosen.set(list[target]);
+    if (this.view() !== 'project') this.chosen.set(list[target]);
     else this.chosenProject.set(list[target]);
     this.focusRow();
   }
@@ -249,7 +271,7 @@ export class ServersPage {
   protected focusRow(): void {
     const { at } = this.rowIds();
     if (at === undefined) return;
-    const attr = this.view() === 'server' ? 'data-server' : 'data-project';
+    const attr = this.view() !== 'project' ? 'data-server' : 'data-project';
     const row = this.host.nativeElement.querySelector<HTMLElement>(`[${attr}="${CSS.escape(at)}"]`);
     row?.focus();
     row?.scrollIntoView({ block: 'nearest' });

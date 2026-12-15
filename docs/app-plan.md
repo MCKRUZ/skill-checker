@@ -367,3 +367,12 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   detail's "By project" section is now "This copy in each project", so the two don't share a name. Checks: Angular
   132 pass; build clean (servers page 66 kB). Real data, read-only, at 1280 and 1024, light and dark: no text under
   12 px, none under 4.5:1 (lowest 4.9 light, 4.64 dark), no sideways scroll; the (i) bubbles open.
+* 2026-12-15 (evening) – A third view, By status. Matt asked for the idea we had set aside: servers under
+  plain headings. It keeps one row per server and puts each under Needs you (a project runs none of it until he
+  approves or rejects, or a copy has a problem or a failed test), Running (starts in at least one project) or Not
+  running (off, rejected, or its plugin is off). Needs you wins over Running, so a server waiting in one project
+  while it runs in others sits under Needs you; optional approvals beside his own copy and review notes don't
+  count. Empty headings are left out; arrow keys follow the order shown; a server search is kept when moving
+  between By server and By status. Checks: Angular 140 pass; build clean (servers page 68 kB). Real data,
+  read-only: Needs you 2, Running 20, Not running 11 (all 33); at 1280 light and 1024 dark no text under 12 px,
+  none under 4.5:1, no sideways scroll.

@@ -108,6 +108,35 @@ export function groupNotes(group: ServerGroup): {
   return { problems, reviews, text };
 }
 
+/** Which heading a server sits under in the By status view. */
+export type ServerStatus = 'needs' | 'running' | 'idle';
+
+/** The headings in the order shown, with what each one holds. */
+export const STATUS_HEADINGS: readonly { status: ServerStatus; title: string; text: string }[] = [
+  {
+    status: 'needs',
+    title: 'Needs you',
+    text: 'A project runs none of it until you approve or reject, or something is wrong.',
+  },
+  { status: 'running', title: 'Running', text: 'Starts in at least one project.' },
+  {
+    status: 'idle',
+    title: 'Not running',
+    text: 'Starts in no project: turned off, rejected, or its plugin is off.',
+  },
+];
+
+/**
+ * Needs you wins over Running: a server waiting in one project with nothing else to run there needs a decision
+ * even while it runs in the others. Optional approvals (your copy runs meanwhile) and review notes don't count.
+ */
+export function statusOf(group: ServerGroup): ServerStatus {
+  const on = projectsIn(group, 'on');
+  const bare = [...projectsIn(group, 'pending')].some((p) => !on.has(p));
+  if (bare || groupNotes(group).problems) return 'needs';
+  return on.size ? 'running' : 'idle';
+}
+
 /** Context at session start from the first running copy with a working test (any copy, if none runs). */
 export function groupCost(group: ServerGroup): { text: string; failed: boolean } {
   // A copy that runs nowhere says nothing about sessions while another copy runs: its command differs.

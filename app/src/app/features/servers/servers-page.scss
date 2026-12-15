@@ -150,6 +150,33 @@ table.data thead th {
   background: var(--surface);
 }
 
+/* A status heading in the By status view: a band across the table, its count and what it holds beside it. */
+.group-head th {
+  padding: 14px 10px 6px;
+  background: var(--surface-2);
+  white-space: normal;
+}
+
+tbody:first-of-type .group-head th {
+  padding-top: 8px;
+}
+
+.group-head .title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.group-head .count {
+  margin-left: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.group-head .what {
+  display: block;
+  margin-top: 2px;
+}
+
 tr.selected td {
   background: var(--accent-soft);
   /* Faint text inside the blue tint uses the secondary grey: the faint one is under 4.5:1 on it. */

@@ -372,4 +372,58 @@ describe('ServersPage', () => {
       expect(rig.engine.tests.map((t) => t['key'])).toEqual([LOCAL.key]);
     });
   });
+
+  describe('by status', () => {
+    const RUNS: Server = { ...SERVER, key: 'user:aaa', name: 'aaa', states: { [A]: 'on' } };
+    const OFF: Server = { ...SERVER, key: 'user:bbb', name: 'bbb', states: { [A]: 'off' } };
+    const WAITS: Server = {
+      ...SERVER,
+      key: `project:${A}:zzz`,
+      name: 'zzz',
+      scope: 'project',
+      project: A,
+      states: { [A]: 'pending' },
+    };
+    const MIXED: ServersList = {
+      servers: [RUNS, OFF, WAITS],
+      projects: [{ path: A, name: 'alpha' }],
+      everywhere: 'everywhere',
+    };
+
+    function el(rig: Rig): HTMLElement {
+      rig.fixture.detectChanges();
+      return rig.fixture.nativeElement as HTMLElement;
+    }
+
+    async function byStatus(list: ServersList = MIXED): Promise<Rig> {
+      const rig = await setup(list);
+      [...el(rig).querySelectorAll<HTMLButtonElement>('.views button')]
+        .find((b) => b.textContent?.trim() === 'By status')!
+        .click();
+      return rig;
+    }
+
+    /** Headings and server names, top to bottom. */
+    function lines(rig: Rig): string[] {
+      return [...el(rig).querySelectorAll('.group-head .title, tbody .row')].map((e) => e.textContent!.trim());
+    }
+
+    it('should put each server under Needs you, Running or Not running, in that order', async () => {
+      const rig = await byStatus();
+      expect(lines(rig)).toEqual(['Needs you', 'zzz', 'Running', 'aaa', 'Not running', 'bbb']);
+    });
+
+    it('should leave out a heading with no servers under it', async () => {
+      const rig = await byStatus({ ...MIXED, servers: [RUNS] });
+      expect(lines(rig)).toEqual(['Running', 'aaa']);
+    });
+
+    it('should move the selection down through the headings in the order shown', async () => {
+      const rig = await byStatus();
+      const first = el(rig).querySelector<HTMLButtonElement>('tbody .row[aria-current="true"]')!;
+      expect(first.textContent?.trim()).toBe('zzz');
+      first.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+      expect(el(rig).querySelector('tbody .row[aria-current="true"]')?.textContent?.trim()).toBe('aaa');
+    });
+  });
 });

@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { Server, ServerState, ServerTest } from '../../core/server-models';
-import { copyLabel, groupCost, groupNotes, groupServers, needsYou, runsIn } from './server-groups';
+import {
+  copyLabel,
+  groupCost,
+  groupNotes,
+  groupServers,
+  needsYou,
+  runsIn,
+  statusOf,
+} from './server-groups';
 
 const A = 'C:\\code\\alpha';
 const B = 'C:\\code\\beta';
@@ -193,6 +201,38 @@ describe('groupNotes', () => {
 
   it('should be empty for a clean server', () => {
     expect(groupNotes(groupServers([user()])[0]).text).toBe('');
+  });
+});
+
+describe('statusOf', () => {
+  const statusOfOnly = (...copies: Server[]) => statusOf(groupServers(copies)[0]);
+
+  it('should need you when a project runs nothing of it until you approve or reject', () => {
+    expect(statusOfOnly(shared(C, 'pending'))).toBe('needs');
+  });
+
+  it('should need you when it waits in one project even though it runs in the others', () => {
+    expect(statusOfOnly(user({ states: all('on', [A, 'off']) }), shared(A, 'pending'))).toBe('needs');
+  });
+
+  it('should need you when a copy has a problem or its last test failed', () => {
+    expect(
+      statusOfOnly(user({ notes: [{ level: 'problem', code: 'secret_in_config', text: '' }] })),
+    ).toBe('needs');
+    expect(statusOfOnly(user({ test: tested({ status: 'timed_out' }) }))).toBe('needs');
+  });
+
+  it('should be running, not needing you, when only optional approvals wait beside your copy', () => {
+    expect(statusOfOnly(user(), shared(C, 'pending'))).toBe('running');
+    expect(statusOfOnly(user({ notes: [{ level: 'review', code: 'unpinned_package', text: '' }] }))).toBe(
+      'running',
+    );
+  });
+
+  it('should be not running when it starts in no project and nothing waits on you', () => {
+    expect(statusOfOnly(user({ states: all('off') }))).toBe('idle');
+    expect(statusOfOnly(shared(C, 'rejected'))).toBe('idle');
+    expect(statusOfOnly(server({ scope: 'plugin', states: all('plugin_off') }))).toBe('idle');
   });
 });
 
