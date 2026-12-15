@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -222,18 +223,29 @@ def _render(data: dict) -> bytes:
 def _write_once(path: Path, change: Callable[[dict], dict], backup_dir: Path) -> None:
     raw = _read_bytes(path)
     new = change(_parse(path, raw, empty_ok=False))
+    # ~/.claude.json holds servers' env values: nothing written here is more readable than the file it replaces.
+    mode = stat.S_IMODE(path.stat().st_mode) if raw is not None else 0o600
     if raw is not None:   # a retry rewrites this copy with the bytes it is about to replace
         backup_dir.mkdir(parents=True, exist_ok=True)
-        (backup_dir / f"{path.parent.parent.name or 'home'}-{path.name}").write_bytes(raw)
+        backup_dir.chmod(0o700)
+        _write_private(backup_dir / f"{path.parent.parent.name or 'home'}-{path.name}", raw, 0o600)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".skillcheck-tmp")
     try:
-        tmp.write_bytes(_render(new))
+        _write_private(tmp, _render(new), mode)
         if _read_bytes(path) != raw:
             raise _Raced()
         os.replace(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
+
+
+def _write_private(file: Path, data: bytes, mode: int) -> None:
+    """Write the file with `mode` from its first byte, whatever the umask (Windows applies the folder's rules)."""
+    fd = os.open(file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), mode)
+    with os.fdopen(fd, "wb") as f:
+        f.write(data)
+    os.chmod(file, mode)    # the file may have existed with a looser mode
 
 
 def _git(project: Path):

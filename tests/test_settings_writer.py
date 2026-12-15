@@ -3,6 +3,8 @@ switches, and the key-path form used for ~/.claude.json's per-project lists) goe
 keeps everything it doesn't change, keeps a copy of the exact bytes it replaced, and survives Claude Code
 rewriting the file at the same moment. Everything runs in a temporary folder, never the real home."""
 import json
+import os
+import stat
 import tempfile
 import unittest
 from pathlib import Path
@@ -236,6 +238,32 @@ class GuardedWriteTest(unittest.TestCase):
         self.seed(form, leaf=["srv-a"])
         form.call([], ["srv-a"], self.backup_dir())
         self.assertEqual(value_at(switches.read(form.file), form.keys), [])
+
+
+
+
+@unittest.skipIf(os.name == "nt", "Windows files take their access rules from the folder, not from a mode")
+class PrivateCopiesTest(unittest.TestCase):
+    """~/.claude.json holds servers' env values, keys included, and Claude Code keeps it readable by its owner only.
+    Nothing the writer leaves behind may be more readable than the file it replaced: not the new file, not the
+    backup copy, not the backup folder."""
+
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(remove_tree, self.tmp)
+
+    def test_the_new_file_and_the_backup_stay_owner_only(self) -> None:
+        config = self.tmp / ".claude.json"
+        config.write_text(json.dumps({"projects": {}}), encoding="utf-8")
+        config.chmod(0o600)
+        old = os.umask(0o022)       # the usual default, under which a plain write is readable by everyone
+        self.addCleanup(os.umask, old)
+        backups = self.tmp / "bak"
+        switches.set_members(config, [(("projects", "/p", "disabledMcpServers"), "s", True, False)], backups)
+        mode = lambda f: stat.S_IMODE(f.stat().st_mode)
+        self.assertEqual(mode(config), 0o600)
+        self.assertEqual([mode(f) for f in backups.iterdir()], [0o600])
+        self.assertEqual(mode(backups), 0o700)
 
 
 if __name__ == "__main__":
