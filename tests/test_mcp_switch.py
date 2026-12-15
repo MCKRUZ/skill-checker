@@ -210,6 +210,14 @@ class ServersRequestTest(unittest.TestCase):
         self.assertEqual(user_b["states"][str(self.h.b)], m.ON)
         self.assertTrue(user_b["changes"][0]["undone_at"])
 
+    def test_the_job_title_names_the_switch_in_plain_words(self) -> None:
+        user_b = self.server(self.call["servers.list"]({}), "userB", "user")
+        titles = {action: self.call["servers.apply"]({"key": user_b["key"], "action": action, "scope": scope})["title"]
+                  for action, scope in (("off", EVERYWHERE), ("on", str(self.h.b)))}
+        self.service.jobs.wait_all()
+        self.assertEqual(titles["off"], "Turn off userB everywhere")
+        self.assertEqual(titles["on"], f"Turn on userB in {self.h.b.name}")
+
 
 class ServerTestRequestTest(unittest.TestCase):
     """Test connection: the probe runs as a job and its latest result is kept per server; a project's server that

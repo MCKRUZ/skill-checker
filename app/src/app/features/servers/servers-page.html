@@ -102,10 +102,10 @@
             <thead>
               <tr>
                 <th scope="col">Server</th>
-                <th scope="col">Where it's defined</th>
+                <th scope="col" class="wide">Where it's defined</th>
                 <th scope="col">Where it starts</th>
-                <th scope="col">Notes</th>
-                <th scope="col" class="num">Context at start</th>
+                <th scope="col" class="wide">Notes</th>
+                <th scope="col" class="num roomy">Context at start</th>
               </tr>
             </thead>
             <tbody (keydown)="step($event)">
@@ -123,27 +123,34 @@
                     >
                       {{ s.name }}
                     </button>
+                    <ng-template #notes>
+                      @if (waiting(s)) {
+                        <span class="waiting">Waiting for approval</span>
+                      }
+                      @if (s.test && s.test.status !== 'ok') {
+                        <span class="problem">Last test: {{ testWords[s.test.status] }}</span>
+                      }
+                      <span [class.problem]="hasProblem(s)">{{ noteCount(s) }}</span>
+                    </ng-template>
+                    <ng-template #cost>
+                      @if (testing().has(s.key)) {
+                        Testing…
+                      } @else if (s.test?.status === 'ok') {
+                        {{ tokens(s.test!.loaded) }}
+                      } @else {
+                        Not measured
+                      }
+                    </ng-template>
+                    <div class="folded notes">
+                      <span>{{ scopeLabel(s.scope) }}</span>
+                      <ng-container [ngTemplateOutlet]="notes" />
+                      <span class="tight">Context: <ng-container [ngTemplateOutlet]="cost" /></span>
+                    </div>
                   </td>
-                  <td>{{ scopeLabel(s.scope) }}</td>
+                  <td class="wide">{{ scopeLabel(s.scope) }}</td>
                   <td>{{ reach(s, names()) }}</td>
-                  <td class="notes">
-                    @if (waiting(s)) {
-                      <span class="waiting">Waiting for approval</span>
-                    }
-                    @if (s.test && s.test.status !== 'ok') {
-                      <span class="problem">Last test: {{ testWords[s.test.status] }}</span>
-                    }
-                    <span [class.problem]="hasProblem(s)">{{ noteCount(s) }}</span>
-                  </td>
-                  <td class="num">
-                    @if (testing().has(s.key)) {
-                      Testing…
-                    } @else if (s.test?.status === 'ok') {
-                      {{ tokens(s.test!.loaded) }}
-                    } @else {
-                      Not measured
-                    }
-                  </td>
+                  <td class="wide notes"><ng-container [ngTemplateOutlet]="notes" /></td>
+                  <td class="num roomy"><ng-container [ngTemplateOutlet]="cost" /></td>
                 </tr>
               } @empty {
                 <tr>

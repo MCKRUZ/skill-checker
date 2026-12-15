@@ -15,6 +15,8 @@ from .protocol import ApiError
 from .store import Store, now
 from .switch_log import MINE, SwitchLog
 
+VERBS = {"on": "Turn on", "off": "Turn off", "approve": "Approve", "reject": "Reject"}
+
 
 def _need(p: dict, key: str) -> str:
     value = p.get(key)
@@ -71,7 +73,7 @@ class McpApi:
             job.emit("servers.changed", {"key": key})
             return done
 
-        return self.jobs.start("switch", f"{action.capitalize()} {name} {where}", key, work).view()
+        return self.jobs.start("switch", f"{VERBS[action]} {name} {where}", key, work).view()
 
     # ------------------------------------------------------------------ test connection
     def test(self, p: dict) -> dict:

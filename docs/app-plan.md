@@ -298,3 +298,25 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   "matthewkruczek-ai · shared", and its Website link opened the plugin's GitHub page in Chrome while the app
   stayed put. Open: a plugin installed both for every project and for one project would appear twice under one
   id; none is installed that way today.
+* 2026-12-15 – Tool servers page (plan: impeccable's layout in the app's own look). The engine reads every tool
+  (MCP) server Claude Code knows: user, local, project `.mcp.json` and plugin servers, which copy wins in each
+  project (local > project > user > plugin), and whether each is on, off, waiting for approval or rejected there.
+  It never runs `claude mcp list`, which starts every server. Env and header values never leave the engine. Risk
+  notes: a key written in the command line or URL, a failed last test and a waiting approval reach the top box;
+  unpinned packages and plain http stay on the row. Switches (on/off per project or everywhere; approve/reject a
+  project's server) go through preview, confirm and Undo. One switch writes each file once, even across 77
+  projects, and one Undo reverses it. Settings rewrites and backups keep the original file's privacy (fcd820a).
+  Test connection starts a server once (hidden window, 10 s), lists its tools and estimates what it adds at
+  session start; an unapproved project server asks first and shows the exact command. Remote probes never follow
+  a redirect, so a sign-in header can't go elsewhere (fa81d6e). Commits 6d100cc, b5395e5, ea33b0e, 1de072c,
+  7eec93a and the polish below. Real data, read-only: 44 servers, 79 projects, listed in 0.55 s; 0 of 6 secret
+  values in the output; ~/.claude.json byte-identical afterwards. Click-through on a fake home with a real stdio
+  test server: test (2 tools, ~18 tokens at start), turn off everywhere then Undo, approve a waiting server then
+  Undo (the fake project's settings.local.json gained and lost the name), dialogs open on Cancel and hand focus
+  back. Fixed from the click-through: names broke mid-word in a narrow table (a narrow pane now folds "where it's
+  defined", notes and cost under the name); job titles read "Off echo-works everywhere" (now "Turn off ...");
+  a double-click on Test could start two tests (now one, checked against the engine's job list); an
+  informational note was in warning orange. Checks: Python 284 OK (7 skipped); Angular 94 tests pass; build
+  clean (servers page 44 kB). At 1280 and 900 px, light and dark: no page or sideways scroll, no text under
+  12 px, no text under 4.5:1. Open: the app-wide primary button in dark theme is about 3.4:1 and `.tag` is 11 px
+  (both older than this page); claude.ai connectors are not listed.

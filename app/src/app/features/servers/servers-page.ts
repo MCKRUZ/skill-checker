@@ -10,6 +10,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { Engine } from '../../core/engine';
 import { EngineEvent, JobView } from '../../core/models';
 import { Notifier } from '../../core/notifier';
@@ -52,7 +53,7 @@ const MOVES: Readonly<Record<string, number>> = { ArrowUp: -1, ArrowDown: 1 };
  */
 @Component({
   selector: 'sc-servers-page',
-  imports: [ServerDetail, SwitchDialog, RunConfirmDialog],
+  imports: [NgTemplateOutlet, ServerDetail, SwitchDialog, RunConfirmDialog],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './servers-page.html',
   styleUrl: './servers-page.scss',
@@ -76,9 +77,15 @@ export class ServersPage {
   protected readonly busy = computed(() =>
     [...this.running().values()].some((j) => j.kind !== 'probe'),
   );
-  /** Keys of servers whose connection test is running. */
+  /** Keys of servers whose test was asked for and the engine hasn't answered yet. */
+  private readonly asking = signal<ReadonlySet<string>>(new Set());
+  /** Keys of servers whose connection test is running, or about to. */
   protected readonly testing = computed(
-    () => new Set([...this.running().values()].filter((j) => j.kind === 'probe').map((j) => j.key)),
+    () =>
+      new Set([
+        ...this.asking(),
+        ...[...this.running().values()].filter((j) => j.kind === 'probe').map((j) => j.key),
+      ]),
   );
   /** The project the head's context total is for. */
   protected readonly costChoice = signal('');
@@ -238,14 +245,18 @@ export class ServersPage {
 
   /** Test a server's connection; a project's unapproved server asks first. */
   protected async test(a: TestAsk, confirmed = false): Promise<void> {
-    if (this.testing().has(a.server.key)) return;
+    const key = a.server.key;
+    if (this.testing().has(key)) return;
+    this.asking.update((k) => new Set([...k, key]));
     try {
-      const params = confirmed ? { key: a.server.key, confirmed } : { key: a.server.key };
+      const params = confirmed ? { key, confirmed } : { key };
       const reply = await this.engine.call<JobView | ServerTestConfirm>('servers.test', params);
       if ('needs_confirm' in reply) this.runConfirm().open(a, reply);
       else this.track(reply, 'probe');
     } catch (e) {
       this.notify.error(`Could not test ${a.server.name}`, e);
+    } finally {
+      this.asking.update((k) => new Set([...k].filter((x) => x !== key)));
     }
   }
 

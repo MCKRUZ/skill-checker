@@ -244,4 +244,21 @@ describe('ServersPage', () => {
 
     expect(engine.tests).toEqual([{ key: SERVER.key }, { key: SERVER.key, confirmed: true }]);
   });
+
+  it('should start one test when Test connection is clicked twice before the engine replies', async () => {
+    const { fixture, engine, text } = await setup();
+    engine.testReply = { ...job('running'), id: 'p3', kind: 'probe' };
+    const test = [
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll('sc-server-detail button'),
+    ].find((b) => b.textContent?.trim() === 'Test connection') as HTMLButtonElement;
+
+    test.click();
+    test.click();
+    expect(text()).toContain('Testing…');
+    await new Promise((r) => setTimeout(r));
+    await fixture.whenStable();
+
+    expect(engine.tests).toEqual([{ key: SERVER.key }]);
+    expect(text()).toContain('Testing…');
+  });
 });

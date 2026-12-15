@@ -133,6 +133,7 @@
 }
 
 .table-pane {
+  container-type: inline-size;
   min-height: 0;
   overflow: auto;
   border-right: 1px solid var(--grid);
@@ -162,7 +163,43 @@ tr.selected td {
   font-weight: 600;
   text-align: left;
   cursor: pointer;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+}
+
+/* A narrow table pane keeps three columns: where it's defined and the notes fold under the name. */
+.folded {
+  display: none;
+  margin-top: 2px;
+  font-size: 12px;
+}
+
+@container (max-width: 560px) {
+  .wide {
+    display: none;
+  }
+
+  .folded {
+    display: block;
+  }
+}
+
+.folded > span {
+  display: block;
+}
+
+/* Narrower still, the context cost folds under the name too. */
+.folded .tight {
+  display: none;
+}
+
+@container (max-width: 420px) {
+  .roomy {
+    display: none;
+  }
+
+  .folded .tight {
+    display: block;
+  }
 }
 
 td {
@@ -187,6 +224,10 @@ td.notes span {
 
 .empty {
   color: var(--ink-2);
+}
+
+td.num {
+  white-space: nowrap;
 }
 
 .mono {
