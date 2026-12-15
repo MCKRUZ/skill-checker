@@ -108,9 +108,10 @@ describe('groupServers', () => {
     expect(groups.map((g) => g.name)).toEqual(['m', 'z', 'a']);
   });
 
-  it('should list a row’s copies most urgent first, then the one on in the most projects', () => {
+  it('should open on the copy that runs in the most projects, not a waiting one that runs nowhere', () => {
+    // A test of the first copy is what the row shows and what the totals count, so it must be a running copy.
     const [group] = groupServers([local(A, 'on'), user(), shared(B, 'pending')]);
-    expect(group.copies.map((c) => c.scope)).toEqual(['project', 'user', 'local']);
+    expect(group.copies.map((c) => c.scope)).toEqual(['user', 'local', 'project']);
   });
 });
 
@@ -204,6 +205,16 @@ describe('groupCost', () => {
   it('should say the test failed when no copy has a working test', () => {
     const [group] = groupServers([user({ test: tested({ status: 'failed' }) })]);
     expect(groupCost(group)).toEqual({ text: 'Test failed', failed: true });
+  });
+
+  it('should not show the cost of a copy that runs nowhere while another copy runs', () => {
+    const [group] = groupServers([user(), shared(B, 'pending', { test: tested({ loaded: 1795 }) })]);
+    expect(groupCost(group)).toEqual({ text: 'Not tested yet', failed: false });
+  });
+
+  it('should show a tested copy’s cost when no copy runs anywhere yet', () => {
+    const [group] = groupServers([shared(A, 'pending', { test: tested({ loaded: 900 }) })]);
+    expect(groupCost(group)).toEqual({ text: '~900 tokens', failed: false });
   });
 
   it('should say it is not tested yet when no copy was tested', () => {

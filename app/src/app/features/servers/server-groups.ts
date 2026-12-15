@@ -7,7 +7,7 @@ import { ProjectNames, projectName, rank, testFailed, tokenText } from './server
  */
 export interface ServerGroup {
   readonly name: string;
-  /** Most urgent first, then the copy on in the most projects. */
+  /** The copy on in the most projects first (the one shown and tested by default), then the most urgent. */
   readonly copies: readonly Server[];
 }
 
@@ -29,6 +29,10 @@ function byName(paths: Iterable<string>, names: ProjectNames): string[] {
   return [...paths].map((p) => projectName(p, names)).sort((a, b) => a.localeCompare(b));
 }
 
+function urgency(group: ServerGroup): number {
+  return Math.min(...group.copies.map(rank));
+}
+
 /** Copies grouped by name; rows sorted by their most urgent copy, then by name. */
 export function groupServers(servers: readonly Server[]): ServerGroup[] {
   const byKey = new Map<string, Server[]>();
@@ -37,10 +41,10 @@ export function groupServers(servers: readonly Server[]): ServerGroup[] {
     .map(([name, copies]) => ({
       name,
       copies: [...copies].sort(
-        (a, b) => rank(a) - rank(b) || onCount(b) - onCount(a) || a.key.localeCompare(b.key),
+        (a, b) => onCount(b) - onCount(a) || rank(a) - rank(b) || a.key.localeCompare(b.key),
       ),
     }))
-    .sort((a, b) => rank(a.copies[0]) - rank(b.copies[0]) || a.name.localeCompare(b.name));
+    .sort((a, b) => urgency(a) - urgency(b) || a.name.localeCompare(b.name));
 }
 
 /** The projects where Claude Code starts this server, whichever copy it uses there. */
@@ -104,11 +108,14 @@ export function groupNotes(group: ServerGroup): {
   return { problems, reviews, text };
 }
 
-/** Context at session start from the first copy with a working test. */
+/** Context at session start from the first running copy with a working test (any copy, if none runs). */
 export function groupCost(group: ServerGroup): { text: string; failed: boolean } {
-  const ok = group.copies.find((c) => c.test?.status === 'ok');
+  // A copy that runs nowhere says nothing about sessions while another copy runs: its command differs.
+  const running = group.copies.filter((c) => onCount(c) > 0);
+  const counted = running.length ? running : group.copies;
+  const ok = counted.find((c) => c.test?.status === 'ok');
   if (ok?.test) return { text: tokenText(ok.test.loaded), failed: false };
-  if (group.copies.some(testFailed)) return { text: 'Test failed', failed: true };
+  if (counted.some(testFailed)) return { text: 'Test failed', failed: true };
   return { text: 'Not tested yet', failed: false };
 }
 
