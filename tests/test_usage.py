@@ -219,7 +219,7 @@ class UsageStoreTest(LogsTest):
         self.assertEqual((alpha["uses"], alpha["uses_30d"], alpha["uses_90d"]), (4, 2, 3))
         self.assertEqual((alpha["by_claude"], alpha["by_command"]), (3, 1))
         self.assertEqual(alpha["last_used"], "2026-12-13T10:00:00Z")
-        self.assertEqual(alpha["projects"], [{"project": ALPHA, "uses": 4}])
+        self.assertEqual(alpha["projects"], [{"project": ALPHA, "name": "alpha", "uses": 4}])
         self.assertNotIn("beta-slides", stats)
         summary = self.usage.summary(SKILLS)
         self.assertEqual(summary["runs"], 6)

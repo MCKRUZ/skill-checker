@@ -165,7 +165,8 @@ export interface SkillUsage {
   /** Someone typed it as a slash command. */
   readonly by_command: number;
   readonly last_used: string;
-  readonly projects: readonly { readonly project: string; readonly uses: number }[];
+  /** Where it ran: the folder, its display name ('' when the folder was not recorded) and how often. */
+  readonly projects: readonly { readonly project: string; readonly name: string; readonly uses: number }[];
 }
 
 /** How complete the usage history is. */

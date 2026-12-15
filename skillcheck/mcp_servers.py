@@ -89,12 +89,19 @@ class Inventory:
     _approvals: Mapping[str, tuple[frozenset, frozenset, bool]] = field(repr=False)
     # project_key() asks the disk for each folder's real path; one inventory asks once per folder.
     _keys: dict[Path, str] = field(default_factory=dict, repr=False, compare=False)
+    _labels: dict[Path, str] = field(default_factory=dict, repr=False, compare=False)
 
     def _pk(self, path: Path) -> str:
         key = self._keys.get(path)
         if key is None:
             key = self._keys[path] = project_key(path)
         return key
+
+    def label(self, project: Path) -> str:
+        """The project's display name, told apart from every other project's (claude_code.project_labels)."""
+        if not self._labels:
+            self._labels.update(claude_code.project_labels(self.projects))
+        return self._labels.get(project) or claude_code.project_label(project)
 
     def project_entry_key(self, project: Path) -> str:
         """The key under which ~/.claude.json keeps this project (new projects: its path with forward slashes)."""

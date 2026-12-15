@@ -16,6 +16,8 @@ export interface PluginInfo {
   readonly synced: boolean;
   /** The project it is installed for, or '' when it is installed for every project. */
   readonly project: string;
+  /** That project as the project pickers name it (ApplicationTemplate\src), or ''. */
+  readonly project_name: string;
   readonly scope: PluginScope;
   readonly on: boolean;
   /** Projects where it is switched the other way. */

@@ -70,7 +70,7 @@ class McpApi:
             test = tested and {**tested["result"], "at": tested["at"]}
             servers.append({**mcp_risks.masked(s.public()), "states": states, "notes": mcp_risks.notes(s),
                             "changes": self.changes(s.name), "test": test, "about": _about(s, test, npm, plugins)})
-        return {"servers": servers, "projects": [{"path": str(p), "name": claude_code.project_label(p)} for p in inv.projects],
+        return {"servers": servers, "projects": [{"path": str(p), "name": inv.label(p)} for p in inv.projects],
                 "everywhere": EVERYWHERE, "summaries": bool(self.settings.get("llm"))}
 
     # ------------------------------------------------------------------ what each server does
@@ -152,7 +152,7 @@ class McpApi:
             server, server.project, ignore_off=True) in (mcp_servers.PENDING, mcp_servers.REJECTED)
         if unapproved and p.get("confirmed") is not True:
             return {"needs_confirm": True, "runs": runs,
-                    "reason": f"{server.name} comes from {claude_code.project_label(server.project)}'s .mcp.json and isn't approved, so "  # type: ignore[union-attr]
+                    "reason": f"{server.name} comes from {inv.label(server.project)}'s .mcp.json and isn't approved, so "  # type: ignore[union-attr]
                               "testing it runs code from that project that you haven't agreed to run."}
 
         def work(job):

@@ -52,6 +52,14 @@ class PluginSwitch:
         return found
 
     @staticmethod
+    def _name(labels: dict[Path, str], project: Path | None) -> str:
+        """A project-only plugin's project, named as the project pickers name it."""
+        if project is None:
+            return ""
+        key = claude_code.project_key(project)
+        return next((n for p, n in labels.items() if claude_code.project_key(p) == key), claude_code.project_label(project))
+
+    @staticmethod
     def _on(snap: switches.Snapshot, p: claude_code.Plugin, project: Path | None) -> bool:
         return snap.effective(project, switches.PLUGINS, p.id, p.on_by_default()) is True
 
@@ -59,6 +67,7 @@ class PluginSwitch:
     def list(self, rows: list[dict]) -> list[dict]:
         projects = claude_code.projects(self.home)
         snap = switches.Snapshot(self.home, projects)
+        labels = claude_code.project_labels(projects)
         by_plugin: dict[str, list[dict]] = {}
         for r in rows:
             o = r.get("origin") or {}
@@ -71,10 +80,10 @@ class PluginSwitch:
                 differs: list[str] = []
             else:
                 on = self._on(snap, p, None)
-                differs = [q.name for q in projects if self._on(snap, p, q) != on]
+                differs = [labels[q] for q in projects if self._on(snap, p, q) != on]
             name, _, market = p.id.partition("@")
             out.append({"id": p.id, "name": name, "marketplace": market, "synced": p.synced,
-                        "project": str(p.project or ""), "scope": p.scope, "on": on, "differs_in": differs,
+                        "project": str(p.project or ""), "project_name": self._name(labels, p.project), "scope": p.scope, "on": on, "differs_in": differs,
                         "skills": by_plugin.get(p.id, []), "skill_names": claude_code.plugin_skill_names(p),
                         "warning": SYNCED_WARNING if p.synced else "",
                         "details": plugin_details.details(p, self.home),

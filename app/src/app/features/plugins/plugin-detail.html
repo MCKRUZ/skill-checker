@@ -58,7 +58,7 @@
   <section class="change" [attr.aria-label]="'Turn ' + info.display_name + ' ' + t">
     <h3>Turn {{ info.display_name }} {{ t }}</h3>
     @if (p.project) {
-      <p class="pick">In {{ folder(p.project) }}, the only project it is installed for</p>
+      <p class="pick">In {{ p.project_name }}, the only project it is installed for</p>
     } @else {
       <select
         class="pick"

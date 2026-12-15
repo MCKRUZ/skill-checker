@@ -2,7 +2,6 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { DatePipe } from '@angular/common';
 import { SkillUsage, UsageSummary } from '../../core/models';
 import { AgoPipe } from '../../shared/format';
-import { folderName } from '../../shared/origin-tags';
 
 /** How often a skill ran, how recently, how it was started and in which projects. */
 @Component({
@@ -61,7 +60,7 @@ export class UsagePanel {
   protected readonly places = computed(() =>
     (this.usage()?.projects ?? []).map((p) => ({
       ...p,
-      label: p.project ? folderName(p.project) : 'Folder not recorded',
+      label: p.project ? p.name : 'Folder not recorded',
     })),
   );
 }

@@ -41,9 +41,44 @@ def real_key(p: Path) -> str:
     return os.path.normcase(os.path.realpath(p))
 
 
-def project_label(p: Path) -> str:
-    """A project's display name: its folder name, or the whole path for a drive root such as C:\\, which has none."""
-    return p.name or str(p)
+# Folder names that say what kind of folder it is but not which project: these take their parent's name too.
+VAGUE_FOLDERS = frozenset({
+    "api", "app", "apps", "backend", "client", "code", "dev", "docs", "frontend", "main", "packages", "project",
+    "projects", "repo", "repos", "server", "site", "source", "src", "temp", "test", "tests", "tmp", "web", "work",
+    "workspace",
+})
+
+
+def project_label(p: Path, depth: int = 1) -> str:
+    """A project's display name: its folder name, with parent folders in front while the first one shown is vague
+    (ApplicationTemplate\\src) or `depth` asks for more. The whole path when the folders run out first (C:\\temp, C:\\)."""
+    names = p.parts[1:] if p.anchor else p.parts
+    if depth > len(names):
+        return str(p)
+    n = depth
+    while n < len(names) and names[-n].lower() in VAGUE_FOLDERS:
+        n += 1
+    return str(p) if names[-n].lower() in VAGUE_FOLDERS else str(Path(*names[-n:]))
+
+
+def project_labels(paths) -> dict[Path, str]:
+    """Display names for a list of projects: project_label, except that folders with the same name each show their
+    parent, and more parent folders where two would still read the same."""
+    paths = list(paths)
+    named: dict[str, int] = {}
+    for p in paths:
+        named[p.name.lower()] = named.get(p.name.lower(), 0) + 1
+    depth = {p: 2 if p.name and named[p.name.lower()] > 1 else 1 for p in paths}
+    while True:
+        labels = {p: project_label(p, depth[p]) for p in depth}
+        seen: dict[str, int] = {}
+        for label in labels.values():
+            seen[label.lower()] = seen.get(label.lower(), 0) + 1
+        clashing = [p for p, label in labels.items() if seen[label.lower()] > 1 and project_label(p, depth[p] + 1) != label]
+        if not clashing:
+            return labels
+        for p in clashing:
+            depth[p] += 1
 
 
 def project_key(p: Path) -> str:

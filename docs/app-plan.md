@@ -393,3 +393,13 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   Checks: Python 314 OK (7 skipped); Angular 153 pass; build clean (servers page 71 kB); light 1280 and dark 1024,
   By server and By project: no text under 12 px, none under 4.5:1. Not run: a real Claude summary end to end (the
   Claude step is tested with a stand-in; a live run was blocked by this session's permission check).
+
+- **2026-12-15, late night: project names say which folder.** A row read "Shared in src's .mcp.json", and "src" didn't
+  say which project. Project names now add their parent folder when the folder's own name is vague (src, app, temp,
+  …: `claude_code.VAGUE_FOLDERS`), and two projects with the same folder name each show their parent
+  (Code Repos\openclaw, openclaw\openclaw). The engine names projects in one place (`project_label`,
+  `project_labels`) and sends the names with the server list, the project pickers, plugin and skill on/off lists and
+  skill usage, so the pages no longer cut paths themselves. Real data, read-only: 4 of 79 names change
+  (ApplicationTemplate\src, C:\temp, the two openclaw folders). Also found: microsoft-learn's failed test was
+  Avast's HTTPS scanning cutting the reply after 14 bytes over HTTP/1.1 (Claude Code failed too); an Avast exception
+  for learn.microsoft.com fixed both, no code change. Checks: Python 326 OK (7 skipped); Angular 153 pass; build clean.

@@ -141,7 +141,8 @@ class SwitchApi:
         return self.jobs.start("switch", f"Undo: {change['name']}", change["name"], work).view()
 
     def projects(self) -> list[dict]:
-        return [{"path": str(p), "name": claude_code.project_label(p)} for p in claude_code.projects(self.home)]
+        labels = claude_code.project_labels(claude_code.projects(self.home))
+        return [{"path": str(p), "name": name} for p, name in labels.items()]
 
     def events(self) -> tuple[list, list[Path], str]:
         """The switch history for usage matching."""

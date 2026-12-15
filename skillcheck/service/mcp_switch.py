@@ -86,9 +86,9 @@ class McpSwitch:
     def _why_not(inv: m.Inventory, server: m.Server, project: Path, state: str) -> str:
         if state == m.SHADOWED:
             w = inv.winner(server.name, project)
-            return (f"In {project_label(project)}, the {w.scope if w else 'other'} copy of {server.name} starts instead of this "
+            return (f"In {inv.label(project)}, the {w.scope if w else 'other'} copy of {server.name} starts instead of this "
                     "one; switch that copy.")
-        return f"Its plugin {server.plugin} is off in {project_label(project)}; switch the plugin on first."
+        return f"Its plugin {server.plugin} is off in {inv.label(project)}; switch the plugin on first."
 
     def _turn(self, inv: m.Inventory, server: m.Server, action: str, scope: str):
         single = scope != EVERYWHERE
@@ -101,7 +101,7 @@ class McpSwitch:
             state = inv.state(server, p)
             if state is None:
                 if single:
-                    raise ApiError(f"{server.name} doesn't start in {project_label(p)}: it belongs to another project.")
+                    raise ApiError(f"{server.name} doesn't start in {inv.label(p)}: it belongs to another project.")
                 continue
             if state in (m.SHADOWED, m.PLUGIN_OFF):
                 if single:
@@ -117,7 +117,7 @@ class McpSwitch:
                 after = inv.state(server, p, ignore_off=True)
             else:
                 continue
-            rows.append({"project": str(p), "name": project_label(p), "before": state, "after": after})
+            rows.append({"project": str(p), "name": inv.label(p), "before": state, "after": after})
         if not rows:
             raise ApiError(f"{server.name} is already {action} {'there' if single else 'everywhere it starts'}.")
         notes = []
@@ -144,7 +144,7 @@ class McpSwitch:
             raise ApiError("Only a project's own servers (from its .mcp.json) are approved or rejected; switch this "
                            "one on or off instead.")
         if scope == EVERYWHERE or not same_key(scope, server.project):
-            raise ApiError(f"{server.name} belongs to {project_label(server.project)}; approve or reject it there.")
+            raise ApiError(f"{server.name} belongs to {inv.label(server.project)}; approve or reject it there.")
         p = self._project(inv, scope)
         state = inv.state(server, p)
         local = p / ".claude" / switches.LOCAL
@@ -155,7 +155,7 @@ class McpSwitch:
         edits: list[Edit] = []
         if action == "approve":
             if state not in (m.PENDING, m.REJECTED):
-                raise ApiError(f"{server.name} is already approved in {project_label(p)}.")
+                raise ApiError(f"{server.name} is already approved in {inv.label(p)}.")
             elsewhere = self._rejected_elsewhere(server, p)
             if elsewhere is not None:
                 raise ApiError(f"{server.name} is rejected in {elsewhere}, and a reject anywhere wins, so approving it "
@@ -167,14 +167,14 @@ class McpSwitch:
             after = m.OFF if server.name in inv.disabled(p) else m.ON
         else:
             if state == m.REJECTED:
-                raise ApiError(f"{server.name} is already rejected in {project_label(p)}.")
+                raise ApiError(f"{server.name} is already rejected in {inv.label(p)}.")
             edits.append(Edit(m.REJECTS, local, (m.REJECTS,), p, True))
             after = m.REJECTED
         notes = []
         if switches.needs_git_ignore(p):
             notes.append(f"Nothing ignores {local.name} in this project's git repo yet, so skillcheck will tell git "
                          "on this computer alone to ignore it (.git/info/exclude). Nothing committed changes.")
-        return edits, [{"project": str(p), "name": project_label(p), "before": state, "after": after}], notes
+        return edits, [{"project": str(p), "name": inv.label(p), "before": state, "after": after}], notes
 
     # ------------------------------------------------------------------ preview and apply
     def preview(self, key: str, action: str, scope: str) -> dict:

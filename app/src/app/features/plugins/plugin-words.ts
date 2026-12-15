@@ -1,6 +1,5 @@
 import { SkillSummary, Verdict } from '../../core/models';
 import { PluginInfo } from '../../core/plugin-models';
-import { folderName } from '../../shared/origin-tags';
 
 const DAY = 86_400_000;
 
@@ -47,7 +46,7 @@ export function hookTools(matchers: readonly string[]): string {
 /** Where the plugin is on, in words. */
 export function stateLine(p: PluginInfo): string {
   if (p.project)
-    return `${p.on ? 'On' : 'Off'} in ${folderName(p.project)}, the only project it is installed for`;
+    return `${p.on ? 'On' : 'Off'} in ${p.project_name}, the only project it is installed for`;
   const base = p.on ? 'On everywhere' : 'Off everywhere';
   return p.differs_in.length ? `${base} except ${p.differs_in.join(', ')}` : base;
 }
@@ -56,9 +55,9 @@ export function stateLine(p: PluginInfo): string {
 export function scopeTag(p: PluginInfo): string {
   switch (p.scope) {
     case 'project':
-      return `${folderName(p.project)} · shared`;
+      return `${p.project_name} · shared`;
     case 'local':
-      return `${folderName(p.project)} · this computer`;
+      return `${p.project_name} · this computer`;
     case 'account':
       return 'Claude account';
     case 'user':
@@ -70,9 +69,9 @@ export function scopeTag(p: PluginInfo): string {
 export function scopeLine(p: PluginInfo): string {
   switch (p.scope) {
     case 'project':
-      return `Only ${folderName(p.project)}, through its shared settings, so everyone who uses that repo gets it (project scope)`;
+      return `Only ${p.project_name}, through its shared settings, so everyone who uses that repo gets it (project scope)`;
     case 'local':
-      return `Only ${folderName(p.project)}, and only on this computer (local scope)`;
+      return `Only ${p.project_name}, and only on this computer (local scope)`;
     case 'account':
       return 'Every project, synced from your Claude.ai account';
     case 'user':

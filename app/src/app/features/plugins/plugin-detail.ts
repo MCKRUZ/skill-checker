@@ -16,7 +16,6 @@ import { Notifier } from '../../core/notifier';
 import { PluginInfo } from '../../core/plugin-models';
 import { ExternalLink } from '../../shared/external-link';
 import { AgoPipe } from '../../shared/format';
-import { folderName } from '../../shared/origin-tags';
 import { undoable } from '../../shared/reorg';
 import { switchSummary } from '../../shared/switches';
 import { VerdictBadge } from '../../shared/verdict-badge';
@@ -55,7 +54,6 @@ export class PluginDetail {
   protected readonly preview = signal<ReorgPreview | null>(null);
   protected readonly projects = signal<readonly ProjectChoice[]>([]);
   protected readonly busy = signal(false);
-  protected readonly folder = folderName;
   protected readonly hook = hookLine;
   protected readonly tools = hookTools;
   protected readonly summary = switchSummary;

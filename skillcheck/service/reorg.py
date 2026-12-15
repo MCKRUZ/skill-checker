@@ -43,7 +43,8 @@ class Reorg:
 
     # ------------------------------------------------------------------ what can be changed
     def projects(self) -> list[dict]:
-        return [{"path": str(p), "name": claude_code.project_label(p)} for p in claude_code.projects(self.user_home)]
+        labels = claude_code.project_labels(claude_code.projects(self.user_home))
+        return [{"path": str(p), "name": name} for p, name in labels.items()]
 
     def _project(self, project: str | None) -> Path:
         key = claude_code.project_key(Path(project)) if project else ""

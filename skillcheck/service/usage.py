@@ -16,7 +16,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Iterator
 
-from .. import session_logs, switches
+from .. import claude_code, session_logs, switches
 from ..claude_code import Found
 from .protocol import ApiError
 from .store import Store, now as local_now
@@ -239,8 +239,11 @@ class Usage:
             if not s["last_used"] or when > _when(s["last_used"]):
                 s["last_used"] = e["at"]
             places.setdefault(skill_id, Counter())[session_logs.project_of(e["cwd"])] += 1
+        folders = {p for counts in places.values() for p in counts if p}
+        names = {str(p): name for p, name in claude_code.project_labels([Path(f) for f in folders]).items()}
         for skill_id, s in stats.items():
-            s["projects"] = [{"project": p, "uses": n} for p, n in places[skill_id].most_common()]
+            s["projects"] = [{"project": p, "name": names.get(str(Path(p)), "") if p else "", "uses": n}
+                             for p, n in places[skill_id].most_common()]
         return stats
 
     def summary(self, skills: list[dict]) -> dict:

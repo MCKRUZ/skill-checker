@@ -67,8 +67,9 @@ class SkillSwitch:
         if not is_personal(row):
             return None
         everywhere = snap.value(snap.user, switches.SKILLS, name) == "off"
-        off_in = [claude_code.project_label(p) for p in snap.projects if snap.effective(p, switches.SKILLS, name) == "off"]
-        on_in = [claude_code.project_label(p) for p in snap.projects if snap.effective(p, switches.SKILLS, name) != "off"]
+        labels = claude_code.project_labels(snap.projects)
+        off_in = [labels[p] for p in snap.projects if snap.effective(p, switches.SKILLS, name) == "off"]
+        on_in = [labels[p] for p in snap.projects if snap.effective(p, switches.SKILLS, name) != "off"]
         if everywhere:
             return {"state": "off", "off_in": [], "on_in": on_in}
         return {"state": "some" if off_in else "on", "off_in": off_in, "on_in": []}
@@ -132,7 +133,8 @@ class SkillSwitch:
             notes.append(f"Nothing ignores {file.name} in this project's git repo yet, so skillcheck will tell git "
                          "on this computer alone to ignore it (.git/info/exclude). Nothing committed changes.")
         if turn == "on" and project is None:
-            still = [claude_code.project_label(p) for p in snap.projects if any(
+            labels = claude_code.project_labels(snap.projects)
+            still = [labels[p] for p in snap.projects if any(
                 snap.value(f, switches.SKILLS, name) == "off" for f in switches.project_files(p))]
             if still:
                 notes.append(f"It stays off in {', '.join(still)}, where the project's own settings switch it off.")
