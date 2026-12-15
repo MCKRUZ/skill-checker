@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import configparser
+import contextlib
 import functools
 import json
 import os
@@ -14,7 +15,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Generator
 
 # Child processes never get a console window: the desktop app has none, so each would pop one up.
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
@@ -313,6 +314,30 @@ def run(cmd: list[str], timeout: int = 300, cwd: str | None = None, env: dict | 
         return ProcResult(p.returncode, out or "", err or "", time.time() - start)
     finally:
         _untrack(p)
+
+
+@contextlib.contextmanager
+def conversation(cmd: list[str], *, cwd: str | None = None,
+                 env: dict | None = None) -> Generator[subprocess.Popen, None, None]:
+    """Start a child that talks over its stdin and stdout (a server speaking a protocol), with binary pipes and no
+    window. It is tracked like run()'s children, and it and everything it started are killed when the block ends.
+    `cmd[0]` is looked up on the child's PATH, so `npx` finds `npx.cmd`. Raises OSError if it can't start."""
+    cmd, full_env = _prepare(cmd, env, shims=False)
+    cmd = [shutil.which(cmd[0], path=full_env.get("PATH")) or cmd[0], *cmd[1:]]
+    refusal = _batch_refusal(cmd)
+    if refusal:
+        raise PermissionError(refusal)
+    p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=cwd,
+                         env=full_env, creationflags=NO_WINDOW, start_new_session=os.name != "nt")
+    _track(p)
+    try:
+        yield p
+    finally:
+        _kill_tree(p)
+        _untrack(p)
+        for pipe in (p.stdin, p.stdout, p.stderr):
+            if pipe:
+                pipe.close()
 
 
 def _drain(p: subprocess.Popen) -> tuple[str, str]:
