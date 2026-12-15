@@ -177,9 +177,22 @@ def remote(kind: str, url: str, headers: Mapping[str, str], deadline: float) -> 
             rpc.close()
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect is never followed: urllib would resend the request, sign-in header included, to wherever the
+    server points, another host or a service on this network."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        parts = urllib.parse.urlsplit(newurl)
+        raise Failed(f"the server sent the request on to {parts.scheme}://{parts.netloc} (HTTP {code}); skillcheck "
+                     "doesn't follow a redirect, which would send the server's sign-in header there too")
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
 def _open(request: urllib.request.Request, deadline: float):
     try:
-        return urllib.request.urlopen(request, timeout=time_left(deadline))
+        return _OPENER.open(request, timeout=time_left(deadline))
     except urllib.error.HTTPError as e:
         if e.code in (401, 403) or e.headers.get("WWW-Authenticate"):
             raise NeedsSignIn(f"the server asks to sign in (HTTP {e.code})") from None
@@ -265,9 +278,8 @@ class _Http:
         if self.session:                        # end the session, as the spec asks; how that goes doesn't matter
             headers = {**self.headers, "Mcp-Session-Id": self.session}
             try:
-                urllib.request.urlopen(urllib.request.Request(self.url, headers=headers, method="DELETE"),
-                                       timeout=1).close()
-            except (OSError, ValueError, http.client.HTTPException):
+                _OPENER.open(urllib.request.Request(self.url, headers=headers, method="DELETE"), timeout=1).close()
+            except (OSError, ValueError, http.client.HTTPException, Stop):
                 pass
 
 

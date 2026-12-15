@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest import mock
 
-from skillcheck import mcp_probe
+from skillcheck import mcp_probe, mcp_transport
 from skillcheck.mcp_probe import ProbeResult, ToolInfo, estimate_tokens, probe, tokens_loaded
 
 TOOLS = [
@@ -180,6 +180,8 @@ class FakeHttp:
             return 200, {}, b""
         msg = json.loads(body or b"{}")
         self.seen.append((path, msg.get("method"), headers))
+        if path == "/moved":                         # sends the request on to another host
+            return 302, {"Location": "http://elsewhere.invalid/mcp"}, b""
         if path == "/locked":
             return 401, {"WWW-Authenticate": 'Bearer resource_metadata="http://127.0.0.1/x"'}, b""
         if path == "/echo-headers":
@@ -316,6 +318,14 @@ class HttpScenarios(unittest.TestCase if TYPE_CHECKING else object):
     def url(self, path: str) -> str:
         raise NotImplementedError
 
+    def test_a_redirect_is_never_followed_so_the_sign_in_header_goes_nowhere_else(self):
+        config = {"type": "http", "url": self.url("/moved"), "headers": {"Authorization": "Bearer abc-123-xyz"}}
+        result = probe(config, timeout=10)
+        self.assertEqual(result.status, mcp_probe.FAILED)
+        self.assertIn("elsewhere.invalid", result.error)
+        self.assertIn("redirect", result.error)
+        self.assertEqual([path for path, _, _ in self.fake.seen], ["/moved"], "nothing went to the other host")
+
     def test_streamable_http_ok_with_headers_session_and_both_answer_kinds(self):
         config = {"type": "http", "url": self.url("/mcp"), "headers": {"Authorization": "Bearer abc-123-xyz"}}
         result = probe(config, timeout=10)
@@ -356,8 +366,10 @@ class HttpScenarios(unittest.TestCase if TYPE_CHECKING else object):
 class InMemoryHttpTest(HttpScenarios, unittest.TestCase):
     def setUp(self):
         self.fake = FakeHttp()
-        urllib.request.install_opener(urllib.request.build_opener(_InMemory(self.fake)))
-        self.addCleanup(urllib.request.install_opener, None)
+        opener = urllib.request.build_opener(_InMemory(self.fake), mcp_transport._NoRedirect)
+        patcher = mock.patch.object(mcp_transport, "_OPENER", opener)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def url(self, path: str) -> str:
         return "http://mcp.invalid" + path
