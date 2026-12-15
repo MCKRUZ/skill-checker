@@ -84,6 +84,8 @@ interface FileText {
     }
     .list button.on {
       background: var(--accent-soft);
+      /* Faint text inside the blue tint uses the secondary grey: the faint one is under 4.5:1 on it. */
+      --ink-3: var(--ink-2);
       color: var(--accent);
     }
     .path {
