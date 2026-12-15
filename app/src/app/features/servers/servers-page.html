@@ -8,6 +8,29 @@
           Tool servers give Claude Code extra tools. {{ t.all }} servers across
           {{ t.projects }} projects; {{ t.on }} start in at least one project.
         </p>
+        @if (costProject(); as cp) {
+          @let c = cost()!;
+          <p class="cost">
+            @if (c.measured) {
+              {{ tokens(c.tokens) }} at start in
+            } @else {
+              Context at start in
+            }
+            <select
+              aria-label="Project for the context total"
+              (change)="costChoice.set($any($event.target).value)"
+            >
+              @for (p of projectChoices(); track p.path) {
+                <option [value]="p.path" [selected]="p.path === cp.path">{{ p.name }}</option>
+              }
+            </select>
+            @if (!c.measured) {
+              : test a server to see its context cost.
+            } @else if (c.unmeasured) {
+              · {{ c.unmeasured }} {{ c.unmeasured === 1 ? 'server' : 'servers' }} not measured
+            }
+          </p>
+        }
       } @else {
         <p>Reading Claude Code's tool servers…</p>
       }
@@ -82,6 +105,7 @@
                 <th scope="col">Where it's defined</th>
                 <th scope="col">Where it starts</th>
                 <th scope="col">Notes</th>
+                <th scope="col" class="num">Context at start</th>
               </tr>
             </thead>
             <tbody (keydown)="step($event)">
@@ -106,12 +130,24 @@
                     @if (waiting(s)) {
                       <span class="waiting">Waiting for approval</span>
                     }
+                    @if (s.test && s.test.status !== 'ok') {
+                      <span class="problem">Last test: {{ testWords[s.test.status] }}</span>
+                    }
                     <span [class.problem]="hasProblem(s)">{{ noteCount(s) }}</span>
+                  </td>
+                  <td class="num">
+                    @if (testing().has(s.key)) {
+                      Testing…
+                    } @else if (s.test?.status === 'ok') {
+                      {{ tokens(s.test!.loaded) }}
+                    } @else {
+                      Not measured
+                    }
                   </td>
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="4" class="none">
+                  <td colspan="5" class="none">
                     No server name matches.
                     <button class="btn small ghost" type="button" (click)="text.set('')">
                       Clear search
@@ -130,8 +166,10 @@
               [names]="names()"
               [everywhere]="everywhere()"
               [busy]="busy()"
+              [testing]="testing().has(s.key)"
               (ask)="ask($event)"
               (undo)="undo($event)"
+              (test)="test($event)"
             />
           }
         </section>
@@ -145,4 +183,5 @@
     (started)="track($event)"
     (lostFocus)="focusRow()"
   />
+  <sc-run-confirm-dialog (confirmed)="test($event, true)" (lostFocus)="focusRow()" />
 </div>

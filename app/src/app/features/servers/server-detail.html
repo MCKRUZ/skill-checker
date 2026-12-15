@@ -9,7 +9,16 @@
     >
   </div>
   <p class="reach">Starts: {{ reach() }}</p>
+  <p class="testing" role="status">{{ testing() ? 'Testing…' : '' }}</p>
   <div class="actions">
+    <button
+      class="btn small"
+      type="button"
+      [attr.aria-disabled]="testing() || null"
+      (click)="startTest($event)"
+    >
+      Test connection
+    </button>
     <button
       class="btn small"
       type="button"
@@ -120,6 +129,78 @@
     </div>
   }
 </dl>
+
+<section class="part" aria-labelledby="last-test">
+  <h3 id="last-test">Last connection test</h3>
+  @if (s.test; as t) {
+    <dl class="facts">
+      <div>
+        <dt>Result</dt>
+        <dd [class.ok]="t.status === 'ok'" [class.bad]="t.status !== 'ok'">
+          {{ testWords[t.status] }}
+        </dd>
+      </div>
+      <div>
+        <dt>Tested</dt>
+        <dd>{{ t.at | date: 'd MMM y, HH:mm' }}</dd>
+      </div>
+      <div>
+        <dt>Answered in</dt>
+        <dd>{{ t.latency_ms }} ms</dd>
+      </div>
+      @if (t.server_name || t.server_version) {
+        <div>
+          <dt>It calls itself</dt>
+          <dd class="wrap">{{ t.server_name }} {{ t.server_version }}</dd>
+        </div>
+      }
+      @if (t.protocol_version) {
+        <div>
+          <dt>Protocol version</dt>
+          <dd class="mono">{{ t.protocol_version }}</dd>
+        </div>
+      }
+      @if (t.error) {
+        <div class="wide">
+          <dt>Error</dt>
+          <dd class="bad wrap">{{ t.error }}</dd>
+        </div>
+      }
+    </dl>
+    @if (t.status === 'ok') {
+      <p class="cost">
+        {{ tokens(t.loaded) }} at start · {{ tokens(t.all_tools) }} with every tool loaded
+      </p>
+      <p class="hint">
+        Estimates from the text it sends (about 4 characters per token), not exact counts.
+      </p>
+    }
+    @if (t.tools.length) {
+      <h4>
+        Its tools <span class="count">{{ t.tools.length }}</span>
+      </h4>
+      <p class="mono wrap tools">
+        @for (tool of t.tools; track tool.name; let last = $last) {
+          {{ tool.name }}{{ last ? '' : ', ' }}
+        }
+      </p>
+      <details>
+        <summary>What each tool does</summary>
+        <dl class="tool-list">
+          @for (tool of t.tools; track tool.name) {
+            <dt class="mono">{{ tool.name }}</dt>
+            <dd>{{ tool.description || 'No description' }}</dd>
+          }
+        </dl>
+      </details>
+    }
+  } @else {
+    <p class="hint">
+      Not tested yet. Test connection starts it once, asks which tools it has, and estimates its
+      context cost.
+    </p>
+  }
+</section>
 
 <section class="part">
   <h3>

@@ -1,0 +1,67 @@
+dialog {
+  width: min(520px, 92vw);
+  max-height: 86vh;
+  padding: 20px 22px 18px;
+  border: 1px solid var(--ring);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+dialog::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+h2 {
+  margin: 0;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+
+p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.label {
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.runs {
+  margin: 0;
+  max-height: 30vh;
+  overflow: auto;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-family: var(--mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* White on the dark theme's --accent is about 3.4:1; --q500 is about 4.9:1 in both themes, --q700 darker still. */
+.btn.primary {
+  background: var(--q500);
+  border-color: var(--q500);
+}
+
+.btn.primary:hover:not(:disabled) {
+  background: var(--q700);
+  border-color: var(--q700);
+  filter: none;
+}

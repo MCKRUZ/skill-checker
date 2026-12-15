@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { Server, ServerChange, ServerState } from '../../core/server-models';
+import { Server, ServerChange, ServerState, ServerTest } from '../../core/server-models';
 import {
   batchSummary,
   liveBatch,
   problems,
+  projectCost,
   reachLine,
   reviewCount,
   rowAction,
   scopeLabel,
   sortServers,
   stateWords,
+  testWords,
+  tokenText,
   transportWords,
 } from './server-words';
 
@@ -40,6 +43,24 @@ function server(over: Partial<Server> = {}): Server {
     states: {},
     notes: [],
     changes: [],
+    test: null,
+    ...over,
+  };
+}
+
+function tested(over: Partial<ServerTest> = {}): ServerTest {
+  return {
+    status: 'ok',
+    latency_ms: 120,
+    error: '',
+    server_name: 'files',
+    server_version: '1.0.0',
+    protocol_version: '2025-06-18',
+    tools: [],
+    at_start: 300,
+    all_tools: 2000,
+    loaded: 1200,
+    at: '2026-12-15T10:00:00Z',
     ...over,
   };
 }
@@ -283,5 +304,64 @@ describe('rowAction', () => {
   it('should offer nothing where another copy or its plugin decides', () => {
     expect(rowAction(server(), A, 'shadowed')).toBeNull();
     expect(rowAction(server(), A, 'plugin_off')).toBeNull();
+  });
+});
+
+describe('testWords', () => {
+  it('should say how the last test went in plain words', () => {
+    expect(testWords.ok).toBe('Works');
+    expect(testWords.failed).toBe('Failed');
+    expect(testWords.needs_sign_in).toBe('Needs you to sign in');
+    expect(testWords.timed_out).toBe('No answer within 10 s');
+  });
+});
+
+describe('tokenText', () => {
+  it('should round token estimates and mark them as approximate', () => {
+    expect(tokenText(0)).toBe('~0 tokens');
+    expect(tokenText(850)).toBe('~850 tokens');
+    expect(tokenText(1000)).toBe('~1k tokens');
+    expect(tokenText(1234)).toBe('~1.2k tokens');
+    expect(tokenText(12345)).toBe('~12k tokens');
+  });
+});
+
+describe('projectCost', () => {
+  it('should add up what servers on in the project load, and count the ones not measured', () => {
+    const cost = projectCost(
+      [
+        server({ key: 'a', states: { [A]: 'on' }, test: tested({ loaded: 1000 }) }),
+        server({ key: 'b', states: { [A]: 'on' }, test: tested({ loaded: 250 }) }),
+        server({ key: 'c', states: { [A]: 'on' }, test: tested({ status: 'failed' }) }),
+        server({ key: 'd', states: { [A]: 'on' } }),
+        server({ key: 'e', states: { [A]: 'off' }, test: tested({ loaded: 9000 }) }),
+        server({ key: 'f', states: { [B]: 'on' }, test: tested({ loaded: 9000 }) }),
+      ],
+      A,
+    );
+    expect(cost).toEqual({ tokens: 1250, measured: 2, unmeasured: 2 });
+  });
+});
+
+describe('problems from connection tests', () => {
+  it('should list a server whose last test did not work, but not one that works', () => {
+    const list = problems(
+      [
+        server({ key: 'bad', test: tested({ status: 'needs_sign_in' }) }),
+        server({ key: 'good', test: tested() }),
+      ],
+      NAMES,
+    );
+    expect(list.map((p) => [p.key, p.kind, p.text])).toEqual([
+      ['bad', 'problem', 'Last connection test: Needs you to sign in'],
+    ]);
+  });
+
+  it('should sort a server whose test failed with the problems', () => {
+    const sorted = sortServers([
+      server({ key: 'plain', name: 'a' }),
+      server({ key: 'failed', name: 'z', test: tested({ status: 'timed_out' }) }),
+    ]);
+    expect(sorted.map((s) => s.key)).toEqual(['failed', 'plain']);
   });
 });

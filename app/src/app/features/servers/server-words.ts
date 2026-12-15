@@ -4,6 +4,7 @@ import {
   ServerChange,
   ServerScope,
   ServerState,
+  ServerTestStatus,
   ServerTransport,
 } from '../../core/server-models';
 import { folderName } from '../../shared/origin-tags';
@@ -20,6 +21,39 @@ export const stateWords: Readonly<Record<ServerState, string>> = {
   shadowed: 'Another copy starts instead',
   plugin_off: 'Its plugin is off here',
 };
+
+export const testWords: Readonly<Record<ServerTestStatus, string>> = {
+  ok: 'Works',
+  failed: 'Failed',
+  needs_sign_in: 'Needs you to sign in',
+  timed_out: 'No answer within 10 s',
+};
+
+/** A token estimate as "~850 tokens", "~1.2k tokens", "~12k tokens". */
+export function tokenText(n: number): string {
+  if (n < 1000) return `~${Math.round(n)} tokens`;
+  const k = n < 10000 ? Math.round(n / 100) / 10 : Math.round(n / 1000);
+  return `~${k}k tokens`;
+}
+
+/** Whether a server's last test failed in any way (never tested is not a failure). */
+export function testFailed(s: Server): boolean {
+  return !!s.test && s.test.status !== 'ok';
+}
+
+/** What servers on in one project add at session start, from their last working test. */
+export function projectCost(
+  servers: readonly Server[],
+  project: string,
+): { tokens: number; measured: number; unmeasured: number } {
+  const on = servers.filter((s) => s.states[project] === 'on');
+  const measured = on.filter((s) => s.test?.status === 'ok');
+  return {
+    tokens: measured.reduce((n, s) => n + (s.test?.loaded ?? 0), 0),
+    measured: measured.length,
+    unmeasured: on.length - measured.length,
+  };
+}
 
 export function projectName(path: string, names: ProjectNames): string {
   return names.get(path) ?? folderName(path);
@@ -78,6 +112,17 @@ export function problems(servers: readonly Server[], names: ProjectNames): Atten
         text: n.text,
         project: null,
       })),
+    ...(s.test && s.test.status !== 'ok'
+      ? [
+          {
+            key: s.key,
+            name: s.name,
+            kind: 'problem' as const,
+            text: `Last connection test: ${testWords[s.test.status]}`,
+            project: null,
+          },
+        ]
+      : []),
     ...Object.entries(s.states)
       .filter(([, state]) => state === 'pending')
       .map(([path]) => ({
@@ -95,7 +140,7 @@ export function reviewCount(servers: readonly Server[]): number {
 }
 
 function rank(s: Server): number {
-  if (s.notes.some((n) => n.level === 'problem')) return 0;
+  if (testFailed(s) || s.notes.some((n) => n.level === 'problem')) return 0;
   if (Object.values(s.states).includes('pending')) return 1;
   if (s.notes.some((n) => n.level === 'review')) return 2;
   return 3;

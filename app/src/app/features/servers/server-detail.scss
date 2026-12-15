@@ -201,3 +201,42 @@ details ul {
   margin: 4px 0 0;
   padding-left: 18px;
 }
+
+/* ------------------------------------------------------------------ last test */
+.testing {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+dd.ok {
+  color: var(--good-ink);
+}
+
+.bad {
+  color: var(--critical-ink);
+}
+
+.cost {
+  margin: 0;
+  color: var(--ink);
+}
+
+h4 {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+
+.tools {
+  margin: 0;
+}
+
+.tool-list {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+}
+
+.tool-list dd {
+  margin: 0 0 6px;
+  color: var(--ink-2);
+}

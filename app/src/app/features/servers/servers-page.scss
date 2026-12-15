@@ -193,3 +193,14 @@ td.notes span {
   font-family: var(--mono);
   font-size: 12px;
 }
+
+.cost {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.cost select {
+  max-width: 260px;
+}

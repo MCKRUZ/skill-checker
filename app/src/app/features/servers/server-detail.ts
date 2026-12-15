@@ -10,6 +10,8 @@ import {
   rowAction,
   scopeLabel,
   stateWords,
+  testWords,
+  tokenText,
   transportWords,
 } from './server-words';
 
@@ -18,6 +20,12 @@ export interface ServerAsk {
   readonly server: Server;
   readonly action: ServerAction;
   readonly scope: string;
+  readonly opener: HTMLElement | null;
+}
+
+/** A request to test a server's connection, from the button that asked. */
+export interface TestAsk {
+  readonly server: Server;
   readonly opener: HTMLElement | null;
 }
 
@@ -41,12 +49,17 @@ export class ServerDetail {
   readonly names = input.required<ProjectNames>();
   readonly everywhere = input.required<string>();
   readonly busy = input(false);
+  /** A connection test of this server is running. */
+  readonly testing = input(false);
   readonly ask = output<ServerAsk>();
   readonly undo = output<string>();
+  readonly test = output<TestAsk>();
 
   protected readonly labels = ACTION_LABEL;
   protected readonly scopeLabel = scopeLabel;
   protected readonly transportWords = transportWords;
+  protected readonly testWords = testWords;
+  protected readonly tokens = tokenText;
 
   protected readonly reach = computed(() => reachLine(this.server(), this.names()));
   protected readonly problems = computed(() =>
@@ -95,6 +108,12 @@ export class ServerDetail {
     if (!action || blocked || this.busy()) return;
     const opener = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
     this.ask.emit({ server: this.server(), action, scope, opener });
+  }
+
+  protected startTest(event: Event): void {
+    if (this.testing()) return;
+    const opener = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+    this.test.emit({ server: this.server(), opener });
   }
 
   protected undoChange(changeId: string): void {

@@ -1,0 +1,10 @@
+<dialog #dialog aria-labelledby="run-title" (close)="closed()">
+  <h2 id="run-title">Run {{ ask()?.server?.name }} to test it?</h2>
+  <p>{{ ask()?.reason }}</p>
+  <p class="label">Testing runs exactly this:</p>
+  <pre class="runs">{{ ask()?.runs }}</pre>
+  <div class="buttons">
+    <button #cancel class="btn" type="button" (click)="close()">Cancel</button>
+    <button class="btn primary" type="button" [disabled]="!ask()" (click)="run()">Run it</button>
+  </div>
+</dialog>

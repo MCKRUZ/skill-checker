@@ -28,6 +28,35 @@ export interface ServerChange {
   readonly batch: string | null;
 }
 
+export type ServerTestStatus = 'ok' | 'failed' | 'needs_sign_in' | 'timed_out';
+
+/** The last connection test. Token counts are estimates (about 4 characters per token), never exact. */
+export interface ServerTest {
+  readonly status: ServerTestStatus;
+  readonly latency_ms: number;
+  /** Already masked by the engine. */
+  readonly error: string;
+  readonly server_name: string;
+  readonly server_version: string;
+  readonly protocol_version: string;
+  readonly tools: readonly { readonly name: string; readonly description: string }[];
+  /** Tokens with tool search on: names plus server instructions. */
+  readonly at_start: number;
+  /** Tokens if every tool loads. */
+  readonly all_tools: number;
+  /** What it most likely adds at session start under Claude Code's current tool-search setting. */
+  readonly loaded: number;
+  readonly at: string;
+}
+
+/** `servers.test` starts nothing for an unapproved project server until the user confirms. */
+export interface ServerTestConfirm {
+  readonly needs_confirm: true;
+  /** The exact command or URL, secrets masked. */
+  readonly runs: string;
+  readonly reason: string;
+}
+
 export interface Server {
   readonly key: string;
   readonly name: string;
@@ -47,6 +76,8 @@ export interface Server {
   readonly states: Readonly<Record<string, ServerState>>;
   readonly notes: readonly ServerNote[];
   readonly changes: readonly ServerChange[];
+  /** Null until the server has been tested. */
+  readonly test: ServerTest | null;
 }
 
 export interface ServerProject {

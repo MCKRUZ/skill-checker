@@ -13,25 +13,36 @@ import {
 import { Engine } from '../../core/engine';
 import { EngineEvent, JobView } from '../../core/models';
 import { Notifier } from '../../core/notifier';
-import { Server, ServerChange, ServersList } from '../../core/server-models';
-import { ServerDetail, ServerAsk } from './server-detail';
+import {
+  Server,
+  ServerChange,
+  ServerTest,
+  ServerTestConfirm,
+  ServersList,
+} from '../../core/server-models';
+import { RunConfirmDialog } from './run-confirm-dialog';
+import { ServerAsk, ServerDetail, TestAsk } from './server-detail';
 import {
   AttentionItem,
   batchSummary,
   problems,
+  projectCost,
   reachLine,
   reviewCount,
   scopeLabel,
   sortServers,
+  testWords,
+  tokenText,
 } from './server-words';
 import { SwitchDialog } from './switch-dialog';
 
 /** What a finished switch or undo job carries. */
 type FinishedJob = Pick<JobView, 'id' | 'title' | 'status' | 'error'> & {
-  readonly result?: { readonly changes?: readonly ServerChange[] } | null;
+  readonly subject?: string;
+  readonly result?: unknown;
 };
 
-type JobKind = 'switch' | 'undo';
+type JobKind = 'switch' | 'undo' | 'probe';
 
 const MOVES: Readonly<Record<string, number>> = { ArrowUp: -1, ArrowDown: 1 };
 
@@ -41,7 +52,7 @@ const MOVES: Readonly<Record<string, number>> = { ArrowUp: -1, ArrowDown: 1 };
  */
 @Component({
   selector: 'sc-servers-page',
-  imports: [ServerDetail, SwitchDialog],
+  imports: [ServerDetail, SwitchDialog, RunConfirmDialog],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './servers-page.html',
   styleUrl: './servers-page.scss',
@@ -52,6 +63,7 @@ export class ServersPage {
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly dialog = viewChild.required(SwitchDialog);
+  private readonly runConfirm = viewChild.required(RunConfirmDialog);
 
   protected readonly list = signal<ServersList | null>(null);
   protected readonly text = signal('');
@@ -59,13 +71,24 @@ export class ServersPage {
   /** The last switch that went through, for the Undo bar. */
   protected readonly lastSwitch = signal<{ text: string; changeId: string } | null>(null);
   /** Switches and undos started here and not finished yet, by job id. */
-  private readonly running = signal<ReadonlyMap<string, JobKind>>(new Map());
-  protected readonly busy = computed(() => this.running().size > 0);
+  private readonly running = signal<ReadonlyMap<string, { kind: JobKind; key: string }>>(new Map());
+  /** A switch or undo is running; connection tests don't hold switching back. */
+  protected readonly busy = computed(() =>
+    [...this.running().values()].some((j) => j.kind !== 'probe'),
+  );
+  /** Keys of servers whose connection test is running. */
+  protected readonly testing = computed(
+    () => new Set([...this.running().values()].filter((j) => j.kind === 'probe').map((j) => j.key)),
+  );
+  /** The project the head's context total is for. */
+  protected readonly costChoice = signal('');
   /** Jobs that finished before their start call replied, so the reply can still be settled. */
   private recent = new Map<string, FinishedJob>();
 
   protected readonly reach = reachLine;
   protected readonly scopeLabel = scopeLabel;
+  protected readonly tokens = tokenText;
+  protected readonly testWords = testWords;
 
   protected readonly names = computed(
     () => new Map((this.list()?.projects ?? []).map((p) => [p.path, p.name])),
@@ -85,6 +108,21 @@ export class ServersPage {
     const all = this.list()?.servers ?? [];
     const on = all.filter((s) => Object.values(s.states).includes('on')).length;
     return { all: all.length, projects: this.list()?.projects.length ?? 0, on };
+  });
+
+  /** Projects sorted by name, for the context-total picker. */
+  protected readonly projectChoices = computed(() =>
+    [...(this.list()?.projects ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
+  );
+  protected readonly costProject = computed(
+    () =>
+      this.projectChoices().find((p) => p.path === this.costChoice()) ??
+      this.projectChoices()[0] ??
+      null,
+  );
+  protected readonly cost = computed(() => {
+    const p = this.costProject();
+    return p ? projectCost(this.list()?.servers ?? [], p.path) : null;
   });
 
   constructor() {
@@ -178,11 +216,11 @@ export class ServersPage {
     this.dialog().open(a);
   }
 
-  /** A switch the dialog started, or an undo: settle it now if it already ended, else wait for its event. */
+  /** A switch the dialog started, an undo or a test: settle it now if it already ended, else wait for its event. */
   protected track(job: JobView, kind: JobKind = 'switch'): void {
-    this.lastSwitch.set(null);
+    if (kind !== 'probe') this.lastSwitch.set(null);
     const early = this.recent.get(job.id);
-    this.running.update((r) => new Map([...r, [job.id, kind]]));
+    this.running.update((r) => new Map([...r, [job.id, { kind, key: job.subject }]]));
     if (job.status !== 'running') this.settle(job.id, job as FinishedJob);
     else if (early) this.settle(job.id, early);
   }
@@ -198,17 +236,47 @@ export class ServersPage {
     }
   }
 
+  /** Test a server's connection; a project's unapproved server asks first. */
+  protected async test(a: TestAsk, confirmed = false): Promise<void> {
+    if (this.testing().has(a.server.key)) return;
+    try {
+      const params = confirmed ? { key: a.server.key, confirmed } : { key: a.server.key };
+      const reply = await this.engine.call<JobView | ServerTestConfirm>('servers.test', params);
+      if ('needs_confirm' in reply) this.runConfirm().open(a, reply);
+      else this.track(reply, 'probe');
+    } catch (e) {
+      this.notify.error(`Could not test ${a.server.name}`, e);
+    }
+  }
+
   private settle(id: string, job: FinishedJob): void {
-    const kind = this.running().get(id);
+    const run = this.running().get(id);
     this.running.update((r) => new Map([...r].filter(([x]) => x !== id)));
     this.recent.delete(id);
     if (job.status !== 'done') {
       this.notify.error(`${job.title} did not finish`, job.error || job.status);
-      return;
+    } else if (run?.kind === 'probe') {
+      this.tested(run.key, job.result as ServerTest | null);
+    } else {
+      this.switched(job.title, run?.kind === 'switch' ? job.result : null);
     }
-    const changes = kind === 'switch' ? (job.result?.changes ?? []) : [];
+  }
+
+  private tested(key: string, result: ServerTest | null): void {
+    const name = this.list()?.servers.find((s) => s.key === key)?.name ?? key;
+    if (!result) this.notify.good(`Tested ${name}`);
+    else if (result.status === 'ok') {
+      this.notify.good(
+        `${name} works`,
+        `${result.tools.length} ${result.tools.length === 1 ? 'tool' : 'tools'}, ${tokenText(result.loaded)} at start`,
+      );
+    } else this.notify.error(`${name}: ${testWords[result.status]}`, result.error);
+  }
+
+  private switched(title: string, result: unknown): void {
+    const changes = (result as { changes?: readonly ServerChange[] } | null)?.changes ?? [];
     const [batch] = batchSummary(changes, this.names());
-    this.notify.good(job.title, batch?.text ?? '');
+    this.notify.good(title, batch?.text ?? '');
     if (batch) {
       this.lastSwitch.set({ text: `${changes[0].name}: ${batch.text}`, changeId: batch.changeId });
     }

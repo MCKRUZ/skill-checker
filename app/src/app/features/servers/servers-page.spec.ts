@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Engine } from '../../core/engine';
 import { EngineEvent, JobView } from '../../core/models';
 import { Notifier } from '../../core/notifier';
@@ -27,6 +27,7 @@ const SERVER: Server = {
   states: { [A]: 'on' },
   notes: [],
   changes: [],
+  test: null,
 };
 
 const LIST: ServersList = {
@@ -69,14 +70,20 @@ function job(status: JobView['status']): JobView {
 class FakeEngine {
   handlers: ((e: EngineEvent) => void)[] = [];
   lists = 0;
+  testReply: unknown = null;
+  tests: Record<string, unknown>[] = [];
 
   on(handler: (e: EngineEvent) => void): () => void {
     this.handlers = [...this.handlers, handler];
     return () => (this.handlers = this.handlers.filter((h) => h !== handler));
   }
 
-  call<T>(method: string): Promise<T> {
+  call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
     if (method === 'servers.list') this.lists++;
+    if (method === 'servers.test') {
+      this.tests = [...this.tests, params];
+      return Promise.resolve(this.testReply as T);
+    }
     return Promise.resolve((method === 'servers.list' ? LIST : job('running')) as T);
   }
 
@@ -93,6 +100,9 @@ interface Rig {
   started(view: JobView): void;
   /** Whether the page holds switching back (the head's Turn off… button says so). */
   busy(): boolean;
+  /** Clicks the detail's Test connection button and lets the reply land. */
+  clickTest(): Promise<void>;
+  text(): string;
 }
 
 async function setup(): Promise<Rig> {
@@ -110,6 +120,18 @@ async function setup(): Promise<Rig> {
     engine,
     notify: TestBed.inject(Notifier),
     started: (view) => (dialog as SwitchDialog).started.emit(view),
+    clickTest: async () => {
+      const test = [
+        ...(fixture.nativeElement as HTMLElement).querySelectorAll('sc-server-detail button'),
+      ].find((b) => b.textContent?.trim() === 'Test connection') as HTMLButtonElement;
+      test.click();
+      await new Promise((r) => setTimeout(r));
+      await fixture.whenStable();
+    },
+    text: () => {
+      fixture.detectChanges();
+      return (fixture.nativeElement as HTMLElement).textContent ?? '';
+    },
     busy: () => {
       fixture.detectChanges();
       return turnOff().getAttribute('aria-disabled') === 'true';
@@ -118,6 +140,18 @@ async function setup(): Promise<Rig> {
 }
 
 describe('ServersPage', () => {
+  beforeAll(() => {
+    // jsdom has no modal dialogs; these behave like the browser's for what the dialogs rely on.
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+      if (!this.open) return;
+      this.open = false;
+      this.dispatchEvent(new Event('close'));
+    };
+  });
+
   afterEach(() => vi.restoreAllMocks());
 
   it('should settle a switch whose job finished before its start call replied', async () => {
@@ -175,5 +209,39 @@ describe('ServersPage', () => {
     fixture.destroy();
 
     expect(engine.handlers.length).toBe(0);
+  });
+
+  it('should show a running connection test on its server and report how it went', async () => {
+    const { engine, notify, clickTest, text, busy } = await setup();
+    const good = vi.spyOn(notify, 'good');
+    engine.testReply = { ...job('running'), id: 'p1', kind: 'probe' };
+
+    await clickTest();
+    expect(text()).toContain('Testing…');
+    expect(busy()).toBe(false);
+
+    const result = { status: 'ok', tools: [{ name: 'read', description: '' }], loaded: 1234 };
+    engine.emit('job.finished', { ...job('done'), id: 'p1', job: 'p1', result });
+
+    expect(text()).not.toContain('Testing…');
+    expect(good).toHaveBeenCalledWith('files works', '1 tool, ~1.2k tokens at start');
+  });
+
+  it('should ask before testing an unapproved server, then test with the confirmation', async () => {
+    const { fixture, engine, clickTest } = await setup();
+    engine.testReply = { needs_confirm: true, runs: 'npx files-mcp', reason: 'Not approved.' };
+
+    await clickTest();
+    const dialog = (fixture.nativeElement as HTMLElement).querySelector('sc-run-confirm-dialog')!;
+    expect(dialog.textContent).toContain('npx files-mcp');
+
+    engine.testReply = { ...job('running'), id: 'p2' };
+    const run = [...dialog.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Run it',
+    )!;
+    run.click();
+    await fixture.whenStable();
+
+    expect(engine.tests).toEqual([{ key: SERVER.key }, { key: SERVER.key, confirmed: true }]);
   });
 });

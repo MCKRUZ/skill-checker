@@ -23,6 +23,7 @@ const SERVER: Server = {
   states: { [A]: 'on' },
   notes: [],
   changes: [],
+  test: null,
 };
 
 function preview(scope: string, allowed = true): ServerPreview {
