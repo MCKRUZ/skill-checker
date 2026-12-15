@@ -67,7 +67,7 @@ CREATE TABLE IF NOT EXISTS usage_files (
 """
 
 JSON_COLUMNS = {"origin_json", "scores_json", "reasons_json", "options_json", "policy_json", "steps_json",
-                "texts_json", "before_json", "after_json"}
+                "texts_json", "before_json", "after_json", "keys_json"}
 
 
 def now() -> str:
@@ -101,7 +101,9 @@ class Store:
         self._db.execute("PRAGMA foreign_keys=ON")
         self._db.executescript(SCHEMA)
         # Columns added after a table was first created.
-        for table, column, decl in (("installs", "replaces_id", "TEXT"),):
+        for table, column, decl in (("installs", "replaces_id", "TEXT"),
+                                    # a tool-server switch: the list it changed, and the one switch it belongs to
+                                    ("switch_changes", "keys_json", "TEXT"), ("switch_changes", "batch", "TEXT")):
             cols = {r[1] for r in self._db.execute(f"PRAGMA table_info({table})")}
             if column not in cols:
                 self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")

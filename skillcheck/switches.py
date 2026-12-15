@@ -11,15 +11,17 @@ the user's ~/.claude/settings.json (everywhere), then <project>/.claude/settings
 then <project>/.claude/settings.local.json (this machine only). Verified on Claude Code 2.1.329: a local "on"
 beats a shared "off" for the same skill, and a plugin switched off in one project's local file stays on elsewhere.
 
-Writes change one entry and nothing else: the file must parse, the change is written to a temporary file that
-replaces the original, a copy of the original is kept, and the file is read back. A file that changed between
-the read and the write is not overwritten.
+Writes change one value and nothing else, at a section/key or at any key path (~/.claude.json keeps per-project
+lists such as projects["<path>"].disabledMcpServers): the file must parse and not be empty, the change is written
+to a temporary file that replaces the original, a copy of the original bytes is kept, and the file is read back.
+A file that changed between the read and the write is not overwritten; the write is tried once more from a fresh
+read, because running Claude Code sessions rewrite ~/.claude.json often.
 """
 from __future__ import annotations
 
 import json
 import os
-import shutil
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from . import runner
@@ -44,20 +46,8 @@ def project_files(project: Path) -> list[Path]:
 
 
 def read(path: Path) -> dict:
-    """The file's settings; {} when it doesn't exist. Raises SettingsError when it can't be parsed."""
-    try:
-        text = path.read_text(encoding="utf-8-sig")  # editors on Windows may add a byte-order mark
-    except FileNotFoundError:
-        return {}
-    except OSError as e:
-        raise SettingsError(f"{path} can't be read: {e.strerror or e}") from e
-    try:
-        data = json.loads(text) if text.strip() else {}
-    except ValueError as e:
-        raise SettingsError(f"{path} isn't valid JSON ({e}), so skillcheck won't change it") from e
-    if not isinstance(data, dict):
-        raise SettingsError(f"{path} doesn't hold a settings object, so skillcheck won't change it")
-    return data
+    """The file's settings; {} when it doesn't exist or is empty. Raises SettingsError when it can't be parsed."""
+    return _parse(path, _read_bytes(path), empty_ok=True)
 
 
 def entry(path: Path, section: str, key: str):
@@ -84,38 +74,166 @@ def effective(home: Path, project: Path | None, section: str, key: str):
 
 
 def write(path: Path, section: str, key: str, value, expect, backup_dir: Path) -> None:
-    """Set one entry (None removes it). `expect` is the value the caller saw; if the file now holds something
-    else, someone changed it meanwhile and nothing is written."""
-    before_text = path.read_text(encoding="utf-8") if path.exists() else None
-    data = read(path)
-    values = data.get(section)
-    if values is not None and not isinstance(values, dict):
-        raise SettingsError(f'"{section}" in {path} isn\'t an object, so skillcheck won\'t change it')
-    current = (values or {}).get(key)
-    if current != expect:
-        raise SettingsError(f'{key} in {path} is now {json.dumps(current)}, not {json.dumps(expect)}; it was '
-                            "changed outside skillcheck, so nothing was written")
-    values = dict(values or {})
-    if value is None:
-        values.pop(key, None)
+    """Set one entry (None removes it, and the section with it once empty). `expect` is the value the caller
+    saw; if the file now holds something else, someone changed it meanwhile and nothing is written."""
+    write_path(path, (section, key), value, expect, backup_dir, prune_empty=True)
+
+
+def write_path(path: Path, keys: Sequence[str], value, expect, backup_dir: Path, *,
+               prune_empty: bool = False) -> None:
+    """Set the value at a key path such as ("projects", "C:/x/proj", "disabledMcpServers"); None removes it.
+    Missing objects on the path are created; an object emptied by a removal is kept unless `prune_empty`.
+    `expect` is the value the caller saw. ~/.claude.json is rewritten by running Claude Code sessions, so when
+    only the whole-file check fails (the file changed, the value didn't), the write is tried once more from a
+    fresh read. The bytes replaced are copied to `backup_dir` first."""
+    keys = tuple(keys)
+
+    def change(data: dict) -> dict:
+        _check_parents(path, data, keys)
+        current = _value_at(data, keys)
+        if current != expect:
+            raise SettingsError(f"{keys[-1]} in {path} is now {json.dumps(current)}, not {json.dumps(expect)}; it "
+                                "was changed outside skillcheck, so nothing was written")
+        return _set_at(data, keys, value, prune_empty)
+
+    _apply(path, change, backup_dir)
+    if _value_at(read(path), keys) != value:
+        raise SettingsError(f"{path} didn't keep the change; the copy from before is in {backup_dir}")
+
+
+Membership = tuple[Sequence[str], str, bool, bool]   # (list's key path, name, put in?, was it in?)
+
+
+def set_members(path: Path, edits: Sequence[Membership], backup_dir: Path) -> None:
+    """Put names into lists, or take them out, in one write of the file, leaving the lists' other names alone
+    (Claude Code may have changed those meanwhile). Each edit says whether the caller saw the name in its list;
+    if any is no longer so, someone changed it meanwhile and nothing at all is written."""
+    edits = [(tuple(keys), item, member, expect) for keys, item, member, expect in edits]
+
+    def change(data: dict) -> dict:
+        for keys, item, member, expect in edits:
+            _check_parents(path, data, keys)
+            current = _value_at(data, keys)
+            if current is not None and not isinstance(current, list):
+                raise SettingsError(f"{keys[-1]} in {path} isn't a list, so skillcheck won't change it")
+            have = list(current or [])
+            if (item in have) != expect:
+                raise SettingsError(f"{item} is {'no longer' if expect else 'already'} in {keys[-1]} in {path}; "
+                                    "it was changed outside skillcheck, so nothing was written")
+            new = have + [item] if member and item not in have else have if member else [x for x in have
+                                                                                         if x != item]
+            data = _set_at(data, keys, new, False)
+        return data
+
+    _apply(path, change, backup_dir)
+    after = read(path)
+    if any((item in (_value_at(after, keys) or [])) != member for keys, item, member, _ in edits):
+        raise SettingsError(f"{path} didn't keep the change; the copy from before is in {backup_dir}")
+
+
+def _apply(path: Path, change: Callable[[dict], dict], backup_dir: Path) -> None:
+    """Replace the file with change(its settings); once more from a fresh read if it changed meanwhile."""
+    for _ in range(2):
+        try:
+            _write_once(path, change, backup_dir)
+            return
+        except _Raced:
+            continue
+    raise SettingsError(f"Claude Code (or another program) was writing {path} at the same moment; nothing "
+                        "was changed, try again")
+
+
+class _Raced(Exception):
+    """The file's bytes changed between skillcheck's read and its replace."""
+
+
+def _read_bytes(path: Path) -> bytes | None:
+    try:
+        return path.read_bytes()
+    except FileNotFoundError:
+        return None
+    except OSError as e:
+        raise SettingsError(f"{path} can't be read: {e.strerror or e}") from e
+
+
+def _parse(path: Path, raw: bytes | None, empty_ok: bool) -> dict:
+    """The settings in `raw`, the file's bytes (None: no file, so {})."""
+    if raw is None:
+        return {}
+    try:
+        text = raw.decode("utf-8-sig")  # editors on Windows may add a byte-order mark
+        if not text.strip():
+            if empty_ok:
+                return {}
+            raise SettingsError(f"{path} is empty, so skillcheck won't change it")
+        data = json.loads(text)
+    except ValueError as e:
+        raise SettingsError(f"{path} isn't valid JSON ({e}), so skillcheck won't change it") from e
+    if not isinstance(data, dict):
+        raise SettingsError(f"{path} doesn't hold a settings object, so skillcheck won't change it")
+    return data
+
+
+def _value_at(data: dict, keys: tuple) -> object:
+    """The value at the key path, or None when it or a parent is missing or a parent isn't an object."""
+    node: object = data
+    for k in keys:
+        if not isinstance(node, dict):
+            return None
+        node = node.get(k)
+    return node
+
+
+def _check_parents(path: Path, data: dict, keys: tuple) -> None:
+    node: object = data
+    for depth, k in enumerate(keys[:-1], start=1):
+        node = node.get(k)  # type: ignore[union-attr]
+        if node is None:
+            return
+        if not isinstance(node, dict):
+            where = " → ".join(json.dumps(p, ensure_ascii=False) for p in keys[:depth])
+            raise SettingsError(f"{where} in {path} isn't an object, so skillcheck won't change it")
+
+
+def _set_at(node: dict | None, keys: tuple, value, prune_empty: bool) -> dict:
+    """A copy of `node` with the value at `keys` set (None: removed). Key order is kept."""
+    node = dict(node or {})
+    head, rest = keys[0], keys[1:]
+    if not rest:
+        if value is None:
+            node.pop(head, None)
+        else:
+            node[head] = value
+        return node
+    if value is None and node.get(head) is None:
+        return node                              # nothing to remove: create no parents for it
+    child = _set_at(node.get(head), rest, value, prune_empty)
+    if child or not prune_empty:
+        node[head] = child
     else:
-        values[key] = value
-    data = {**data, section: values} if values or section in data else data
-    if not values:
-        data.pop(section, None)
-    if before_text is not None:
+        node.pop(head, None)
+    return node
+
+
+def _render(data: dict) -> bytes:
+    return (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def _write_once(path: Path, change: Callable[[dict], dict], backup_dir: Path) -> None:
+    raw = _read_bytes(path)
+    new = change(_parse(path, raw, empty_ok=False))
+    if raw is not None:   # a retry rewrites this copy with the bytes it is about to replace
         backup_dir.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(path, backup_dir / f"{path.parent.parent.name or 'home'}-{path.name}")
+        (backup_dir / f"{path.parent.parent.name or 'home'}-{path.name}").write_bytes(raw)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".skillcheck-tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    now_text = path.read_text(encoding="utf-8") if path.exists() else None
-    if now_text != before_text:
-        tmp.unlink()
-        raise SettingsError(f"{path} changed while skillcheck was writing it, so nothing was written")
-    os.replace(tmp, path)
-    if entry(path, section, key) != value:
-        raise SettingsError(f"{path} didn't keep the change; the copy from before is in {backup_dir}")
+    try:
+        tmp.write_bytes(_render(new))
+        if _read_bytes(path) != raw:
+            raise _Raced()
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def _git(project: Path):

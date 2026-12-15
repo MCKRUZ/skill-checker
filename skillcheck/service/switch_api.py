@@ -131,6 +131,8 @@ class SwitchApi:
             undone = self.log.undo(change["id"])
             if change["section"] == switches.PLUGINS:
                 job.emit("plugins.changed", {"plugin_id": change["name"]})
+            if change["section"].startswith("mcp."):
+                job.emit("servers.changed", {"name": change["name"]})
             for r in self.rows():
                 if r["name"] == change["name"]:
                     job.emit("skill.changed", {"skill_id": r["id"]})

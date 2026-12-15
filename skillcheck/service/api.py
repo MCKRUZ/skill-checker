@@ -23,6 +23,7 @@ from .recovery import recover
 from .reorg import ACTIONS, MODES, Reorg
 from .settings import Settings
 from .store import Store
+from .mcp_api import McpApi
 from .switch_api import SwitchApi
 from .toolsetup import install as install_tool, installable
 from .usage import Usage
@@ -61,6 +62,7 @@ class Service:
         self.reorg = Reorg(self.store, self.workspace, self.installs, user_home, self.home)
         self.switches = SwitchApi(self.store, self.workspace, self.jobs, user_home, self.home, self._skill_rows,
                                   plugin_cli)
+        self.servers = McpApi(self.store, self.jobs, self.switches.log, user_home)
         self.usage = Usage(self.store, user_home / ".claude" / "projects",
                            loaded=lambda: claude_code.find_skills(user_home), switch_source=self.switches.events)
 
@@ -83,6 +85,7 @@ class Service:
             "reorg.apply": self.reorg_apply,
             "reorg.undo": self.reorg_undo,
             **self.switches.handlers(),
+            **self.servers.handlers(),
             "usage.summary": lambda p: self.usage.summary(self._skill_rows()),
             "checks.start": self.checks_start,
             "checks.report": lambda p: self.checks.report(need(p, "check_id")),

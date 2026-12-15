@@ -69,8 +69,9 @@ def _hooks(install: Path, manifest: dict) -> tuple[list[dict], bool]:
     return list(events.values()), mod
 
 
-def _servers(install: Path, manifest: dict) -> list[dict]:
-    """Tool (MCP) servers: name and what runs, a command line or a URL."""
+def server_specs(install: Path, manifest: dict) -> dict[str, dict]:
+    """The plugin's tool (MCP) servers as configured: the manifest's "mcpServers" (inline, or path(s) to files),
+    then .mcp.json; the first definition of a name wins."""
     found: dict[str, dict] = {}
     value = manifest.get("mcpServers")
     sources: list[dict] = [value] if isinstance(value, dict) else []
@@ -81,10 +82,19 @@ def _servers(install: Path, manifest: dict) -> list[dict]:
     for servers in sources:
         for name, spec in servers.items():
             if isinstance(spec, dict) and name not in found:
-                args = " ".join(str(a) for a in spec.get("args") or [] if isinstance(a, (str, int)))
-                runs = _text(spec.get("url")) or " ".join(filter(None, [_text(spec.get("command")), args]))
-                found[name] = {"name": name, "runs": runs}
-    return list(found.values())
+                found[name] = spec
+    return found
+
+
+def runs(spec: dict) -> str:
+    """What a server runs, in one line: its URL, or its command and arguments."""
+    args = " ".join(str(a) for a in spec.get("args") or [] if isinstance(a, (str, int)))
+    return _text(spec.get("url")) or " ".join(filter(None, [_text(spec.get("command")), args]))
+
+
+def _servers(install: Path, manifest: dict) -> list[dict]:
+    """Tool (MCP) servers: name and what runs, a command line or a URL."""
+    return [{"name": name, "runs": runs(spec)} for name, spec in server_specs(install, manifest).items()]
 
 
 def _record(home: Path, plugin: Plugin) -> dict:
