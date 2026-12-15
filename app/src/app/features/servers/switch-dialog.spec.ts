@@ -24,6 +24,7 @@ const SERVER: Server = {
   notes: [],
   changes: [],
   test: null,
+  about: [],
 };
 
 function preview(scope: string, allowed = true): ServerPreview {

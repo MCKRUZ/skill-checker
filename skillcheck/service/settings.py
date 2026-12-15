@@ -8,7 +8,7 @@ from .protocol import ApiError
 from .store import Store
 
 DEFAULTS: dict[str, Any] = {
-    "llm": False,                 # LLM-backed analyzers + trigger test (sends skill text to a model)
+    "llm": False,                 # LLM-backed analyzers, trigger test, MCP server summaries (sends text to a model)
     "live": False,                # Docker sandboxed agent runs (slow, costs tokens)
     "upload": False,              # tools that send skill contents to a vendor API (Snyk)
     "workers": 4,                 # checkers run in parallel

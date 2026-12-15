@@ -3,6 +3,7 @@ import { DatePipe } from '@angular/common';
 import { Server, ServerAction } from '../../core/server-models';
 import {
   ProjectNames,
+  aboutSource,
   batchSummary,
   liveBatch,
   projectName,
@@ -10,6 +11,7 @@ import {
   rowAction,
   nameParts,
   stateWords,
+  summaryHint,
   testWords,
   tokenText,
   transportWords,
@@ -54,6 +56,8 @@ export class ServerDetail {
   readonly busy = input(false);
   /** A connection test of this server is running. */
   readonly testing = input(false);
+  /** Use LLM analysis is on, so a test also asks Claude what the server does. */
+  readonly summaries = input(false);
   readonly ask = output<ServerAsk>();
   readonly undo = output<string>();
   readonly test = output<TestAsk>();
@@ -67,6 +71,8 @@ export class ServerDetail {
   protected readonly transportWords = transportWords;
   protected readonly testWords = testWords;
   protected readonly tokens = tokenText;
+  protected readonly aboutSource = aboutSource;
+  protected readonly hint = computed(() => summaryHint(this.server().test, this.summaries()));
 
   protected readonly reach = computed(() => reachLine(this.server(), this.names()));
   protected readonly problems = computed(() =>

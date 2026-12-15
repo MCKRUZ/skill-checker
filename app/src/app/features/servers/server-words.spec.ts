@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Server, ServerChange, ServerState, ServerTest } from '../../core/server-models';
 import {
+  aboutLine,
+  aboutSource,
   batchSummary,
   nameParts,
   liveBatch,
@@ -11,6 +13,7 @@ import {
   rowAction,
   sortServers,
   stateWords,
+  summaryHint,
   testWords,
   tokenText,
   transportWords,
@@ -44,6 +47,7 @@ function server(over: Partial<Server> = {}): Server {
     notes: [],
     changes: [],
     test: null,
+    about: [],
     ...over,
   };
 }
@@ -355,5 +359,66 @@ describe('nameParts', () => {
       'desktop-commander',
     ]);
     expect(nameParts('context7')).toEqual(['context7']);
+  });
+});
+
+describe('aboutSource', () => {
+  it('should say where each description comes from in plain words', () => {
+    expect(aboutSource({ source: 'claude', text: '' })).toBe('Claude’s summary of its tools');
+    expect(aboutSource({ source: 'server', text: '' })).toBe('In its own words, from its last test');
+    expect(aboutSource({ source: 'package', text: '', name: 'gitnexus' })).toBe('From its package, gitnexus');
+    expect(aboutSource({ source: 'npm', text: '', name: '@upstash/context7-mcp' })).toBe(
+      'From its npm page, @upstash/context7-mcp',
+    );
+    expect(aboutSource({ source: 'plugin', text: '', name: 'semgrep', shared: 1 })).toBe('From the semgrep plugin');
+  });
+
+  it('should say when a plugin’s description is shared by all its servers', () => {
+    expect(aboutSource({ source: 'plugin', text: '', name: 'design', shared: 9 })).toBe(
+      'The design plugin’s description, shared by its 9 servers',
+    );
+  });
+});
+
+describe('aboutLine', () => {
+  it('should show the best description, or nothing when there is none', () => {
+    expect(
+      aboutLine([
+        { source: 'claude', text: 'Searches the docs.' },
+        { source: 'npm', text: 'MCP server for docs', name: 'docs' },
+      ]),
+    ).toBe('Searches the docs.');
+    expect(aboutLine([])).toBe('');
+  });
+
+  it('should not pass a whole plugin’s description off as one server’s', () => {
+    expect(aboutLine([{ source: 'plugin', text: 'Design tools', name: 'design', shared: 9 }])).toBe(
+      'Part of the design plugin: Design tools',
+    );
+    expect(aboutLine([{ source: 'plugin', text: 'Scans code', name: 'semgrep', shared: 1 }])).toBe('Scans code');
+  });
+});
+
+describe('summaryHint', () => {
+  it('should say nothing before a test, after a failed one, or once Claude has summed it up', () => {
+    expect(summaryHint(null, true)).toBe('');
+    expect(summaryHint(tested({ status: 'failed' }), true)).toBe('');
+    expect(summaryHint(tested({ summary: 'Echoes.' }), false)).toBe('');
+  });
+
+  it('should point to the setting when Use LLM analysis is off', () => {
+    expect(summaryHint(tested(), false)).toBe(
+      'For a one-line summary by Claude, turn on Use LLM analysis in Settings, then test it again.',
+    );
+  });
+
+  it('should ask for a new test when the setting is on but this test came before it', () => {
+    expect(summaryHint(tested(), true)).toBe('Test it again for a one-line summary by Claude.');
+  });
+
+  it('should say why Claude couldn’t sum it up', () => {
+    expect(summaryHint(tested({ summary_error: 'The claude CLI is not on PATH' }), true)).toBe(
+      'Claude couldn’t sum it up: The claude CLI is not on PATH',
+    );
   });
 });

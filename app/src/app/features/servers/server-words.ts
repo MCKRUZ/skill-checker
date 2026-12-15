@@ -1,8 +1,10 @@
 import {
   Server,
+  ServerAbout,
   ServerAction,
   ServerChange,
   ServerState,
+  ServerTest,
   ServerTestStatus,
   ServerTransport,
 } from '../../core/server-models';
@@ -197,4 +199,38 @@ export function liveBatch(rows: readonly ServerChange[]): string {
 /** A server's name in pieces that end after each colon, so a long `plugin:x:y` name wraps there, never mid-word. */
 export function nameParts(name: string): string[] {
   return name.split(/(?<=:)/);
+}
+
+/** Where a description of what a server does came from, in plain words. */
+export function aboutSource(a: ServerAbout): string {
+  switch (a.source) {
+    case 'claude':
+      return 'Claude’s summary of its tools';
+    case 'server':
+      return 'In its own words, from its last test';
+    case 'package':
+      return `From its package, ${a.name}`;
+    case 'npm':
+      return `From its npm page, ${a.name}`;
+    case 'plugin':
+      return (a.shared ?? 0) > 1
+        ? `The ${a.name} plugin’s description, shared by its ${a.shared} servers`
+        : `From the ${a.name} plugin`;
+  }
+}
+
+/** The line a list shows under a server's name: its best description, marked when it describes a whole plugin. */
+export function aboutLine(about: readonly ServerAbout[]): string {
+  const a = about[0];
+  if (!a) return '';
+  return a.source === 'plugin' && (a.shared ?? 0) > 1 ? `Part of the ${a.name} plugin: ${a.text}` : a.text;
+}
+
+/** After a working test with no summary by Claude: why not, and how to get one. */
+export function summaryHint(test: ServerTest | null, summaries: boolean): string {
+  if (!test || test.status !== 'ok' || test.summary) return '';
+  if (test.summary_error) return `Claude couldn’t sum it up: ${test.summary_error}`;
+  return summaries
+    ? 'Test it again for a one-line summary by Claude.'
+    : 'For a one-line summary by Claude, turn on Use LLM analysis in Settings, then test it again.';
 }

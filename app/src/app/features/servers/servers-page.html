@@ -200,6 +200,9 @@
                         >
                           @for (part of nameParts(g.name); track $index) {<span>{{ part }}</span><wbr />}
                         </button>
+                        @if (r.about) {
+                          <span class="about">{{ r.about }}</span>
+                        }
                         @if (g.copies.length > 1) {
                           <span class="copies">Set up in {{ g.copies.length }} places</span>
                         }
@@ -253,6 +256,7 @@
                 [everywhere]="everywhere()"
                 [busy]="busy()"
                 [testing]="testing().has(selectedCopy()!.key)"
+                [summaries]="list()?.summaries ?? false"
                 (pick)="chosenCopy.set($event)"
                 (ask)="ask($event)"
                 (undo)="undo($event)"

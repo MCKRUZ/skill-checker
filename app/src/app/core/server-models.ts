@@ -47,6 +47,23 @@ export interface ServerTest {
   /** What it most likely adds at session start under Claude Code's current tool-search setting. */
   readonly loaded: number;
   readonly at: string;
+  /** What the server says about itself. Tests saved before skillcheck kept it have none. */
+  readonly instructions?: string;
+  /** Claude's one sentence on what it does (only with Use LLM analysis on). */
+  readonly summary?: string;
+  /** Why Claude couldn't write that sentence. */
+  readonly summary_error?: string;
+}
+
+/** Where a description of what a server does comes from. */
+export type AboutSource = 'claude' | 'server' | 'package' | 'npm' | 'plugin';
+
+/** One description of what a server does. `name` is the package or plugin; `shared` how many servers the plugin brings. */
+export interface ServerAbout {
+  readonly source: AboutSource;
+  readonly text: string;
+  readonly name?: string;
+  readonly shared?: number;
 }
 
 /** `servers.test` starts nothing for an unapproved project server until the user confirms. */
@@ -78,6 +95,8 @@ export interface Server {
   readonly changes: readonly ServerChange[];
   /** Null until the server has been tested. */
   readonly test: ServerTest | null;
+  /** What it does, best first: Claude's summary, its own words, its package's, its plugin's. Often empty. */
+  readonly about: readonly ServerAbout[];
 }
 
 export interface ServerProject {
@@ -90,6 +109,8 @@ export interface ServersList {
   readonly projects: readonly ServerProject[];
   /** The scope value that means "every project". */
   readonly everywhere: string;
+  /** Use LLM analysis is on, so a test also asks Claude for a one-line summary. */
+  readonly summaries: boolean;
 }
 
 export interface ServerPreview {

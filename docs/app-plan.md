@@ -376,3 +376,20 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   between By server and By status. Checks: Angular 140 pass; build clean (servers page 68 kB). Real data,
   read-only: Needs you 2, Running 20, Not running 11 (all 33); at 1280 light and 1024 dark no text under 12 px,
   none under 4.5:1, no sideways scroll.
+* 2026-12-15 (night) – What each MCP server does. Matt asked for a description per server and chose every source
+  plus a Claude summary. New `mcp_about`: it looks through `cmd /c` and a node launcher's `--` to the real command,
+  reads the package.json of the script a node or bun server runs (only one npm installed, or one whose main or bin
+  is that script, so a folder of launchers never describes what it starts), names the npm package an npx command
+  fetches, and reads a plugin's description (labelled as the plugin's when it brings several servers). npm is asked
+  in the background, never while listing, with the package name only, cached a week (a day after a failure), never
+  in offline mode. A connection test now keeps the server's own instructions, and with Use LLM analysis on asks
+  Claude (the same locked-down call as the LLM checks: no tools, no settings, prompt on stdin) for one sentence from
+  the server's name, instructions and tools, never its command, arguments or env; only the first plain line is kept.
+  Descriptions are per copy, never borrowed between copies (they run different programs). Rows show the best one
+  under the name, the detail pane lists all with where each came from, By project shows the running copy's. The Use
+  LLM analysis setting now says it covers this. Real data, read-only: 23 of 33 rows get a description without a test
+  (8 npm, 4 local packages, 11 plugins, 9 of those the design plugin's shared text); 10 need a test (github,
+  microsoft-learn, readwise, Tool Manager, comfy-mcp, donsetch, blender-agent-studio, three apify launchers).
+  Checks: Python 314 OK (7 skipped); Angular 153 pass; build clean (servers page 71 kB); light 1280 and dark 1024,
+  By server and By project: no text under 12 px, none under 4.5:1. Not run: a real Claude summary end to end (the
+  Claude step is tested with a stand-in; a live run was blocked by this session's permission check).

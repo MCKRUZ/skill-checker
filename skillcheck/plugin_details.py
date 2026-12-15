@@ -132,6 +132,15 @@ def _settings(manifest: dict) -> list[dict]:
             for k, v in (config.items() if isinstance(config, dict) else []) if isinstance(v, dict)]
 
 
+def _description(manifest: dict, entry: dict) -> str:
+    return _text(manifest.get("description")) or _text(entry.get("description"))
+
+
+def description(plugin: Plugin, home: Path) -> str:
+    """The plugin's one-line description: its manifest's, else its marketplace listing's."""
+    return _description(_read_json(plugin.install / ".claude-plugin" / "plugin.json"), _listing(home, plugin)[0])
+
+
 def details(plugin: Plugin, home: Path) -> dict:
     manifest = _read_json(plugin.install / ".claude-plugin" / "plugin.json")
     record = _record(home, plugin)
@@ -147,7 +156,7 @@ def details(plugin: Plugin, home: Path) -> dict:
     listed = skills + commands + agents
     return {
         "display_name": _text(manifest.get("displayName")) or _text(entry.get("displayName")) or name,
-        "description": _text(manifest.get("description")) or _text(entry.get("description")),
+        "description": _description(manifest, entry),
         "version": _text(manifest.get("version")) or _text(record.get("version")) or _text(entry.get("version")),
         "author": _person(manifest.get("author")) or _person(entry.get("author")),
         "homepage": _url(manifest.get("homepage")) or _url(entry.get("homepage")),

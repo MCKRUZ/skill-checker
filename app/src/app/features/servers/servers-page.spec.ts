@@ -28,12 +28,14 @@ const SERVER: Server = {
   notes: [],
   changes: [],
   test: null,
+  about: [],
 };
 
 const LIST: ServersList = {
   servers: [SERVER],
   projects: [{ path: A, name: 'alpha' }],
   everywhere: 'everywhere',
+  summaries: false,
 };
 
 const CHANGE: ServerChange = {
@@ -264,6 +266,61 @@ describe('ServersPage', () => {
     expect(text()).toContain('Testing…');
   });
 
+  describe('what a server does', () => {
+    const DESCRIBED: Server = {
+      ...SERVER,
+      about: [
+        { source: 'npm', text: 'Docs for any library', name: 'docs-mcp' },
+        { source: 'plugin', text: 'Library tools', name: 'libs', shared: 3 },
+      ],
+      test: {
+        status: 'ok',
+        latency_ms: 50,
+        error: '',
+        server_name: 'files',
+        server_version: '1',
+        protocol_version: '2025-06-18',
+        tools: [],
+        at_start: 100,
+        all_tools: 900,
+        loaded: 100,
+        at: '2026-12-15T10:00:00Z',
+      },
+    };
+
+    function page(rig: Rig): HTMLElement {
+      rig.fixture.detectChanges();
+      return rig.fixture.nativeElement as HTMLElement;
+    }
+
+    it('should describe each server under its name, best description first', async () => {
+      const rig = await setup({ ...LIST, servers: [DESCRIBED] });
+      expect(page(rig).querySelector('tbody .about')?.textContent?.trim()).toBe('Docs for any library');
+    });
+
+    it('should list every description in the detail pane with where it came from', async () => {
+      const rig = await setup({ ...LIST, servers: [DESCRIBED] });
+      const about = page(rig).querySelector('sc-server-detail .about')!.textContent!.replace(/\s+/g, ' ');
+      expect(about).toContain('Docs for any library From its npm page, docs-mcp');
+      expect(about).toContain('Library tools The libs plugin’s description, shared by its 3 servers');
+    });
+
+    it('should say how to get Claude’s summary while Use LLM analysis is off', async () => {
+      const rig = await setup({ ...LIST, servers: [DESCRIBED] });
+      expect(page(rig).querySelector('sc-server-detail .about')?.textContent).toContain(
+        'turn on Use LLM analysis in Settings',
+      );
+    });
+
+    it('should say so when nothing describes a server yet', async () => {
+      const rig = await setup();
+      expect(page(rig).querySelector('tbody .about')).toBeNull();
+      expect(page(rig).querySelector('sc-server-detail .about')?.textContent).toContain(
+        'Nothing describes it yet',
+      );
+    });
+  });
+
   describe('a server set up in more than one place', () => {
     const LOCAL: Server = {
       ...SERVER,
@@ -329,6 +386,7 @@ describe('ServersPage', () => {
         { path: B, name: 'beta' },
       ],
       everywhere: 'everywhere',
+      summaries: false,
     };
 
     function el(rig: Rig): HTMLElement {
@@ -347,6 +405,18 @@ describe('ServersPage', () => {
       button(rig, '.views', 'By project').click();
       return rig;
     }
+
+    it('should describe each server by the copy that runs in the chosen project', async () => {
+      const rig = await setup({
+        ...TWO,
+        servers: [
+          { ...TWO.servers[0], about: [{ source: 'server', text: 'Your copy' }] },
+          { ...LOCAL, about: [{ source: 'server', text: 'This project’s copy' }] },
+        ],
+      });
+      button(rig, '.views', 'By project').click();
+      expect(el(rig).querySelector('sc-project-detail .about')?.textContent?.trim()).toBe('This project’s copy');
+    });
 
     it('should list one row per project', async () => {
       const rig = await byProject();
@@ -388,6 +458,7 @@ describe('ServersPage', () => {
       servers: [RUNS, OFF, WAITS],
       projects: [{ path: A, name: 'alpha' }],
       everywhere: 'everywhere',
+      summaries: false,
     };
 
     function el(rig: Rig): HTMLElement {

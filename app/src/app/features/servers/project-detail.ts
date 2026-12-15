@@ -3,7 +3,7 @@ import { ServerProject } from '../../core/server-models';
 import { EntryAction, ProjectEntry, entryActions } from './project-view';
 import { ACTION_LABEL, ServerAsk, TestAsk } from './server-detail';
 import { copyLabel } from './server-groups';
-import { ProjectNames, nameParts, stateWords, testWords, tokenText } from './server-words';
+import { ProjectNames, aboutLine, nameParts, stateWords, testWords, tokenText } from './server-words';
 
 /**
  * Every MCP server as one project sees it: the copy that loads there, its status and context cost, and switches
@@ -31,6 +31,7 @@ export class ProjectDetail {
   protected readonly testWords = testWords;
   protected readonly tokens = tokenText;
   protected readonly copyLabel = copyLabel;
+  protected readonly aboutLine = aboutLine;
 
   protected readonly starts = computed(() => this.entries().filter((e) => e.state === 'on').length);
   protected readonly rows = computed(() =>

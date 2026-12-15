@@ -30,6 +30,7 @@ function server(over: Partial<Server> = {}): Server {
     notes: [],
     changes: [],
     test: null,
+    about: [],
     ...over,
   };
 }

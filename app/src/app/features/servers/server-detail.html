@@ -2,6 +2,19 @@
 
 <header class="head">
   <h2>@for (part of nameParts(s.name); track $index) {<span>{{ part }}</span><wbr />}</h2>
+  <div class="about">
+    @for (a of s.about; track $index) {
+      <p class="what" [class.lead]="$first">
+        {{ a.text }}
+        <span class="from">{{ aboutSource(a) }}</span>
+      </p>
+    } @empty {
+      <p class="what none">Nothing describes it yet. Test connection asks the server itself what it does.</p>
+    }
+    @if (hint()) {
+      <p class="hint">{{ hint() }}</p>
+    }
+  </div>
   @if (copies().length > 1) {
     <fieldset class="copies">
       <legend>Set up in {{ copies().length }} places. Showing:</legend>

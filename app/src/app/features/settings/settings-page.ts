@@ -15,8 +15,8 @@ const TOGGLES: readonly Toggle[] = [
     key: 'llm',
     title: 'Use LLM analysis',
     detail:
-      'Adds the trigger-routing test, SkillScan predict, SkillSpector LLM review and SkillEvaluator dedup.',
-    cost: 'Sends skill text to a model (your Claude Code sign-in when available). Costs tokens.',
+      'Adds the trigger-routing test, SkillScan predict, SkillSpector LLM review and SkillEvaluator dedup, and a one-line summary of each MCP server you test.',
+    cost: 'Sends skill text, and a tested MCP server’s tool list, to a model (your Claude Code sign-in when available). Costs tokens.',
   },
   {
     key: 'live',

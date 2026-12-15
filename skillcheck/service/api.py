@@ -62,7 +62,7 @@ class Service:
         self.reorg = Reorg(self.store, self.workspace, self.installs, user_home, self.home)
         self.switches = SwitchApi(self.store, self.workspace, self.jobs, user_home, self.home, self._skill_rows,
                                   plugin_cli)
-        self.servers = McpApi(self.store, self.jobs, self.switches.log, user_home)
+        self.servers = McpApi(self.store, self.jobs, self.switches.log, user_home, self.settings)
         self.usage = Usage(self.store, user_home / ".claude" / "projects",
                            loaded=lambda: claude_code.find_skills(user_home), switch_source=self.switches.events)
 

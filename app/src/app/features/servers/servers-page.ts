@@ -38,6 +38,7 @@ import {
 } from './server-groups';
 import {
   AttentionItem,
+  aboutLine,
   batchSummary,
   problems,
   reviewCount,
@@ -137,6 +138,8 @@ export class ServersPage {
       notes: groupNotes(g),
       cost: groupCost(g),
       status: statusOf(g),
+      // The copy the row opens on; another copy may run a different program, so its words aren't borrowed.
+      about: aboutLine(g.copies[0].about),
     })),
   );
   /** The server rows as table sections: one untitled section, or one per status heading that has servers. */

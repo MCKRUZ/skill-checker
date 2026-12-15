@@ -228,6 +228,17 @@ tr.selected td {
   margin-left: 4px;
 }
 
+/* What the server does, under its name: two lines at most; the detail pane has the rest. */
+.row + .about {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
 .copies {
   display: block;
   margin-top: 2px;

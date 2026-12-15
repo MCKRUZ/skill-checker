@@ -82,6 +82,37 @@ h2 {
   text-transform: uppercase;
 }
 
+/* What it does: the best description larger, each with where it came from beneath it. */
+.about {
+  display: grid;
+  gap: 8px;
+}
+
+.what {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.what.lead {
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.from {
+  display: block;
+  margin-top: 1px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.hint {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
 .tags {
   display: flex;
   flex-wrap: wrap;

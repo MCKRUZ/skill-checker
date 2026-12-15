@@ -31,6 +31,10 @@
             stateWords[e.state]
           }}</span>
         </div>
+        @let about = aboutLine(e.copy.about);
+        @if (about) {
+          <p class="about">{{ about }}</p>
+        }
         <p class="meta">
           {{ copyLabel(e.copy, names()) }} ·
           @if (testing().has(e.copy.key)) {

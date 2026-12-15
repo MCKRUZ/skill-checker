@@ -1,21 +1,31 @@
 """The engine's MCP server requests: the MCP servers page's list, switches with preview, apply and undo,
 and Test connection. Only Test connection starts a server, as a job, and a project's server Matt hasn't approved
 runs only after he has seen and confirmed the exact command. Env and header values never leave the engine, and
-secrets spotted in a command line or address are masked before anything is sent, in error text too."""
+secrets spotted in a command line or address are masked before anything is sent, in error text too.
+
+Each server comes with what is known of what it does (mcp_about): Claude's summary and the server's own words from
+its last test, its package's description, its plugin's. npm is asked in the background, never while listing, a
+package at a time, at most once a week (a day after a failure), and never in offline mode. Claude sums up a tested
+server only with Use LLM analysis on."""
 from __future__ import annotations
 
 import os
+import threading
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
-from .. import claude_code, mcp_probe, mcp_risks, mcp_servers, switches
-from .jobs import Jobs
+from .. import claude_code, mcp_about, mcp_probe, mcp_risks, mcp_servers, plugin_details, switches
+from .jobs import Job, Jobs
 from .mcp_switch import ACTIONS, EVERYWHERE, McpSwitch
 from .protocol import ApiError
+from .settings import Settings
 from .store import Store, now
 from .switch_log import MINE, SwitchLog
 
 VERBS = {"on": "Turn on", "off": "Turn off", "approve": "Approve", "reject": "Reject"}
+NPM_FRESH = timedelta(days=7)
+NPM_RETRY = timedelta(days=1)
 
 
 def _need(p: dict, key: str) -> str:
@@ -33,11 +43,13 @@ def _action(p: dict) -> tuple[str, str, str]:
 
 
 class McpApi:
-    def __init__(self, store: Store, jobs: Jobs, log: SwitchLog, user_home: Path) -> None:
+    def __init__(self, store: Store, jobs: Jobs, log: SwitchLog, user_home: Path, settings: Settings) -> None:
         self.store = store
         self.jobs = jobs
         self.home = user_home
+        self.settings = settings
         self.switch = McpSwitch(log, user_home)
+        self._looking = threading.Lock()      # held while npm is being asked, so one lookup runs at a time
 
     def handlers(self) -> dict[str, Callable[[dict], Any]]:
         return {
@@ -49,14 +61,64 @@ class McpApi:
 
     def list(self) -> dict:
         inv = mcp_servers.inventory(self.home)
+        npm = self._npm_descriptions(inv.servers)
+        plugins = self._plugin_descriptions(inv.servers)
         servers = []
         for s in inv.servers:
             states = {str(p): st for p in inv.projects if (st := inv.state(s, p)) is not None}
             tested = self.store.one("SELECT * FROM server_tests WHERE id = ?", s.key)
+            test = tested and {**tested["result"], "at": tested["at"]}
             servers.append({**mcp_risks.masked(s.public()), "states": states, "notes": mcp_risks.notes(s),
-                            "changes": self.changes(s.name), "test": tested and {**tested["result"], "at": tested["at"]}})
+                            "changes": self.changes(s.name), "test": test, "about": _about(s, test, npm, plugins)})
         return {"servers": servers, "projects": [{"path": str(p), "name": claude_code.project_label(p)} for p in inv.projects],
-                "everywhere": EVERYWHERE}
+                "everywhere": EVERYWHERE, "summaries": bool(self.settings.get("llm"))}
+
+    # ------------------------------------------------------------------ what each server does
+    def _plugin_descriptions(self, servers: list[mcp_servers.Server]) -> dict[str, tuple[str, int]]:
+        """Each plugin's description, and how many servers it brings (they all share that one description)."""
+        names: dict[str, set[str]] = {}
+        for s in servers:
+            if s.scope == "plugin":
+                names.setdefault(s.plugin, set()).add(s.name)
+        return {p.id: (plugin_details.description(p, self.home), len(names[p.id]))
+                for p in claude_code.plugins(self.home) if p.id in names}
+
+    def _npm_descriptions(self, servers: list[mcp_servers.Server]) -> dict[str, str]:
+        """npm's descriptions known now; packages never asked about, or asked too long ago, are looked up after."""
+        wanted = {n for s in servers if (n := mcp_about.npm_package(_argv(s)))}
+        if not wanted:
+            return {}
+        rows = {r["id"][4:]: r for r in self.store.all("SELECT * FROM package_info WHERE id LIKE 'npm:%'")}
+        stale = sorted(n for n in wanted if n not in rows or _stale(rows[n]))
+        if stale:
+            self._look_up(stale)
+        return {n: r["result"]["description"] for n, r in rows.items() if r["result"].get("description")}
+
+    def _look_up(self, names: list[str]) -> None:
+        if os.environ.get("SKILLCHECK_OFFLINE") == "1" or not self._looking.acquire(blocking=False):
+            return
+
+        def work(job: Job) -> dict:
+            try:
+                for name in names:
+                    job.step(f"Asking npm about {name}")
+                    try:
+                        result = {"ok": True, "description": mcp_about.fetch_npm(name)}
+                    except (OSError, ValueError) as e:
+                        result = {"ok": False, "description": "", "error": str(e)[:200]}
+                    self.store.delete("package_info", "npm:" + name)
+                    self.store.insert("package_info", {"id": "npm:" + name, "at": now(), "result": result})
+                job.emit("servers.changed", {})
+                return {"packages": len(names)}
+            finally:
+                self._looking.release()
+
+        count = f"{len(names)} MCP servers do" if len(names) > 1 else "an MCP server does"
+        try:
+            self.jobs.start("lookup", f"Ask npm what {count}", "servers.about", work)
+        except BaseException:
+            self._looking.release()
+            raise
 
     def changes(self, name: str) -> list[dict]:
         """This app's server switches for the name, newest first; a batch's rows share `batch`."""
@@ -97,6 +159,8 @@ class McpApi:
             job.step(f"Starting {runs}" if server.transport == "stdio" else f"Calling {runs}")
             result = mcp_probe.probe(_plain(server.spec), cwd=str(server.project or self.home))
             record = _record(result, server, self._tool_search())
+            if result.status == mcp_probe.OK and self.settings.get("llm"):
+                record.update(_summary(job, server, result))
             self.store.delete("server_tests", key)
             self.store.insert("server_tests", {"id": key, "at": now(), "result": record})
             job.emit("servers.changed", {"key": key})
@@ -112,6 +176,47 @@ class McpApi:
             env = None
         value = env.get("ENABLE_TOOL_SEARCH") if isinstance(env, dict) else None
         return str(value) if value is not None else os.environ.get("ENABLE_TOOL_SEARCH")
+
+
+def _argv(server: mcp_servers.Server) -> list[str]:
+    return mcp_about.real_argv(server.spec.get("command"), server.spec.get("args") or ())
+
+
+def _stale(row: dict) -> bool:
+    age = datetime.now().astimezone() - datetime.fromisoformat(row["at"])
+    return age > (NPM_FRESH if row["result"].get("ok") else NPM_RETRY)
+
+
+def _about(server: mcp_servers.Server, test: dict | None, npm: dict[str, str],
+           plugins: dict[str, tuple[str, int]]) -> list[dict]:
+    """What it does, best first: Claude's summary, the server's own words, its package's, its plugin's."""
+    about: list[dict] = []
+    if test and test.get("summary"):
+        about.append({"source": "claude", "text": test["summary"]})
+    if test and (words := mcp_about.first_paragraph(test.get("instructions", ""))):
+        about.append({"source": "server", "text": words})
+    argv = _argv(server)
+    if package := mcp_about.local_package(argv):
+        about.append({"source": "package", "name": package["name"], "text": package["description"]})
+    if (name := mcp_about.npm_package(argv)) and npm.get(name):
+        about.append({"source": "npm", "name": name, "text": npm[name]})
+    text, shared = plugins.get(server.plugin, ("", 0))
+    if server.scope == "plugin" and text:
+        about.append({"source": "plugin", "name": server.plugin.partition("@")[0], "text": text, "shared": shared})
+    return about
+
+
+def _summary(job: Job, server: mcp_servers.Server, result: mcp_probe.ProbeResult) -> dict:
+    """Claude's one-sentence summary of a tested server's tools. It sees the server's name, instructions and tools,
+    never its command, arguments or env."""
+    job.step("Asking Claude what it does")
+    prompt = mcp_about.summary_prompt(server.name, result.instructions,
+                                      [(t.name, t.description) for t in result.tools])
+    try:
+        text = mcp_about.clean_summary(mcp_about.ask_claude(prompt))
+    except (RuntimeError, OSError, ValueError) as e:
+        return {"summary_error": mcp_risks.scrub(str(e), server.public())[:300]}
+    return {"summary": mcp_risks.scrub(text, server.public())} if text else {}
 
 
 def _plain(value: Any) -> Any:
@@ -131,6 +236,7 @@ def _record(result: mcp_probe.ProbeResult, server: mcp_servers.Server, tool_sear
             "error": mcp_risks.scrub(result.error, server.public()),
             "server_name": result.server_name, "server_version": result.server_version,
             "protocol_version": result.protocol_version,
+            "instructions": mcp_risks.scrub(result.instructions[:2000], server.public()),
             "tools": [{"name": t.name, "description": t.description[:300]} for t in result.tools],
             "at_start": result.at_start, "all_tools": result.all_tools,
             "loaded": mcp_probe.tokens_loaded(result, tool_search, always if isinstance(always, bool) else None)}
