@@ -30,6 +30,7 @@ import {
   projectCost,
   reachLine,
   reviewCount,
+  nameParts,
   scopeLabel,
   sortServers,
   testWords,
@@ -93,6 +94,7 @@ export class ServersPage {
   private recent = new Map<string, FinishedJob>();
 
   protected readonly reach = reachLine;
+  protected readonly nameParts = nameParts;
   protected readonly scopeLabel = scopeLabel;
   protected readonly tokens = tokenText;
   protected readonly testWords = testWords;

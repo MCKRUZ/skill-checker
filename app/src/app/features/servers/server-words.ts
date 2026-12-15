@@ -230,3 +230,8 @@ export function liveBatch(rows: readonly ServerChange[]): string {
   const live = undoable(rows);
   return live ? batchKey(live) : '';
 }
+
+/** A server's name in pieces that end after each colon, so a long `plugin:x:y` name wraps there, never mid-word. */
+export function nameParts(name: string): string[] {
+  return name.split(/(?<=:)/);
+}

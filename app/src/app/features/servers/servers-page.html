@@ -121,7 +121,7 @@
                       [attr.aria-current]="isSelected ? 'true' : null"
                       (click)="choose(s.key)"
                     >
-                      {{ s.name }}
+                      @for (part of nameParts(s.name); track $index) {<span>{{ part }}</span><wbr />}
                     </button>
                     <ng-template #notes>
                       @if (waiting(s)) {

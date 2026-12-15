@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Server, ServerChange, ServerState, ServerTest } from '../../core/server-models';
 import {
   batchSummary,
+  nameParts,
   liveBatch,
   problems,
   projectCost,
@@ -363,5 +364,16 @@ describe('problems from connection tests', () => {
       server({ key: 'failed', name: 'z', test: tested({ status: 'timed_out' }) }),
     ]);
     expect(sorted.map((s) => s.key)).toEqual(['failed', 'plain']);
+  });
+});
+
+describe('nameParts', () => {
+  it('should offer a line break only after each colon, so no word is cut', () => {
+    expect(nameParts('plugin:desktop-commander:desktop-commander')).toEqual([
+      'plugin:',
+      'desktop-commander:',
+      'desktop-commander',
+    ]);
+    expect(nameParts('context7')).toEqual(['context7']);
   });
 });

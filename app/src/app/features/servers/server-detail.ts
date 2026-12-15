@@ -8,6 +8,7 @@ import {
   projectName,
   reachLine,
   rowAction,
+  nameParts,
   scopeLabel,
   stateWords,
   testWords,
@@ -56,6 +57,7 @@ export class ServerDetail {
   readonly test = output<TestAsk>();
 
   protected readonly labels = ACTION_LABEL;
+  protected readonly nameParts = nameParts;
   protected readonly scopeLabel = scopeLabel;
   protected readonly transportWords = transportWords;
   protected readonly testWords = testWords;

@@ -1,7 +1,7 @@
 @let s = server();
 
 <header class="head">
-  <h2>{{ s.name }}</h2>
+  <h2>@for (part of nameParts(s.name); track $index) {<span>{{ part }}</span><wbr />}</h2>
   <div class="tags">
     <span class="tag">{{ scopeLabel(s.scope) }}</span>
     <span class="tag"

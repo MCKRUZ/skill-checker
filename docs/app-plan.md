@@ -318,5 +318,8 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   a double-click on Test could start two tests (now one, checked against the engine's job list); an
   informational note was in warning orange. Checks: Python 284 OK (7 skipped); Angular 94 tests pass; build
   clean (servers page 44 kB). At 1280 and 900 px, light and dark: no page or sideways scroll, no text under
-  12 px, no text under 4.5:1. Open: the app-wide primary button in dark theme is about 3.4:1 and `.tag` is 11 px
+  12 px, no text under 4.5:1. Later the same day: the longest real name (42 characters,
+  `plugin:desktop-commander:desktop-commander`) pushed the 5-column table 1 px past its pane at 1280, which
+  fixture names hid. Names now break after each colon, and all five columns show only when the pane is over
+  600 px. With that name: no overflow at 900, 1024, 1050, 1100, 1280 or 1350 px. Open: the app-wide primary button in dark theme is about 3.4:1 and `.tag` is 11 px
   (both older than this page); claude.ai connectors are not listed.
