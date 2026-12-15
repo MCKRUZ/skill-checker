@@ -108,7 +108,7 @@ import { VerdictBadge } from '../../shared/verdict-badge';
       flex: 1;
     }
     .ver {
-      font-size: 11.5px;
+      font-size: 12px;
       font-variant-numeric: tabular-nums;
     }
     .tags {
@@ -122,13 +122,13 @@ import { VerdictBadge } from '../../shared/verdict-badge';
     }
     .use {
       margin-top: 5px;
-      font-size: 11.5px;
+      font-size: 12px;
     }
     .use.idle {
       font-style: italic;
     }
     .tag {
-      font-size: 11px;
+      font-size: 12px;
       line-height: 1.5;
       padding: 0 6px;
       border-radius: var(--radius-sm);
@@ -171,11 +171,11 @@ import { VerdictBadge } from '../../shared/verdict-badge';
       min-width: 0;
     }
     .when {
-      font-size: 11.5px;
+      font-size: 12px;
     }
     .live {
       margin-top: 10px;
-      font-size: 11.5px;
+      font-size: 12px;
     }
     .bar {
       height: 4px;
@@ -197,7 +197,7 @@ import { VerdictBadge } from '../../shared/verdict-badge';
       transition: opacity 0.12s;
     }
     .outcome {
-      font-size: 11.5px;
+      font-size: 12px;
       margin-top: 6px;
     }
     :host:hover .quick,

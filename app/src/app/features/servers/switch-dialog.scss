@@ -102,15 +102,3 @@ details ol {
   justify-content: flex-end;
   gap: 8px;
 }
-
-/* White on the dark theme's --accent is about 3.4:1; --q500 is about 4.9:1 in both themes, --q700 darker still. */
-.btn.primary {
-  background: var(--q500);
-  border-color: var(--q500);
-}
-
-.btn.primary:hover:not(:disabled) {
-  background: var(--q700);
-  border-color: var(--q700);
-  filter: none;
-}

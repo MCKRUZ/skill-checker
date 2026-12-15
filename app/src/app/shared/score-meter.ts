@@ -66,7 +66,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
       font-size: 13px;
     }
     .compact .label {
-      font-size: 11px;
+      font-size: 12px;
     }
     .compact .track {
       height: 4px;

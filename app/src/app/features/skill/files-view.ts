@@ -92,7 +92,7 @@ interface FileText {
       white-space: nowrap;
     }
     .size {
-      font-size: 11px;
+      font-size: 12px;
       flex: none;
     }
     .viewer {

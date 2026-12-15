@@ -12,9 +12,13 @@
   --ring: rgba(11, 11, 11, 0.1);
   --hover: rgba(11, 11, 11, 0.045);
   --press: rgba(11, 11, 11, 0.08);
-  --accent: #2370cd;
+  /* Accent as text (links, the current page in the menu) passes 4.5:1 on the page, surfaces and its own tint. */
+  --accent: #1f64b7;
   --accent-ink: #ffffff;
-  --accent-soft: rgba(35, 112, 205, 0.1);
+  /* Fill behind --accent-ink text. Not overridden in dark: the dark --accent is lighter for links on dark
+     surfaces, and white on it is only about 3.4:1; white on this is 4.9:1 in both themes. */
+  --accent-fill: #2370cd;
+  --accent-soft: rgba(31, 100, 183, 0.1);
   --good: #0aac23;
   --good-ink: #006c10;
   --warning: #fbb315;
@@ -49,8 +53,8 @@
     --ring: rgba(255, 255, 255, 0.09);
     --hover: rgba(255, 255, 255, 0.05);
     --press: rgba(255, 255, 255, 0.09);
-    --accent: #338ced;
-    --accent-soft: rgba(51, 140, 237, 0.16);
+    --accent: #549ef0;
+    --accent-soft: rgba(84, 158, 240, 0.16);
     --good-ink: #53c556;
     --warning-ink: #f5c04d;
     --critical-ink: #f06b6b;
@@ -89,6 +93,11 @@ h4 {
   margin: 0;
   font-weight: 600;
   letter-spacing: -0.01em;
+}
+
+/* The browser shrinks <small> to about 11px; nothing in the app goes under 12px. */
+small {
+  font-size: 12px;
 }
 
 h1 {
@@ -150,14 +159,15 @@ a:hover {
 }
 
 .btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
   color: var(--accent-ink);
 }
 
+/* Hover darkens: brightening would take white text under 4.5:1. */
 .btn.primary:hover:not(:disabled) {
-  filter: brightness(1.08);
-  background: var(--accent);
+  background: color-mix(in srgb, var(--accent-fill) 82%, #000);
+  border-color: color-mix(in srgb, var(--accent-fill) 82%, #000);
 }
 
 .btn.danger {

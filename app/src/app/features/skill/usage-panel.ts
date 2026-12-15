@@ -46,7 +46,7 @@ import { folderName } from '../../shared/origin-tags';
       margin-top: 6px;
     }
     .tag {
-      font-size: 11px;
+      font-size: 12px;
       line-height: 1.5;
       padding: 0 6px;
       border-radius: var(--radius-sm);

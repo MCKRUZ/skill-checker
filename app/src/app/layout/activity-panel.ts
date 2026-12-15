@@ -156,7 +156,7 @@ import { AgoPipe } from '../shared/format';
     .when {
       color: var(--ink-3);
       width: 100%;
-      font-size: 11px;
+      font-size: 12px;
     }
   `,
 })

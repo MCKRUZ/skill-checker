@@ -142,7 +142,7 @@ interface Row extends Finding {
     }
     pre {
       font-family: var(--mono);
-      font-size: 11.5px;
+      font-size: 12px;
       white-space: pre-wrap;
       word-break: break-word;
       background: var(--hover);

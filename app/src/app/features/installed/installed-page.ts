@@ -111,7 +111,7 @@ import { VerdictBadge } from '../../shared/verdict-badge';
     }
     .warn {
       margin-left: 8px;
-      font-size: 11.5px;
+      font-size: 12px;
       color: var(--warning-ink);
     }
     .others {

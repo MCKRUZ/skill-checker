@@ -91,7 +91,7 @@ type LineKind = 'add' | 'del' | 'hunk' | 'head' | 'same';
       overflow-wrap: anywhere;
     }
     .status {
-      font-size: 11px;
+      font-size: 12px;
       text-transform: uppercase;
       letter-spacing: 0.04em;
       padding: 1px 6px;

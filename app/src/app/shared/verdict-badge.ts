@@ -1,18 +1,50 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { Verdict } from '../core/models';
 
-const LOOK: Record<
-  Verdict,
-  { readonly label: string; readonly color: string; readonly ink: string; readonly mark: string }
-> = {
-  PASS: { label: 'Pass', color: 'var(--good)', ink: 'var(--good-ink)', mark: '✓' },
-  REVIEW: { label: 'Review', color: 'var(--warning)', ink: 'var(--warning-ink)', mark: '!' },
-  BLOCK: { label: 'Block', color: 'var(--critical)', ink: 'var(--critical-ink)', mark: '✕' },
+interface Look {
+  readonly label: string;
+  readonly color: string;
+  readonly ink: string;
+  readonly mark: string;
+  /** The mark's circle and its symbol: each pair is at least 4.5:1 (white on green, yellow or teal is not). */
+  readonly markFill: string;
+  readonly markInk: string;
+}
+
+const DARK_MARK = '#191919';
+
+const LOOK: Record<Verdict, Look> = {
+  PASS: {
+    label: 'Pass',
+    color: 'var(--good)',
+    ink: 'var(--good-ink)',
+    mark: '✓',
+    markFill: 'var(--good)',
+    markInk: DARK_MARK,
+  },
+  REVIEW: {
+    label: 'Review',
+    color: 'var(--warning)',
+    ink: 'var(--warning-ink)',
+    mark: '!',
+    markFill: 'var(--warning)',
+    markInk: DARK_MARK,
+  },
+  BLOCK: {
+    label: 'Block',
+    color: 'var(--critical)',
+    ink: 'var(--critical-ink)',
+    mark: '✕',
+    markFill: 'color-mix(in srgb, var(--critical) 85%, #000)',
+    markInk: '#fff',
+  },
   INCOMPLETE: {
     label: 'Incomplete',
     color: 'var(--incomplete)',
     ink: 'var(--incomplete)',
     mark: '…',
+    markFill: 'var(--incomplete)',
+    markInk: DARK_MARK,
   },
 };
 
@@ -23,7 +55,9 @@ const LOOK: Record<
   template: `
     @if (look(); as l) {
       <span class="badge" [class.lg]="size() === 'lg'" [style.--c]="l.color" [style.--i]="l.ink">
-        <span class="mark" aria-hidden="true">{{ l.mark }}</span
+        <span class="mark" aria-hidden="true" [style.--mf]="l.markFill" [style.--mi]="l.markInk">{{
+          l.mark
+        }}</span
         >{{ l.label }}
       </span>
     } @else {
@@ -47,11 +81,11 @@ const LOOK: Record<
       width: 16px;
       height: 16px;
       border-radius: 50%;
-      background: var(--c);
-      color: #fff;
+      background: var(--mf);
+      color: var(--mi);
       display: grid;
       place-items: center;
-      font-size: 10px;
+      font-size: 12px;
       line-height: 1;
     }
     .badge.none {
