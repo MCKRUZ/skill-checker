@@ -323,3 +323,21 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   fixture names hid. Names now break after each colon, and all five columns show only when the pane is over
   600 px. With that name: no overflow at 900, 1024, 1050, 1100, 1280 or 1350 px. Open: the app-wide primary button in dark theme is about 3.4:1 and `.tag` is 11 px
   (both older than this page); claude.ai connectors are not listed.
+* 2026-12-15 (midday) – MCP servers page: one row per server, with explanations. Matt found the page
+  confusing and didn't know what the columns meant. The page and every message now say "MCP servers" (d36d055).
+  The table had one row per copy, so `github` showed four times; it now has one row per server name, with the
+  copies listed in the right pane ("Yours, for every project", "Just for alpha, on this PC", "Shared in beta's
+  .mcp.json", "From the x plugin"), each with its own status and switches. Columns: Server, Runs in (projects
+  where any copy starts, so a project's own copy winning over yours still counts), Needs you (approvals waiting,
+  problems, notes to review) and Context at start. Each heading has an (i) that opens a plain explanation, on the
+  native popover so it sits above the scrolling panes and closes on Esc; when a column folds under the name in a
+  narrow pane, its (i) moves into the Server heading. Waiting approvals left the Needs attention box (they have
+  their own column now), so the box shows only real problems and is hidden when there are none. The heading
+  counts servers, not copies. Found on real data: drive-root projects (C:\, D:\, E:\) had a blank name, so
+  the context picker opened blank; the engine now names them by their path (`project_label`, one helper for all
+  four places). Checks: Python 286 OK (7 skipped); Angular 118 tests pass; build clean (servers page 53 kB).
+  Real data, read-only: 44 copies show as 33 rows. At 1600 px, light and dark, with a bubble open: 199 texts, none
+  under 12 px, none under 4.5:1 (lowest 4.9 light, 4.64 dark). The Context bubble in the last column stays on
+  screen. At 1280 and 1024 the folded headings read "Server (i) · Needs you (i)" and "· Context (i)". Open: the
+  browser dev bridge sometimes cuts off the 211 kB server list mid-reply (connection reset, also from a Python
+  client once); the desktop app talks to the engine over stdio and doesn't use it. Cause not found yet.

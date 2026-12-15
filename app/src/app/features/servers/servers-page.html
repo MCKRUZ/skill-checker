@@ -5,8 +5,9 @@
       @if (list()) {
         @let t = totals();
         <p>
-          Add-on programs that give Claude Code extra tools. {{ t.all }} servers across
-          {{ t.projects }} projects; {{ t.on }} start in at least one project.
+          Add-on programs that give Claude Code extra tools. {{ t.all }}
+          {{ t.all === 1 ? 'server' : 'servers' }} across {{ t.projects }}
+          {{ t.projects === 1 ? 'project' : 'projects' }}; {{ t.on }} start in at least one.
         </p>
         @if (costProject(); as cp) {
           @let c = cost()!;
@@ -60,28 +61,21 @@
   </div>
 
   @if (list(); as l) {
-    @if (attention().length || reviews()) {
+    @if (attention().length) {
       <section class="attention" aria-labelledby="attention-title">
         <h2 id="attention-title">
           Needs attention <span class="count">{{ attention().length }}</span>
         </h2>
-        @if (attention().length) {
-          <ul>
-            @for (a of attention(); track a.key + '|' + a.kind + '|' + (a.project ?? a.text)) {
-              <li>
-                <button
-                  type="button"
-                  class="item"
-                  [class.problem]="a.kind === 'problem'"
-                  (click)="goTo(a)"
-                >
-                  <span class="name">{{ a.name }}</span>
-                  <span class="what">{{ a.text }}</span>
-                </button>
-              </li>
-            }
-          </ul>
-        }
+        <ul>
+          @for (a of attention(); track a.key + '|' + a.text) {
+            <li>
+              <button type="button" class="item problem" (click)="goTo(a)">
+                <span class="name">{{ a.name }}</span>
+                <span class="what">{{ a.text }}</span>
+              </button>
+            </li>
+          }
+        </ul>
         @if (reviews()) {
           <p class="reviews">
             {{ reviews() }} review {{ reviews() === 1 ? 'note' : 'notes' }} on their rows.
@@ -98,63 +92,115 @@
     } @else {
       <div class="split">
         <div class="table-pane">
+          <ng-template #serverWords>
+            <p>An add-on program that gives Claude Code extra tools, like reading GitHub or searching library docs.</p>
+            <p>A server set up in more than one place gets one row. Choose it to see each copy on the right.</p>
+          </ng-template>
+          <ng-template #runsWords>
+            <p>The projects where Claude Code starts this server when you open a session there.</p>
+            <p>
+              “Every project” means all {{ totals().projects }} projects skillcheck found. Where a project has its
+              own copy, that copy starts instead of yours; it still counts here.
+            </p>
+          </ng-template>
+          <ng-template #needsWords>
+            <p>
+              “Approve or reject” means a project’s shared setup file (.mcp.json) asks for this server. Claude Code
+              won’t start it there until you approve; rejecting stops the question.
+            </p>
+            <p>Problems and notes to review come from skillcheck’s check of how the server is set up. Open the row to read them.</p>
+          </ng-template>
+          <ng-template #costWords>
+            <p>
+              An estimate, in tokens, of how much of Claude’s working memory (its context) this server takes at the
+              start of every session in a project where it runs.
+            </p>
+            <p>It shows once you press Test connection, which starts the server one time and lists its tools.</p>
+          </ng-template>
+
           <table class="data">
             <thead>
               <tr>
-                <th scope="col">Server</th>
-                <th scope="col" class="wide">Where it's defined</th>
-                <th scope="col">Where it starts</th>
-                <th scope="col" class="wide">Notes</th>
-                <th scope="col" class="num roomy">Context at start</th>
+                <th scope="col">
+                  <span class="head">
+                    Server
+                    <sc-info-tip label="Server"><ng-container [ngTemplateOutlet]="serverWords" /></sc-info-tip>
+                  </span>
+                  <span class="head fold-head">
+                    · Needs you
+                    <sc-info-tip label="Needs you"><ng-container [ngTemplateOutlet]="needsWords" /></sc-info-tip>
+                  </span>
+                  <span class="head fold-head tight">
+                    · Context
+                    <sc-info-tip label="Context at start"><ng-container [ngTemplateOutlet]="costWords" /></sc-info-tip>
+                  </span>
+                </th>
+                <th scope="col">
+                  <span class="head">
+                    Runs in
+                    <sc-info-tip label="Runs in"><ng-container [ngTemplateOutlet]="runsWords" /></sc-info-tip>
+                  </span>
+                </th>
+                <th scope="col" class="wide">
+                  <span class="head">
+                    Needs you
+                    <sc-info-tip label="Needs you"><ng-container [ngTemplateOutlet]="needsWords" /></sc-info-tip>
+                  </span>
+                </th>
+                <th scope="col" class="num roomy">
+                  <span class="head">
+                    Context at start
+                    <sc-info-tip label="Context at start"><ng-container [ngTemplateOutlet]="costWords" /></sc-info-tip>
+                  </span>
+                </th>
               </tr>
             </thead>
             <tbody (keydown)="step($event)">
-              @for (s of shown(); track s.key) {
-                @let isSelected = s.key === selected()?.key;
-                <tr class="click" [class.selected]="isSelected" (click)="choose(s.key)">
+              @for (r of rows(); track r.group.name) {
+                @let g = r.group;
+                @let isSelected = g.name === selected()?.name;
+                <tr class="click" [class.selected]="isSelected" (click)="choose(g.name)">
                   <td>
                     <button
                       type="button"
                       class="row"
-                      [attr.data-key]="s.key"
+                      [attr.data-name]="g.name"
                       [attr.tabindex]="isSelected ? 0 : -1"
                       [attr.aria-current]="isSelected ? 'true' : null"
-                      (click)="choose(s.key)"
+                      (click)="choose(g.name)"
                     >
-                      @for (part of nameParts(s.name); track $index) {<span>{{ part }}</span><wbr />}
+                      @for (part of nameParts(g.name); track $index) {<span>{{ part }}</span><wbr />}
                     </button>
-                    <ng-template #notes>
-                      @if (waiting(s)) {
-                        <span class="waiting">Waiting for approval</span>
+                    @if (g.copies.length > 1) {
+                      <span class="copies">Set up in {{ g.copies.length }} places</span>
+                    }
+                    <ng-template #needs>
+                      @if (r.needs) {
+                        <span class="waiting">{{ r.needs }}</span>
                       }
-                      @if (s.test && s.test.status !== 'ok') {
-                        <span class="problem">Last test: {{ testWords[s.test.status] }}</span>
+                      @if (r.notes.text) {
+                        <span [class.problem]="r.notes.problems">{{ r.notes.text }}</span>
                       }
-                      <span [class.problem]="hasProblem(s)">{{ noteCount(s) }}</span>
                     </ng-template>
                     <ng-template #cost>
-                      @if (testing().has(s.key)) {
+                      @if (rowTesting(g)) {
                         Testing…
-                      } @else if (s.test?.status === 'ok') {
-                        {{ tokens(s.test!.loaded) }}
                       } @else {
-                        Not measured
+                        <span [class.problem]="r.cost.failed">{{ r.cost.text }}</span>
                       }
                     </ng-template>
                     <div class="folded notes">
-                      <span>{{ scopeLabel(s.scope) }}</span>
-                      <ng-container [ngTemplateOutlet]="notes" />
+                      <ng-container [ngTemplateOutlet]="needs" />
                       <span class="tight">Context: <ng-container [ngTemplateOutlet]="cost" /></span>
                     </div>
                   </td>
-                  <td class="wide">{{ scopeLabel(s.scope) }}</td>
-                  <td>{{ reach(s, names()) }}</td>
-                  <td class="wide notes"><ng-container [ngTemplateOutlet]="notes" /></td>
+                  <td>{{ r.runs }}</td>
+                  <td class="wide notes"><ng-container [ngTemplateOutlet]="needs" /></td>
                   <td class="num roomy"><ng-container [ngTemplateOutlet]="cost" /></td>
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="5" class="none">
+                  <td colspan="4" class="none">
                     No server name matches.
                     <button class="btn small ghost" type="button" (click)="text.set('')">
                       Clear search
@@ -167,13 +213,15 @@
         </div>
 
         <section class="detail-pane" aria-label="Server details">
-          @if (selected(); as s) {
+          @if (selected(); as g) {
             <sc-server-detail
-              [server]="s"
+              [server]="selectedCopy()!"
+              [copies]="g.copies"
               [names]="names()"
               [everywhere]="everywhere()"
               [busy]="busy()"
-              [testing]="testing().has(s.key)"
+              [testing]="testing().has(selectedCopy()!.key)"
+              (pick)="chosenCopy.set($event)"
               (ask)="ask($event)"
               (undo)="undo($event)"
               (test)="test($event)"

@@ -168,7 +168,28 @@ tr.selected td {
   overflow-wrap: break-word;
 }
 
-/* A narrow table pane keeps three columns: where it's defined and the notes fold under the name. */
+/* A column name and its (i) explanation stay on one line. */
+.head {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+/* When a column folds under the name, its name and explanation move into the Server heading. */
+.fold-head {
+  display: none;
+  margin-left: 4px;
+}
+
+.copies {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+/* A narrow table pane keeps three columns: what needs you folds under the name. */
 .folded {
   display: none;
   margin-top: 2px;
@@ -183,6 +204,10 @@ tr.selected td {
   .folded {
     display: block;
   }
+
+  .fold-head {
+    display: inline-flex;
+  }
 }
 
 .folded > span {
@@ -190,7 +215,8 @@ tr.selected td {
 }
 
 /* Narrower still, the context cost folds under the name too. */
-.folded .tight {
+.folded .tight,
+.fold-head.tight {
   display: none;
 }
 
@@ -201,6 +227,10 @@ tr.selected td {
 
   .folded .tight {
     display: block;
+  }
+
+  .fold-head.tight {
+    display: inline-flex;
   }
 }
 

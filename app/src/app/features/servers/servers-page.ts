@@ -11,11 +11,11 @@ import {
   viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { InfoTip } from '../../shared/info-tip';
 import { Engine } from '../../core/engine';
 import { EngineEvent, JobView } from '../../core/models';
 import { Notifier } from '../../core/notifier';
 import {
-  Server,
   ServerChange,
   ServerTest,
   ServerTestConfirm,
@@ -24,14 +24,20 @@ import {
 import { RunConfirmDialog } from './run-confirm-dialog';
 import { ServerAsk, ServerDetail, TestAsk } from './server-detail';
 import {
+  ServerGroup,
+  groupCost,
+  groupNotes,
+  groupServers,
+  needsYou,
+  runsIn,
+} from './server-groups';
+import {
   AttentionItem,
   batchSummary,
   problems,
   projectCost,
-  reachLine,
   reviewCount,
   nameParts,
-  scopeLabel,
   sortServers,
   testWords,
   tokenText,
@@ -49,12 +55,13 @@ type JobKind = 'switch' | 'undo' | 'probe';
 const MOVES: Readonly<Record<string, number>> = { ArrowUp: -1, ArrowDown: 1 };
 
 /**
- * Every tool (MCP) server Claude Code can start: what needs attention, a table of servers, and everything about the
- * chosen one on the right, with switches per project or everywhere (preview first, then Undo).
+ * Every MCP server Claude Code can start: what needs attention, one row per server (all its copies together),
+ * and everything about the chosen copy on the right, with switches per project or everywhere (preview first,
+ * then Undo).
  */
 @Component({
   selector: 'sc-servers-page',
-  imports: [NgTemplateOutlet, ServerDetail, SwitchDialog, RunConfirmDialog],
+  imports: [NgTemplateOutlet, InfoTip, ServerDetail, SwitchDialog, RunConfirmDialog],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './servers-page.html',
   styleUrl: './servers-page.scss',
@@ -69,7 +76,10 @@ export class ServersPage {
 
   protected readonly list = signal<ServersList | null>(null);
   protected readonly text = signal('');
+  /** The chosen row: a server name. */
   protected readonly chosen = signal('');
+  /** The chosen copy of that server, by key. */
+  protected readonly chosenCopy = signal('');
   /** The last switch that went through, for the Undo bar. */
   protected readonly lastSwitch = signal<{ text: string; changeId: string } | null>(null);
   /** Switches and undos started here and not finished yet, by job id. */
@@ -93,30 +103,42 @@ export class ServersPage {
   /** Jobs that finished before their start call replied, so the reply can still be settled. */
   private recent = new Map<string, FinishedJob>();
 
-  protected readonly reach = reachLine;
   protected readonly nameParts = nameParts;
-  protected readonly scopeLabel = scopeLabel;
   protected readonly tokens = tokenText;
-  protected readonly testWords = testWords;
 
   protected readonly names = computed(
     () => new Map((this.list()?.projects ?? []).map((p) => [p.path, p.name])),
   );
   protected readonly everywhere = computed(() => this.list()?.everywhere ?? 'everywhere');
-  private readonly sorted = computed(() => sortServers(this.list()?.servers ?? []));
+  private readonly groups = computed(() => groupServers(this.list()?.servers ?? []));
   protected readonly shown = computed(() => {
     const q = this.text().trim().toLowerCase();
-    return q ? this.sorted().filter((s) => s.name.toLowerCase().includes(q)) : this.sorted();
+    return q ? this.groups().filter((g) => g.name.toLowerCase().includes(q)) : this.groups();
   });
-  protected readonly selected = computed(
-    () => this.shown().find((s) => s.key === this.chosen()) ?? this.shown()[0] ?? null,
+  /** What each row says, worked out once per list rather than on every check. */
+  protected readonly rows = computed(() =>
+    this.shown().map((g) => ({
+      group: g,
+      runs: runsIn(g, this.names()),
+      needs: needsYou(g, this.names()),
+      notes: groupNotes(g),
+      cost: groupCost(g),
+    })),
   );
-  protected readonly attention = computed(() => problems(this.sorted(), this.names()));
-  protected readonly reviews = computed(() => reviewCount(this.sorted()));
+  protected readonly selected = computed(
+    () => this.shown().find((g) => g.name === this.chosen()) ?? this.shown()[0] ?? null,
+  );
+  /** The copy shown on the right; the row's first copy when the chosen one is gone (switched away, say). */
+  protected readonly selectedCopy = computed(() => {
+    const g = this.selected();
+    return g ? (g.copies.find((c) => c.key === this.chosenCopy()) ?? g.copies[0]) : null;
+  });
+  protected readonly attention = computed(() => problems(sortServers(this.list()?.servers ?? [])));
+  protected readonly reviews = computed(() => reviewCount(this.list()?.servers ?? []));
   protected readonly totals = computed(() => {
-    const all = this.list()?.servers ?? [];
-    const on = all.filter((s) => Object.values(s.states).includes('on')).length;
-    return { all: all.length, projects: this.list()?.projects.length ?? 0, on };
+    const all = this.groups();
+    const on = all.filter((g) => g.copies.some((c) => Object.values(c.states).includes('on')));
+    return { all: all.length, projects: this.list()?.projects.length ?? 0, on: on.length };
   });
 
   /** Projects sorted by name, for the context-total picker. */
@@ -159,40 +181,28 @@ export class ServersPage {
     }
   }
 
-  protected noteCount(s: Server): string {
-    const problem = s.notes.filter((n) => n.level === 'problem').length;
-    const review = s.notes.length - problem;
-    return [
-      problem ? `${problem} ${problem === 1 ? 'problem' : 'problems'}` : '',
-      review ? `${review} to review` : '',
-    ]
-      .filter(Boolean)
-      .join(', ');
+  /** A connection test of any copy on this row is running. */
+  protected rowTesting(g: ServerGroup): boolean {
+    const t = this.testing();
+    return g.copies.some((c) => t.has(c.key));
   }
 
-  protected hasProblem(s: Server): boolean {
-    return s.notes.some((n) => n.level === 'problem');
-  }
-
-  protected waiting(s: Server): boolean {
-    return Object.values(s.states).includes('pending');
-  }
-
-  protected choose(key: string): void {
-    this.chosen.set(key);
+  protected choose(name: string): void {
+    this.chosen.set(name);
   }
 
   /** An attention item: show its server's row, clearing a search that hides it. */
   protected goTo(item: AttentionItem): void {
-    if (!this.shown().some((s) => s.key === item.key)) this.text.set('');
-    this.chosen.set(item.key);
+    if (!this.shown().some((g) => g.name === item.name)) this.text.set('');
+    this.chosen.set(item.name);
+    this.chosenCopy.set(item.key);
     afterNextRender(() => this.focusRow(), { injector: this.injector });
   }
 
   /** Up, down, Home and End move the selection and the focus together. */
   protected step(event: KeyboardEvent): void {
     const list = this.shown();
-    const at = list.findIndex((s) => s.key === this.selected()?.key);
+    const at = list.findIndex((g) => g.name === this.selected()?.name);
     const target =
       event.key === 'Home'
         ? 0
@@ -203,16 +213,16 @@ export class ServersPage {
             : -1;
     if (target < 0 || !list[target]) return;
     event.preventDefault();
-    this.chosen.set(list[target].key);
+    this.chosen.set(list[target].name);
     this.focusRow();
   }
 
   /** Focus the selected row's button, e.g. when the button that opened the dialog is gone. */
   protected focusRow(): void {
-    const key = this.selected()?.key;
-    if (!key) return;
+    const name = this.selected()?.name;
+    if (name === undefined) return;
     const row = this.host.nativeElement.querySelector<HTMLElement>(
-      `[data-key="${CSS.escape(key)}"]`,
+      `[data-name="${CSS.escape(name)}"]`,
     );
     row?.focus();
     row?.scrollIntoView({ block: 'nearest' });
@@ -220,8 +230,9 @@ export class ServersPage {
 
   protected ask(a: ServerAsk): void {
     if (this.busy()) return;
-    // Pin the selection, so a re-sort after the switch keeps this server in the detail pane.
-    this.chosen.set(a.server.key);
+    // Pin the selection, so a re-sort after the switch keeps this copy in the detail pane.
+    this.chosen.set(a.server.name);
+    this.chosenCopy.set(a.server.key);
     this.dialog().open(a);
   }
 

@@ -9,12 +9,12 @@ import {
   reachLine,
   rowAction,
   nameParts,
-  scopeLabel,
   stateWords,
   testWords,
   tokenText,
   transportWords,
 } from './server-words';
+import { copyLabel } from './server-groups';
 
 /** A request to open the switch dialog; the dialog keeps its own copy of the server. */
 export interface ServerAsk {
@@ -47,6 +47,8 @@ const ACTION_LABEL: Readonly<Record<ServerAction, string>> = {
 })
 export class ServerDetail {
   readonly server = input.required<Server>();
+  /** Every copy of this server, the shown one included; a picker appears when there is more than one. */
+  readonly copies = input<readonly Server[]>([]);
   readonly names = input.required<ProjectNames>();
   readonly everywhere = input.required<string>();
   readonly busy = input(false);
@@ -55,10 +57,13 @@ export class ServerDetail {
   readonly ask = output<ServerAsk>();
   readonly undo = output<string>();
   readonly test = output<TestAsk>();
+  /** The key of the copy to show instead. */
+  readonly pick = output<string>();
 
   protected readonly labels = ACTION_LABEL;
   protected readonly nameParts = nameParts;
-  protected readonly scopeLabel = scopeLabel;
+  protected readonly copyLabel = copyLabel;
+  protected readonly reachLine = reachLine;
   protected readonly transportWords = transportWords;
   protected readonly testWords = testWords;
   protected readonly tokens = tokenText;

@@ -1,0 +1,207 @@
+import { describe, expect, it } from 'vitest';
+import { Server, ServerState, ServerTest } from '../../core/server-models';
+import { copyLabel, groupCost, groupNotes, groupServers, needsYou, runsIn } from './server-groups';
+
+const A = 'C:\\code\\alpha';
+const B = 'C:\\code\\beta';
+const C = 'C:\\code\\gamma';
+const D = 'C:\\code\\delta';
+const NAMES = new Map([
+  [A, 'alpha'],
+  [B, 'beta'],
+  [C, 'gamma'],
+  [D, 'delta'],
+]);
+
+function server(over: Partial<Server> = {}): Server {
+  return {
+    key: 'user:github',
+    name: 'github',
+    scope: 'user',
+    plugin: null,
+    project: null,
+    source: 'C:\\Users\\me\\.claude.json',
+    transport: 'stdio',
+    command: 'npx',
+    args: [],
+    url: '',
+    env_names: [],
+    header_names: [],
+    always_load: false,
+    states: {},
+    notes: [],
+    changes: [],
+    test: null,
+    ...over,
+  };
+}
+
+function tested(over: Partial<ServerTest> = {}): ServerTest {
+  return {
+    status: 'ok',
+    latency_ms: 90,
+    error: '',
+    server_name: 'github',
+    server_version: '1.0.0',
+    protocol_version: '2025-06-18',
+    tools: [],
+    at_start: 300,
+    all_tools: 2000,
+    loaded: 1200,
+    at: '2026-12-15T10:00:00Z',
+    ...over,
+  };
+}
+
+function all(state: ServerState, ...except: [string, ServerState][]): Record<string, ServerState> {
+  return {
+    ...Object.fromEntries([A, B, C, D].map((p) => [p, state])),
+    ...Object.fromEntries(except),
+  };
+}
+
+const user = (over: Partial<Server> = {}) => server({ states: all('on'), ...over });
+const local = (path: string, state: ServerState, over: Partial<Server> = {}) =>
+  server({
+    key: `local:${path}:github`,
+    scope: 'local',
+    project: path,
+    states: { [path]: state },
+    ...over,
+  });
+const shared = (path: string, state: ServerState, over: Partial<Server> = {}) =>
+  server({
+    key: `project:${path}:github`,
+    scope: 'project',
+    project: path,
+    states: { [path]: state },
+    ...over,
+  });
+
+describe('groupServers', () => {
+  it('should put every copy with the same name on one row', () => {
+    const groups = groupServers([
+      user(),
+      local(A, 'on'),
+      server({ key: 'user:context7', name: 'context7', states: all('on') }),
+      shared(B, 'pending'),
+    ]);
+    expect(groups.map((g) => [g.name, g.copies.length])).toEqual([
+      ['github', 3],
+      ['context7', 1],
+    ]);
+  });
+
+  it('should sort rows by their most urgent copy, then by name', () => {
+    const groups = groupServers([
+      server({ key: 'user:a', name: 'a', states: all('on') }),
+      server({ key: 'user:z', name: 'z', states: all('on') }),
+      server({
+        key: 'project:z',
+        name: 'z',
+        scope: 'project',
+        project: A,
+        states: { [A]: 'pending' },
+      }),
+      server({ key: 'user:m', name: 'm', test: tested({ status: 'failed' }) }),
+    ]);
+    expect(groups.map((g) => g.name)).toEqual(['m', 'z', 'a']);
+  });
+
+  it('should list a row’s copies most urgent first, then the one on in the most projects', () => {
+    const [group] = groupServers([local(A, 'on'), user(), shared(B, 'pending')]);
+    expect(group.copies.map((c) => c.scope)).toEqual(['project', 'user', 'local']);
+  });
+});
+
+describe('runsIn', () => {
+  it('should say every project when a local copy wins in one project and yours runs in the rest', () => {
+    const [group] = groupServers([user({ states: all('on', [A, 'shadowed']) }), local(A, 'on')]);
+    expect(runsIn(group, NAMES)).toBe('Every project');
+  });
+
+  it('should not say every project when yours is turned off in one', () => {
+    const [group] = groupServers([user({ states: all('on', [A, 'off']) })]);
+    expect(runsIn(group, NAMES)).toBe('3 of 4 projects');
+  });
+
+  it('should name the projects when it runs in one or two', () => {
+    expect(runsIn(groupServers([local(B, 'on')])[0], NAMES)).toBe('beta');
+    expect(runsIn(groupServers([local(B, 'on'), shared(A, 'on')])[0], NAMES)).toBe(
+      'alpha and beta',
+    );
+  });
+
+  it('should say nowhere when no copy runs anywhere', () => {
+    const [group] = groupServers([shared(A, 'pending'), shared(B, 'pending')]);
+    expect(runsIn(group, NAMES)).toBe('Nowhere');
+  });
+
+  it('should say why when the only reason is that its plugin is off', () => {
+    const [group] = groupServers([
+      server({ key: 'plugin:x:github', scope: 'plugin', plugin: 'x', states: all('plugin_off') }),
+    ]);
+    expect(runsIn(group, NAMES)).toBe('Nowhere: its plugin is off');
+  });
+});
+
+describe('needsYou', () => {
+  it('should ask for nothing when no project is waiting for approval', () => {
+    expect(needsYou(groupServers([user()])[0], NAMES)).toBe('');
+  });
+
+  it('should name the one project waiting for approval', () => {
+    expect(needsYou(groupServers([user(), shared(C, 'pending')])[0], NAMES)).toBe(
+      'Approve or reject in gamma',
+    );
+  });
+
+  it('should count projects when more than one is waiting', () => {
+    const [group] = groupServers([shared(A, 'pending'), shared(B, 'pending')]);
+    expect(needsYou(group, NAMES)).toBe('Approve or reject in 2 projects');
+  });
+});
+
+describe('groupNotes', () => {
+  it('should count problems, failed tests and review notes across every copy', () => {
+    const [group] = groupServers([
+      user({ notes: [{ level: 'review', code: 'unpinned_package', text: '' }] }),
+      local(A, 'on', {
+        notes: [{ level: 'problem', code: 'secret_in_config', text: '' }],
+        test: tested({ status: 'timed_out' }),
+      }),
+    ]);
+    expect(groupNotes(group)).toEqual({ problems: 2, reviews: 1, text: '2 problems, 1 to review' });
+  });
+
+  it('should be empty for a clean server', () => {
+    expect(groupNotes(groupServers([user()])[0]).text).toBe('');
+  });
+});
+
+describe('groupCost', () => {
+  it('should show the measured cost of a copy whose test worked', () => {
+    const [group] = groupServers([user(), local(A, 'on', { test: tested({ loaded: 850 }) })]);
+    expect(groupCost(group)).toEqual({ text: '~850 tokens', failed: false });
+  });
+
+  it('should say the test failed when no copy has a working test', () => {
+    const [group] = groupServers([user({ test: tested({ status: 'failed' }) })]);
+    expect(groupCost(group)).toEqual({ text: 'Test failed', failed: true });
+  });
+
+  it('should say it is not tested yet when no copy was tested', () => {
+    expect(groupCost(groupServers([user()])[0])).toEqual({ text: 'Not tested yet', failed: false });
+  });
+});
+
+describe('copyLabel', () => {
+  it('should say where each copy is set up in plain words', () => {
+    expect(copyLabel(user(), NAMES)).toBe('Yours, for every project');
+    expect(copyLabel(local(A, 'on'), NAMES)).toBe('Just for alpha, on this PC');
+    expect(copyLabel(shared(B, 'pending'), NAMES)).toBe('Shared in beta’s .mcp.json');
+    expect(copyLabel(server({ scope: 'plugin', plugin: 'desktop-commander' }), NAMES)).toBe(
+      'From the desktop-commander plugin',
+    );
+  });
+});

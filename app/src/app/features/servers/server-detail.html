@@ -2,8 +2,25 @@
 
 <header class="head">
   <h2>@for (part of nameParts(s.name); track $index) {<span>{{ part }}</span><wbr />}</h2>
+  @if (copies().length > 1) {
+    <fieldset class="copies">
+      <legend>Set up in {{ copies().length }} places. Showing:</legend>
+      @for (c of copies(); track c.key) {
+        <label class="copy" [class.chosen]="c.key === s.key">
+          <input
+            type="radio"
+            name="server-copy"
+            [checked]="c.key === s.key"
+            (change)="pick.emit(c.key)"
+          />
+          <span class="where">{{ copyLabel(c, names()) }}</span>
+          <span class="starts">{{ reachLine(c, names()) }}</span>
+        </label>
+      }
+    </fieldset>
+  }
   <div class="tags">
-    <span class="tag">{{ scopeLabel(s.scope) }}</span>
+    <span class="tag">{{ copyLabel(s, names()) }}</span>
     <span class="tag"
       >{{ s.transport === 'stdio' ? 'Program' : 'Web address' }} · {{ s.transport }}</span
     >
@@ -94,7 +111,7 @@
   <div class="wide">
     <dt>Where it's defined</dt>
     <dd>
-      {{ scopeLabel(s.scope) }}
+      {{ copyLabel(s, names()) }}
       <span class="mono wrap block">{{ s.source }}</span>
     </dd>
   </div>

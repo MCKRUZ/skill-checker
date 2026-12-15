@@ -9,7 +9,6 @@ import {
   reachLine,
   reviewCount,
   rowAction,
-  scopeLabel,
   sortServers,
   stateWords,
   testWords,
@@ -145,28 +144,19 @@ describe('reachLine', () => {
 });
 
 describe('problems', () => {
-  it('should list every problem note and every project waiting for approval, keyed by server', () => {
-    const list = problems(
-      [
-        server({
-          key: 'k1',
-          notes: [
-            { level: 'problem', code: 'secret_in_config', text: 'A token sits in the file' },
-            { level: 'review', code: 'plain_http', text: 'Plain http' },
-          ],
-        }),
-        server({ key: 'k2', name: 'db', states: states('pending', 'on', 'pending') }),
-        server({ key: 'k3' }),
-      ],
-      NAMES,
-    );
-    expect(list.map((p) => [p.key, p.kind, p.project])).toEqual([
-      ['k1', 'problem', null],
-      ['k2', 'pending', A],
-      ['k2', 'pending', C],
+  it('should list every problem note, keyed by server, and leave waiting approvals to their own column', () => {
+    const list = problems([
+      server({
+        key: 'k1',
+        notes: [
+          { level: 'problem', code: 'secret_in_config', text: 'A token sits in the file' },
+          { level: 'review', code: 'plain_http', text: 'Plain http' },
+        ],
+      }),
+      server({ key: 'k2', name: 'db', states: states('pending', 'on', 'pending') }),
+      server({ key: 'k3' }),
     ]);
-    expect(list[0].text).toBe('A token sits in the file');
-    expect(list[1].text).toBe('Waiting for your approval in alpha');
+    expect(list).toEqual([{ key: 'k1', name: 'files', text: 'A token sits in the file' }]);
   });
 });
 
@@ -207,14 +197,7 @@ describe('sortServers', () => {
   });
 });
 
-describe('scopeLabel and transportWords', () => {
-  it('should say where a server is defined in plain words', () => {
-    expect(scopeLabel('user')).toBe('Every project');
-    expect(scopeLabel('local')).toBe('One project, this PC');
-    expect(scopeLabel('project')).toBe('One project, shared');
-    expect(scopeLabel('plugin')).toBe('From a plugin');
-  });
-
+describe('transportWords', () => {
   it('should say what the transport does before its technical name', () => {
     expect(transportWords('stdio')).toBe('Runs a program on this PC (stdio)');
     expect(transportWords('http')).toBe('Talks to a web address (HTTP)');
@@ -346,15 +329,12 @@ describe('projectCost', () => {
 
 describe('problems from connection tests', () => {
   it('should list a server whose last test did not work, but not one that works', () => {
-    const list = problems(
-      [
-        server({ key: 'bad', test: tested({ status: 'needs_sign_in' }) }),
-        server({ key: 'good', test: tested() }),
-      ],
-      NAMES,
-    );
-    expect(list.map((p) => [p.key, p.kind, p.text])).toEqual([
-      ['bad', 'problem', 'Last connection test: Needs you to sign in'],
+    const list = problems([
+      server({ key: 'bad', test: tested({ status: 'needs_sign_in' }) }),
+      server({ key: 'good', test: tested() }),
+    ]);
+    expect(list.map((p) => [p.key, p.text])).toEqual([
+      ['bad', 'Last connection test: Needs you to sign in'],
     ]);
   });
 

@@ -2,7 +2,6 @@ import {
   Server,
   ServerAction,
   ServerChange,
-  ServerScope,
   ServerState,
   ServerTestStatus,
   ServerTransport,
@@ -91,47 +90,21 @@ export function rowAction(server: Server, path: string, state: ServerState): Ser
   return own && (state === 'pending' || state === 'rejected') ? 'approve' : null;
 }
 
-/** One line in the NEEDS ATTENTION box. */
+/** One line in the NEEDS ATTENTION box: a real problem, never a waiting approval (that has its own column). */
 export interface AttentionItem {
   readonly key: string;
   readonly name: string;
-  readonly kind: 'problem' | 'pending';
   readonly text: string;
-  /** The project waiting for approval; null for a problem note. */
-  readonly project: string | null;
 }
 
-export function problems(servers: readonly Server[], names: ProjectNames): AttentionItem[] {
+export function problems(servers: readonly Server[]): AttentionItem[] {
   return servers.flatMap((s) => [
     ...s.notes
       .filter((n) => n.level === 'problem')
-      .map((n) => ({
-        key: s.key,
-        name: s.name,
-        kind: 'problem' as const,
-        text: n.text,
-        project: null,
-      })),
+      .map((n) => ({ key: s.key, name: s.name, text: n.text })),
     ...(s.test && s.test.status !== 'ok'
-      ? [
-          {
-            key: s.key,
-            name: s.name,
-            kind: 'problem' as const,
-            text: `Last connection test: ${testWords[s.test.status]}`,
-            project: null,
-          },
-        ]
+      ? [{ key: s.key, name: s.name, text: `Last connection test: ${testWords[s.test.status]}` }]
       : []),
-    ...Object.entries(s.states)
-      .filter(([, state]) => state === 'pending')
-      .map(([path]) => ({
-        key: s.key,
-        name: s.name,
-        kind: 'pending' as const,
-        text: `${stateWords.pending} in ${projectName(path, names)}`,
-        project: path,
-      })),
   ]);
 }
 
@@ -139,7 +112,8 @@ export function reviewCount(servers: readonly Server[]): number {
   return servers.reduce((n, s) => n + s.notes.filter((x) => x.level === 'review').length, 0);
 }
 
-function rank(s: Server): number {
+/** How urgent a server is: 0 problem, 1 waiting for approval, 2 review notes, 3 nothing. */
+export function rank(s: Server): number {
   if (testFailed(s) || s.notes.some((n) => n.level === 'problem')) return 0;
   if (Object.values(s.states).includes('pending')) return 1;
   if (s.notes.some((n) => n.level === 'review')) return 2;
@@ -151,17 +125,6 @@ export function sortServers(servers: readonly Server[]): Server[] {
   return [...servers].sort(
     (a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name) || a.key.localeCompare(b.key),
   );
-}
-
-const SCOPE_LABEL: Readonly<Record<ServerScope, string>> = {
-  user: 'Every project',
-  local: 'One project, this PC',
-  project: 'One project, shared',
-  plugin: 'From a plugin',
-};
-
-export function scopeLabel(scope: ServerScope): string {
-  return SCOPE_LABEL[scope];
 }
 
 const TRANSPORT_WORDS: Readonly<Record<ServerTransport, string>> = {

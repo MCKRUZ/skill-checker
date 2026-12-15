@@ -71,6 +71,7 @@ class FakeEngine {
   handlers: ((e: EngineEvent) => void)[] = [];
   lists = 0;
   testReply: unknown = null;
+  list: ServersList = LIST;
   tests: Record<string, unknown>[] = [];
 
   on(handler: (e: EngineEvent) => void): () => void {
@@ -84,7 +85,7 @@ class FakeEngine {
       this.tests = [...this.tests, params];
       return Promise.resolve(this.testReply as T);
     }
-    return Promise.resolve((method === 'servers.list' ? LIST : job('running')) as T);
+    return Promise.resolve((method === 'servers.list' ? this.list : job('running')) as T);
   }
 
   emit(event: string, data: Record<string, unknown>): void {
@@ -105,8 +106,9 @@ interface Rig {
   text(): string;
 }
 
-async function setup(): Promise<Rig> {
+async function setup(list: ServersList = LIST): Promise<Rig> {
   const engine = new FakeEngine();
+  engine.list = list;
   TestBed.configureTestingModule({ providers: [{ provide: Engine, useValue: engine }] });
   const fixture = TestBed.createComponent(ServersPage);
   await fixture.whenStable();
@@ -260,5 +262,54 @@ describe('ServersPage', () => {
 
     expect(engine.tests).toEqual([{ key: SERVER.key }]);
     expect(text()).toContain('Testing…');
+  });
+
+  describe('a server set up in more than one place', () => {
+    const LOCAL: Server = {
+      ...SERVER,
+      key: `local:${A}:files`,
+      scope: 'local',
+      project: A,
+      states: { [A]: 'on' },
+    };
+    const TWO: ServersList = { ...LIST, servers: [{ ...SERVER, states: { [A]: 'shadowed' } }, LOCAL] };
+
+    function detailTag(rig: Rig): string {
+      rig.fixture.detectChanges();
+      const el = rig.fixture.nativeElement as HTMLElement;
+      return el.querySelector('sc-server-detail .tags .tag')?.textContent?.trim() ?? '';
+    }
+
+    function radios(rig: Rig): HTMLInputElement[] {
+      rig.fixture.detectChanges();
+      return [...(rig.fixture.nativeElement as HTMLElement).querySelectorAll<HTMLInputElement>(
+        'sc-server-detail input[type="radio"]',
+      )];
+    }
+
+    it('should show it on one row and count it once in the heading', async () => {
+      const rig = await setup(TWO);
+      rig.fixture.detectChanges();
+      const rows = (rig.fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr');
+      expect(rows.length).toBe(1);
+      expect(rig.text()).toContain('Set up in 2 places');
+      expect(rig.text()).toMatch(/1\s+server\s+across 1\s+project;/);
+    });
+
+    it('should switch the detail pane between its copies', async () => {
+      const rig = await setup(TWO);
+      expect(detailTag(rig)).toBe('Just for alpha, on this PC');
+      expect(radios(rig).map((r) => r.checked)).toEqual([true, false]);
+      radios(rig)[1].click();
+      expect(detailTag(rig)).toBe('Yours, for every project');
+    });
+
+    it('should keep the chosen copy when the servers are read again', async () => {
+      const rig = await setup(TWO);
+      radios(rig)[1].click();
+      rig.engine.emit('servers.changed', { key: SERVER.key });
+      await rig.fixture.whenStable();
+      expect(detailTag(rig)).toBe('Yours, for every project');
+    });
   });
 });
