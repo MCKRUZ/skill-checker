@@ -178,7 +178,7 @@ class Sink:
 
 
 class ServersRequestTest(unittest.TestCase):
-    """What the Tool servers page gets from the engine's request table."""
+    """What the MCP servers page gets from the engine's request table."""
 
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp())

@@ -144,7 +144,7 @@ export class ServersPage {
     try {
       this.list.set(await this.engine.call<ServersList>('servers.list'));
     } catch (e) {
-      this.notify.error('Could not list your tool servers', e);
+      this.notify.error('Could not list your MCP servers', e);
     }
   }
 

@@ -1,4 +1,4 @@
-"""The engine's tool (MCP) server requests: the Tool servers page's list, switches with preview, apply and undo,
+"""The engine's MCP server requests: the MCP servers page's list, switches with preview, apply and undo,
 and Test connection. Only Test connection starts a server, as a job, and a project's server Matt hasn't approved
 runs only after he has seen and confirmed the exact command. Env and header values never leave the engine, and
 secrets spotted in a command line or address are masked before anything is sent, in error text too."""
@@ -83,7 +83,7 @@ class McpApi:
         inv = mcp_servers.inventory(self.home)
         server = next((s for s in inv.servers if s.key == key), None)
         if server is None:
-            raise ApiError("That tool server isn't in Claude Code's config any more.")
+            raise ApiError("That MCP server isn't in Claude Code's config any more.")
         shown = mcp_risks.masked(server.public())
         runs = shown["url"] or " ".join([shown["command"] or "", *shown["args"]]).strip()
         unapproved = server.scope == "project" and server.project is not None and inv.state(

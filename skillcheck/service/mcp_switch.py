@@ -68,7 +68,7 @@ class McpSwitch:
         inv = m.inventory(self.home)
         server = next((s for s in inv.servers if s.key == key), None)
         if server is None:
-            raise ApiError("That tool server isn't in Claude Code's config any more.")
+            raise ApiError("That MCP server isn't in Claude Code's config any more.")
         if action in ("on", "off"):
             edits, rows, notes = self._turn(inv, server, action, scope)
         else:

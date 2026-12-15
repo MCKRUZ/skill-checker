@@ -132,7 +132,7 @@
     <div>
       <dt>Context per session</dt>
       <dd
-        title="Claude Code lists every skill, command and agent by name and description in each session. Estimated at four characters a token; tool servers add their own tool lists on top."
+        title="Claude Code lists every skill, command and agent by name and description in each session. Estimated at four characters a token; MCP servers add their own tool lists on top."
       >
         About {{ info.context_tokens | number }} tokens{{ p.on ? '' : ' when on' }}
       </dd>
@@ -313,7 +313,7 @@
       }
       @if (info.servers.length) {
         <div class="group">
-          <h4>Tool servers</h4>
+          <h4>MCP servers</h4>
           <ul>
             @for (s of info.servers; track s.name) {
               <li>

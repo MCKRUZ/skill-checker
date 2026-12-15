@@ -1,4 +1,4 @@
-"""Notes about a tool server's own config: secrets written in plain sight (a problem: anyone who reads the file
+"""Notes about an MCP server's own config: secrets written in plain sight (a problem: anyone who reads the file
 or a screenshot has them), packages that update themselves on every start, and plain-http remote servers (review
 notes). The app also never shows a secret it spots: it is masked wherever the command or URL is displayed."""
 import unittest

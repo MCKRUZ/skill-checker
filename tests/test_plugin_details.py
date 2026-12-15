@@ -1,5 +1,5 @@
 """What the Plugins page shows about each plugin, read from its own files: what it is, where it came from, and
-everything it adds to Claude Code (skills, commands, agents, hooks, tool servers). Reads a fake home only."""
+everything it adds to Claude Code (skills, commands, agents, hooks, MCP servers). Reads a fake home only."""
 import json
 import tempfile
 import unittest

@@ -30,7 +30,7 @@ export const routes: Routes = [
   },
   {
     path: 'servers',
-    title: 'Tool servers · skillcheck',
+    title: 'MCP servers · skillcheck',
     loadComponent: () => import('./features/servers/servers-page').then((m) => m.ServersPage),
   },
   {

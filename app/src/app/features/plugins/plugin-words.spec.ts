@@ -203,7 +203,7 @@ describe('plugin words', () => {
         servers: [{ name: 'db', runs: 'npx db' }],
       },
     );
-    expect(partsLine(p)).toBe('2 skills · 1 hook · 1 tool server');
+    expect(partsLine(p)).toBe('2 skills · 1 hook · 1 MCP server');
     expect(webLink('https://example.com')).toBe('https://example.com');
     expect(webLink('javascript:alert(1)')).toBe('');
   });

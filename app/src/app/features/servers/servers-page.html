@@ -1,11 +1,11 @@
 <div class="page">
   <div class="page-head">
     <div class="grow">
-      <h1>Tool servers</h1>
+      <h1>MCP servers</h1>
       @if (list()) {
         @let t = totals();
         <p>
-          Tool servers give Claude Code extra tools. {{ t.all }} servers across
+          Add-on programs that give Claude Code extra tools. {{ t.all }} servers across
           {{ t.projects }} projects; {{ t.on }} start in at least one project.
         </p>
         @if (costProject(); as cp) {
@@ -32,7 +32,7 @@
           </p>
         }
       } @else {
-        <p>Reading Claude Code's tool servers…</p>
+        <p>Reading Claude Code's MCP servers…</p>
       }
     </div>
     <input
@@ -92,7 +92,7 @@
 
     @if (!l.servers.length) {
       <div class="card empty">
-        Claude Code has no tool servers set up. Add one with
+        Claude Code has no MCP servers set up. Add one with
         <span class="mono">claude mcp add</span>; it appears here on the next visit.
       </div>
     } @else {

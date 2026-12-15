@@ -1,4 +1,4 @@
-"""Notes about one tool server's own config, in two levels:
+"""Notes about one MCP server's own config, in two levels:
 
   * problem: needs Matt's attention now. A secret written in the command line or URL (anyone who reads the config
     file, a screenshot or a shared repo has it). Env values are where secrets belong, so they are not flagged.

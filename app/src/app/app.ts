@@ -43,7 +43,7 @@ export class App {
     { path: '/discover', label: 'Find & import', icon: ICONS.find },
     { path: '/installed', label: 'Installed', icon: ICONS.installed },
     { path: '/plugins', label: 'Plugins', icon: ICONS.plugins },
-    { path: '/servers', label: 'Tool servers', icon: ICONS.servers },
+    { path: '/servers', label: 'MCP servers', icon: ICONS.servers },
     { path: '/tools', label: 'Tools', icon: ICONS.tools },
     { path: '/recipes', label: 'Tool recipes', icon: ICONS.recipes },
     { path: '/settings', label: 'Settings', icon: ICONS.settings },

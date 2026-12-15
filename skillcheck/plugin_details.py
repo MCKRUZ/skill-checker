@@ -168,6 +168,6 @@ def details(plugin: Plugin, home: Path) -> dict:
         "servers": _servers(plugin.install, manifest),
         "settings": _settings(manifest),
         # Claude Code lists every skill, command and agent by name and description in each session; about four
-        # characters to a token. Tool servers add their own tool lists, which only a running server reports.
+        # characters to a token. MCP servers add their own tool lists, which only a running server reports.
         "context_tokens": round(sum(len(x["name"]) + len(x["description"]) for x in listed) / 4),
     }

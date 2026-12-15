@@ -184,7 +184,7 @@ export function sortPlugins(
   return [...list].sort((a, b) => key[sort](a, b) || byName(a, b));
 }
 
-/** "12 skills · 3 hooks · 1 tool server", leaving out what it doesn't add. */
+/** "12 skills · 3 hooks · 1 MCP server", leaving out what it doesn't add. */
 export function partsLine(p: PluginInfo): string {
   const d = p.details;
   const n = (count: number, one: string, many = `${one}s`) =>
@@ -195,7 +195,7 @@ export function partsLine(p: PluginInfo): string {
     n(d.agents.length, 'agent'),
     n(d.hooks.length, 'hook'),
     d.mod ? 'interface mod' : '',
-    n(d.servers.length, 'tool server'),
+    n(d.servers.length, 'MCP server'),
   ]
     .filter(Boolean)
     .join(' · ');

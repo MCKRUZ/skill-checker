@@ -37,7 +37,7 @@ const ACTION_LABEL: Readonly<Record<ServerAction, string>> = {
   reject: 'Reject…',
 };
 
-/** Everything about one tool server, as a datasheet, with its switches and history. */
+/** Everything about one MCP server, as a datasheet, with its switches and history. */
 @Component({
   selector: 'sc-server-detail',
   imports: [DatePipe],
