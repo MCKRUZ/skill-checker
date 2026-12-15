@@ -17,3 +17,4 @@ app/src-tauri/binaries/
 # Local
 *.log
 .DS_Store
+.repo-harvest/
