@@ -541,3 +541,7 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   Checks: Python 400 tests OK; Angular 33 files, 408 tests; build clean; browser light 1280 and dark 1024: no
   overflow, no text under 12 px, contrast at least 4.9 once colours settle; showing all 1,246 rules of the
   biggest file works. Nothing was added or removed in real files.
+  Fixed after review: adding a rule to a list that exists but is empty (`"ask": []`) was refused as "changed
+  outside skillcheck", because the empty list was sent as no list; 3 of the 34 real files have one. Test first,
+  then the fix; Undo puts the empty list back. Contrast re-measured over the whole page after colours settled:
+  light 1280 lowest 4.90 (282 texts), dark 1024 lowest 5.14 (211 texts).
