@@ -10,10 +10,14 @@ import { loadNav, saveNav, toggled } from './layout/nav';
 /** Stands in for the engine: up, and every call answers with nothing. */
 class FakeEngine {
   readonly state = signal<'up'>('up');
+  readonly calls: string[] = [];
+  constructor(private readonly replies: Record<string, unknown> = {}) {}
   on(_handler: (e: EngineEvent) => void): () => void {
     return () => undefined;
   }
   call<T>(method: string): Promise<T> {
+    this.calls.push(method);
+    if (method in this.replies) return Promise.resolve(this.replies[method] as T);
     return Promise.resolve((method.endsWith('.list') ? [] : null) as T);
   }
   restart(): Promise<void> {
@@ -24,7 +28,7 @@ class FakeEngine {
 @Component({ template: '' })
 class Blank {}
 
-async function setup(at = '/skills') {
+async function setup(at = '/skills', engine = new FakeEngine()) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([
@@ -32,7 +36,7 @@ async function setup(at = '/skills') {
         { path: 'tools', component: Blank },
         { path: 'workflow', component: Blank },
       ]),
-      { provide: Engine, useValue: new FakeEngine() },
+      { provide: Engine, useValue: engine },
     ],
   });
   const fixture = TestBed.createComponent(App);
@@ -63,7 +67,7 @@ describe('the sidebar', () => {
   it('should list the pages in named groups', async () => {
     const { el, links } = await setup();
     const heads = [...el().querySelectorAll('.group-head')].map((h) => h.textContent!.trim());
-    expect(heads).toEqual(['Core', 'Claude Code', 'Checking']);
+    expect(heads).toEqual(['Core', 'Claude Code', 'Checking', 'Insights']);
     expect(links()).toEqual([
       'Overview',
       'Projects',
@@ -80,6 +84,7 @@ describe('the sidebar', () => {
       'Profiles',
       'Tools',
       'Tool recipes',
+      'Usage',
     ]);
   });
 
@@ -95,9 +100,10 @@ describe('the sidebar', () => {
       'Skills',
       'Tools',
       'Tool recipes',
+      'Usage',
     ]);
     await click(head('Checking'));
-    expect(links()).toEqual(['Overview', 'Projects', 'Workflow', 'Find & import', 'Skills']);
+    expect(links()).toEqual(['Overview', 'Projects', 'Workflow', 'Find & import', 'Skills', 'Usage']);
   });
 
   it('should fold to icons with their names kept for screen readers, and remember it', async () => {
@@ -129,6 +135,7 @@ describe('the sidebar', () => {
       'Plugins',
       'MCP servers',
       'Profiles',
+      'Usage',
     ]);
   });
 });
@@ -146,5 +153,24 @@ describe('nav memory', () => {
   it('should open a closed group and close an open one', () => {
     expect(toggled(['core'], 'core')).toEqual([]);
     expect(toggled([], 'core')).toEqual(['core']);
+  });
+
+  it("should show the last 30 days at API prices beside Usage, and read what is new once the logs were read", async () => {
+    const engine = new FakeEngine({
+      'tokens.badge': { read: true, cost: 1769.65, tokens: 4_600_000_000, unpriced: 0 },
+      'tokens.scan': { id: 'job_1', kind: 'token-scan', status: 'running' },
+    });
+    const { el } = await setup('/skills', engine);
+    const total = el().querySelector('a.nav[href="/usage"] .count')!;
+    expect(total.textContent!.trim()).toBe('$1.8K');
+    expect(total.getAttribute('title')).toBe("$1,770 in the last 30 days at Claude's API prices");
+    expect(engine.calls).toContain('tokens.scan');
+  });
+
+  it('should not start the first read of the logs by itself', async () => {
+    const engine = new FakeEngine({ 'tokens.badge': { read: false, cost: 0, tokens: 0, unpriced: 0 } });
+    const { el } = await setup('/skills', engine);
+    expect(el().querySelector('a.nav[href="/usage"] .count')).toBeNull();
+    expect(engine.calls).not.toContain('tokens.scan');
   });
 });

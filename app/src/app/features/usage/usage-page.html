@@ -1,0 +1,97 @@
+<div class="page">
+  <div class="page-head">
+    <div class="grow">
+      <h1>Usage</h1>
+      <p>
+        The tokens of every reply Claude wrote in Claude Code, read from its session logs, and what
+        they would cost at Claude's API prices. A subscription costs what its plan costs, whatever
+        these figures say.
+      </p>
+    </div>
+  </div>
+
+  @if (state(); as s) {
+    @if (!s.last_scan) {
+      <div class="card first">
+        <h2>Read Claude Code's logs</h2>
+        <p>
+          Claude Code keeps {{ s.logs.toLocaleString('en-US') }} session logs on this computer,
+          {{ bytesText(s.bytes) }} in all. Reading them the first time takes a few minutes. It runs
+          in the background at low priority, so you can keep working, and it can be stopped from
+          Activity; what was read is kept. After that, each start of skillcheck reads only what is
+          new.
+        </p>
+        <p class="faint">
+          Only token counts, models, times and session names are kept, never what was said.
+        </p>
+        @if (tokens.reading()) {
+          <p class="progress" role="status">
+            <span class="spinner" aria-hidden="true"></span>{{ tokens.progress() || 'Reading…' }}
+          </p>
+        } @else {
+          <button type="button" class="btn primary" (click)="read()">Read the logs</button>
+        }
+      </div>
+    } @else {
+      <div class="controls">
+        <div class="segmented" role="group" aria-label="Show">
+          @for (v of views; track v.id) {
+            <button type="button" [attr.aria-pressed]="view() === v.id" (click)="show(v.id)">
+              {{ v.label }}
+            </button>
+          }
+        </div>
+        <div class="segmented" role="group" aria-label="Over">
+          @for (r of ranges; track r.days) {
+            <button
+              type="button"
+              [attr.aria-pressed]="days() === r.days"
+              (click)="days.set(r.days)"
+            >
+              {{ r.label }}
+            </button>
+          }
+        </div>
+        <span class="grow"></span>
+        @if (tokens.reading()) {
+          <span class="faint progress" role="status">
+            <span class="spinner" aria-hidden="true"></span
+            >{{ tokens.progress() || 'Reading new replies…' }}
+          </span>
+        } @else {
+          <span class="faint">Read {{ whenText(s.last_scan) }}</span>
+          <button type="button" class="btn small" (click)="read()">Read new replies</button>
+        }
+      </div>
+
+      @switch (view()) {
+        @case ('activity') {
+          <sc-usage-activity [days]="days()" [revision]="tokens.changed()" />
+        }
+        @case ('sessions') {
+          <sc-usage-sessions
+            [days]="days()"
+            [revision]="tokens.changed()"
+            [project]="project()"
+            (clearProject)="project.set(null)"
+          />
+        }
+        @case ('projects') {
+          <sc-usage-projects
+            [days]="days()"
+            [revision]="tokens.changed()"
+            (pick)="sessionsOf($event)"
+          />
+        }
+      }
+
+      <p class="faint prices">
+        Each reply is priced by the model that wrote it, at
+        <a scExternal [href]="s.prices_url">Claude's API list prices</a> as of {{ s.prices_as_of }}.
+        Days and hours are this computer's local time.
+      </p>
+    }
+  } @else {
+    <div class="card empty">Looking at Claude Code's logs…</div>
+  }
+</div>

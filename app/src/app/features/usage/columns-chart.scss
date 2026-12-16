@@ -1,0 +1,136 @@
+:host {
+  display: block;
+  --bar: var(--accent);
+}
+
+.chart {
+  position: relative;
+  margin-left: 52px;
+}
+
+.grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--grid);
+
+  &.top {
+    top: 0;
+  }
+
+  &.mid {
+    top: 50%;
+  }
+
+  &.base {
+    bottom: 0;
+    border-top-color: var(--axis);
+  }
+}
+
+.label {
+  position: absolute;
+  right: calc(100% + 8px);
+  top: -0.6em;
+  font-size: 12px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.plot {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  border-radius: var(--radius-sm);
+
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 4px;
+  }
+}
+
+.slot {
+  flex: 1 1 0;
+  min-width: 1px;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+
+  &.on {
+    background: var(--hover);
+  }
+}
+
+.bar {
+  display: block;
+  width: 100%;
+  max-width: 28px;
+  min-height: 1px;
+  background: var(--bar);
+  border-radius: 4px 4px 0 0;
+
+  &.zero {
+    background: transparent;
+  }
+}
+
+.tip {
+  position: absolute;
+  top: 0;
+  transform: translateX(6px);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 140px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink-2);
+  border: 1px solid var(--grid);
+  box-shadow: var(--shadow);
+  font-size: 12px;
+  pointer-events: none;
+  white-space: nowrap;
+
+  &.before {
+    transform: translateX(calc(-100% - 6px));
+  }
+
+  strong {
+    color: var(--ink);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .title {
+    color: var(--ink);
+  }
+}
+
+.ticks {
+  display: flex;
+  gap: 2px;
+  margin: 6px 0 0 52px;
+  height: 16px;
+}
+
+.tick {
+  flex: 1 1 0;
+  min-width: 1px;
+  font-size: 12px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: visible;
+  text-align: left;
+}

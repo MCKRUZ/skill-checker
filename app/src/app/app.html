@@ -116,6 +116,9 @@
         @if (item.path === '/workflow' && skills.skills().length) {
           <span class="count">{{ skills.skills().length }}</span>
         }
+        @if (item.path === '/usage' && usageTotal(); as total) {
+          <span class="count" [title]="total.title">{{ total.text }}</span>
+        }
       }
     </a>
   </ng-template>

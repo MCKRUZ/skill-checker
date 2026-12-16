@@ -1,0 +1,62 @@
+.page {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+
+.first {
+  padding: 20px 22px;
+  max-width: 720px;
+
+  h2 {
+    margin: 0 0 8px;
+    font-size: 17px;
+  }
+
+  p {
+    margin: 0 0 12px;
+    line-height: 1.5;
+  }
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+
+  .grow {
+    flex: 1;
+  }
+}
+
+.progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.spinner {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--grid);
+  border-top-color: var(--accent);
+  animation: spin 0.9s linear infinite;
+  flex: none;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.prices {
+  margin: 0;
+  font-size: 13px;
+}

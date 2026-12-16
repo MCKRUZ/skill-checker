@@ -1,0 +1,127 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
+import { Engine } from '../../core/engine';
+import { Notifier } from '../../core/notifier';
+import { DayRange, TokenOverview } from '../../core/token-models';
+import { Column, ColumnsChart } from './columns-chart';
+import {
+  breakdown,
+  busiestHour,
+  cacheShare,
+  dayLabel,
+  dollars,
+  everyDay,
+  hourLabel,
+  modelName,
+  percent,
+  rangeText,
+  tokenCount,
+  unpricedNote,
+} from './usage-words';
+
+type Measure = 'cost' | 'tokens';
+
+/** How much was used over the window: headline figures, each day, each hour of the day, and each model. */
+@Component({
+  selector: 'sc-usage-activity',
+  imports: [ColumnsChart],
+  templateUrl: './usage-activity.html',
+  styleUrls: ['./usage-common.scss', './usage-activity.scss'],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class UsageActivity {
+  private readonly engine = inject(Engine);
+  private readonly notify = inject(Notifier);
+  readonly days = input.required<DayRange>();
+  readonly revision = input(0);
+
+  protected readonly data = signal<TokenOverview | null>(null);
+  protected readonly measure = signal<Measure>('cost');
+  protected readonly dollars = dollars;
+  protected readonly tokenCount = tokenCount;
+  protected readonly modelName = modelName;
+  protected readonly percent = percent;
+  protected readonly dayLabel = dayLabel;
+  protected readonly cacheShare = cacheShare;
+  protected readonly unpricedNote = unpricedNote;
+  protected readonly rangeText = rangeText;
+
+  protected readonly dayRows = computed(() => {
+    const d = this.data();
+    return d ? everyDay(d.by_day, d.days) : [];
+  });
+  protected readonly dayColumns = computed<Column[]>(() => {
+    const rows = this.dayRows();
+    const every = Math.max(1, Math.ceil(rows.length / 6));
+    return rows.map((r, i) => ({
+      key: r.day,
+      value: this.measure() === 'cost' ? r.cost : r.tokens,
+      tick: i % every === 0 ? dayLabel(r.day) : '',
+      title: dayLabel(r.day),
+      lines:
+        this.measure() === 'cost'
+          ? [
+              dollars(r.cost),
+              `${tokenCount(r.tokens)} tokens`,
+              `${r.replies.toLocaleString('en-US')} replies`,
+            ]
+          : [
+              `${tokenCount(r.tokens)} tokens`,
+              dollars(r.cost),
+              `${r.replies.toLocaleString('en-US')} replies`,
+            ],
+    }));
+  });
+  protected readonly hourColumns = computed<Column[]>(() =>
+    (this.data()?.by_hour ?? []).map((h) => ({
+      key: String(h.hour),
+      value: h.replies,
+      tick: h.hour % 6 === 0 ? hourLabel(h.hour) : '',
+      title: `${hourLabel(h.hour)} to ${hourLabel((h.hour + 1) % 24)}`,
+      lines: [
+        `${h.replies.toLocaleString('en-US')} replies`,
+        `${tokenCount(h.tokens)} tokens`,
+        dollars(h.cost),
+      ],
+    })),
+  );
+  protected readonly busiest = computed(() => busiestHour(this.data()?.by_hour ?? []));
+  protected readonly kinds = computed(() => {
+    const total = this.data()?.total;
+    return total ? breakdown(total) : [];
+  });
+  protected readonly topModelCost = computed(() =>
+    Math.max(0, ...(this.data()?.by_model ?? []).map((m) => m.cost)),
+  );
+  protected readonly hourLabel = hourLabel;
+  protected readonly money = (n: number) => dollars(n);
+  protected readonly count = (n: number) => tokenCount(n);
+  protected readonly replies = (n: number) => Math.round(n).toLocaleString('en-US');
+
+  constructor() {
+    effect(() => {
+      const days = this.days();
+      this.revision();
+      void this.load(days);
+    });
+  }
+
+  private async load(days: DayRange): Promise<void> {
+    try {
+      this.data.set(await this.engine.call<TokenOverview>('tokens.overview', { days }));
+    } catch (e) {
+      this.notify.error('Could not total token use', e);
+    }
+  }
+
+  protected width(value: number, top: number): number {
+    return top > 0 ? Math.max(0.5, (value / top) * 100) : 0;
+  }
+}

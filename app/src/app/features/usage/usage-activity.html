@@ -1,0 +1,133 @@
+@if (data(); as d) {
+  @if (!d.total.replies) {
+    <div class="card empty">Claude wrote no replies in {{ rangeText(d.days) }}.</div>
+  } @else {
+    <div class="tiles">
+      <div class="card tile">
+        <span class="name">Cost at API prices</span>
+        <span class="value">{{ dollars(d.total.cost) }}</span>
+        <span class="sub">in {{ rangeText(d.days) }}</span>
+      </div>
+      <div class="card tile">
+        <span class="name">Tokens</span>
+        <span class="value">{{ tokenCount(d.total.tokens) }}</span>
+        <span class="sub">{{ cacheShare(d.total) }} read from the cache</span>
+      </div>
+      <div class="card tile">
+        <span class="name">Sessions</span>
+        <span class="value">{{ d.sessions.toLocaleString('en-US') }}</span>
+        <span class="sub">in {{ d.projects }} {{ d.projects === 1 ? 'project' : 'projects' }}</span>
+      </div>
+      <div class="card tile">
+        <span class="name">Helper agents</span>
+        <span class="value">{{ percent(d.agent_tokens, d.total.tokens) }}</span>
+        <span class="sub">of the tokens, {{ dollars(d.agent_cost) }}</span>
+      </div>
+    </div>
+    @if (unpricedNote(d.total); as note) {
+      <p class="note">{{ note }}</p>
+    }
+
+    <section class="card">
+      <div class="head">
+        <h2>Each day</h2>
+        <div class="segmented" role="group" aria-label="Show each day's">
+          <button
+            type="button"
+            [attr.aria-pressed]="measure() === 'cost'"
+            (click)="measure.set('cost')"
+          >
+            Cost
+          </button>
+          <button
+            type="button"
+            [attr.aria-pressed]="measure() === 'tokens'"
+            (click)="measure.set('tokens')"
+          >
+            Tokens
+          </button>
+        </div>
+      </div>
+      <sc-columns-chart
+        [columns]="dayColumns()"
+        [label]="measure() === 'cost' ? 'Cost at API prices for each day' : 'Tokens for each day'"
+        [format]="measure() === 'cost' ? money : count"
+      />
+      <details class="numbers">
+        <summary>Show the numbers</summary>
+        <table class="data">
+          <thead>
+            <tr>
+              <th scope="col">Day</th>
+              <th scope="col" class="num">Cost</th>
+              <th scope="col" class="num">Tokens</th>
+              <th scope="col" class="num">Replies</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of d.by_day.slice().reverse(); track r.day) {
+              <tr>
+                <td>{{ dayLabel(r.day) }}, {{ r.day.slice(0, 4) }}</td>
+                <td class="num">{{ dollars(r.cost) }}</td>
+                <td class="num">{{ tokenCount(r.tokens) }}</td>
+                <td class="num">{{ r.replies.toLocaleString('en-US') }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </details>
+    </section>
+
+    <div class="pair">
+      <section class="card">
+        <div class="head">
+          <h2>Hour of the day</h2>
+          @if (busiest(); as b) {
+            <span class="faint">Busiest from {{ hourLabel(b.hour) }}</span>
+          }
+        </div>
+        <sc-columns-chart
+          [columns]="hourColumns()"
+          label="Replies in each hour of the day, your local time"
+          [format]="replies"
+          [height]="140"
+        />
+      </section>
+
+      <section class="card">
+        <div class="head"><h2>What the tokens were</h2></div>
+        <ul class="meters">
+          @for (k of kinds(); track k.label) {
+            <li>
+              <span class="label">{{ k.label }}</span>
+              <span class="track"
+                ><span class="fill" [style.width.%]="width(k.value, d.total.tokens)"></span
+              ></span>
+              <span class="figure">{{ tokenCount(k.value) }}</span>
+              <span class="figure faint">{{ percent(k.value, d.total.tokens) }}</span>
+            </li>
+          }
+        </ul>
+      </section>
+    </div>
+
+    <section class="card">
+      <div class="head"><h2>Models</h2></div>
+      <ul class="meters models">
+        @for (m of d.by_model; track m.model) {
+          <li>
+            <span class="label" [title]="m.model">{{ modelName(m.model) }}</span>
+            <span class="track"
+              ><span class="fill" [style.width.%]="width(m.cost, topModelCost())"></span
+            ></span>
+            <span class="figure">{{ m.unpriced && !m.cost ? 'no price' : dollars(m.cost) }}</span>
+            <span class="figure faint">{{ tokenCount(m.tokens) }} tokens</span>
+            <span class="figure faint">{{ m.replies.toLocaleString('en-US') }} replies</span>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+} @else {
+  <div class="card empty">Totalling token use…</div>
+}

@@ -34,6 +34,7 @@ from .store import Store
 from .mcp_api import McpApi
 from .switch_api import SwitchApi
 from .toolsetup import install as install_tool, installable
+from .token_usage import TokenUsage
 from .usage import Usage
 from .workspace import Workspace, app_home
 
@@ -50,6 +51,24 @@ def need(params: dict, key: str, kind: type = str) -> Any:
 def _hook_ref(p: dict) -> tuple[str, str, int, int, str]:
     """Which hook a change is about: its file, event, place in the event's list, and the version the page saw."""
     return need(p, "file"), need(p, "event"), need(p, "group", int), need(p, "index", int), need(p, "version")
+
+
+DAY_RANGES = (7, 30, 90, 365, 0)
+
+
+def _days(params: dict) -> int:
+    """A usage window in days, 0 for all time."""
+    days = params.get("days", 30)
+    if days not in DAY_RANGES or isinstance(days, bool):
+        raise ApiError(f"'days' must be one of {', '.join(map(str, DAY_RANGES))}")
+    return days
+
+
+def _optional_text(params: dict, key: str) -> str | None:
+    value = params.get(key)
+    if value is not None and not isinstance(value, str):
+        raise ApiError(f"Invalid '{key}'")
+    return value
 
 
 class Service:
@@ -78,6 +97,7 @@ class Service:
         self.servers = McpApi(self.store, self.jobs, self.switches.log, user_home, self.settings)
         self.usage = Usage(self.store, user_home / ".claude" / "projects",
                            loaded=lambda: claude_code.find_skills(user_home), switch_source=self.switches.events)
+        self.tokens = TokenUsage(self.store, user_home / ".claude" / "projects")
         self.inventory = SkillInventory(self.store, self.switches, self.usage, self._latest_check, user_home)
         self.projects = Projects(user_home, self.switches.plugins.state)
         files = FileChanges(self.store, self.home)
@@ -134,6 +154,15 @@ class Service:
             "discover.search": lambda p: search_skills_sh(need(p, "query")),
             "skills.remove": self.skills_remove,
             "usage.scan": self.usage_scan,
+            "tokens.scan": self.tokens_scan,
+            "tokens.state": lambda p: self.tokens.state(),
+            "tokens.badge": lambda p: self.tokens.badge(),
+            "tokens.overview": lambda p: self.tokens.overview(_days(p)),
+            "tokens.projects": lambda p: self.tokens.projects(_days(p)),
+            "tokens.sessions": lambda p: self.tokens.sessions(_days(p), _optional_text(p, "project"),
+                                                              _optional_text(p, "query") or "",
+                                                              p.get("offset") if isinstance(p.get("offset"), int) else 0),
+            "tokens.session": lambda p: self.tokens.session(need(p, "session")),
             "reorg.projects": lambda p: self.reorg.projects(),
             "reorg.check": lambda p: self.reorg.can(need(p, "skill_id")),
             "reorg.preview": lambda p: self.reorg.preview(need(p, "skill_id"), *self._change(p)),
@@ -280,6 +309,14 @@ class Service:
             return running[0]
         return self.jobs.start("usage-scan", "Read skill usage from Claude Code's logs", "usage",
                                self.usage.scan).view()
+
+    def tokens_scan(self, _p: dict) -> dict:
+        """Read the session logs for new replies' tokens; a read already under way is joined, not doubled."""
+        running = [j for j in self.jobs.list() if j["kind"] == "token-scan" and j["status"] == "running"]
+        if running:
+            return running[0]
+        return self.jobs.start("token-scan", "Read token use from Claude Code's logs", "tokens",
+                               self.tokens.scan).view()
 
     @staticmethod
     def _change(p: dict) -> tuple[str, str | None, str]:

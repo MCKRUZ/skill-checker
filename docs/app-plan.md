@@ -563,3 +563,28 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   only previewed, never run. Checks: Python 407 tests OK; Angular 35 files, 425 tests; build clean; browser light
   1280 lowest contrast 4.92 (499 texts), dark 1024 lowest 4.92 (497 texts, once colours settled), no overflow, no
   text under 12 px.
+
+- **2026-12-16, afternoon: Usage page (wave 8).** Under a new Insights group, Usage shows the tokens of every reply
+  Claude wrote in Claude Code and what they would cost at Claude's API prices, read from the session logs
+  (`skillcheck/token_logs.py`, `service/token_usage.py`). Only counts, models, times and session names are kept,
+  never what was said. A reply is logged over several lines with the same usage, and sometimes copied into a
+  second log: measured on the 60 newest logs, 38,331 usage lines were 17,700 replies. So each reply counts once,
+  by message id and request id. A helper agent's tokens count for the session that started it. A session belongs
+  to one project, the folder its first reply ran in; filing each reply under its own folder counted 33 sessions
+  in 65 "projects" on real data, and a project's session count did not match the list it opened. Test first, then
+  the fix: 10 projects, counts add up to 33. Token reading keeps its own place in each log (`token_files`),
+  because the skill-run scan has already read to the end of every log. Each reply is priced by its own model,
+  speed, region and prompt size, from Claude's price list checked 2026-12-16 (`skillcheck/model_prices.py`). A
+  model not on the list shows "no price" and is never guessed. Totals are made in the engine and sessions come 50
+  at a time, so replies stay small. Views: Activity (cost, tokens, sessions, helper-agent share, each day with a
+  table view, hour of the day, kinds of token, models), Sessions (search, project filter, detail with skills run),
+  Projects (ranked; a project's sessions open the Sessions view). The sidebar shows the 30-day total. The first read
+  of all 6,009 logs (13.9 GB, measured about 1 GB in 3.5 s) waits for the "Read the logs" button. After that, each
+  app start reads only what is new. Left out: Insights from Claude Code's `/insights` report, because no report
+  exists on this computer (`~/.claude/usage-data` is missing). Also: if putting a profile back after a failed Apply
+  itself fails, the message now says which switches are stuck and where to undo them. Pre-existing, unchanged: on
+  the browser test bridge, the 458 KB skill list is cut by Avast's loopback limit ("Could not load skills"); the
+  app's own pipe is not affected. Real data (80 newest logs, into a throwaway copy): 48,234 replies read; 30 days
+  $2,080, 5.5 B tokens, 33 sessions in 10 projects. Checks: Python 423 tests OK; Angular 37 files, 445 tests;
+  build clean; browser light 1280 and dark 1024 on all three views: no text under 4.5:1, no text under 12 px, no
+  overflow. The chart tooltip stays inside the plot beside its column, by mouse and by arrow keys.

@@ -6,9 +6,19 @@ import { filter, map } from 'rxjs';
 import { ActivityStore } from './core/activity.store';
 import { Engine } from './core/engine';
 import { SkillsStore } from './core/skills.store';
+import { TokensStore } from './core/tokens.store';
+import { dollars, shortDollars } from './features/usage/usage-words';
 import { ActivityPanel } from './layout/activity-panel';
 import { Toasts } from './layout/toasts';
-import { ICONS, NAV_GROUPS, NavMemory, SETTINGS_ITEM, loadNav, saveNav, toggled } from './layout/nav';
+import {
+  ICONS,
+  NAV_GROUPS,
+  NavMemory,
+  SETTINGS_ITEM,
+  loadNav,
+  saveNav,
+  toggled,
+} from './layout/nav';
 
 @Component({
   selector: 'app-root',
@@ -21,6 +31,7 @@ export class App {
   protected readonly engine = inject(Engine);
   protected readonly activity = inject(ActivityStore);
   protected readonly skills = inject(SkillsStore);
+  private readonly tokens = inject(TokensStore);
   protected readonly icons = ICONS;
   protected readonly showActivity = signal(false);
   protected readonly groups = NAV_GROUPS;
@@ -60,6 +71,15 @@ export class App {
     saveNav(this.storage, memory);
   }
   protected readonly runningCount = computed(() => this.activity.running().length);
+  /** The last 30 days at API prices, beside "Usage", once the logs have been read. */
+  protected readonly usageTotal = computed(() => {
+    const badge = this.tokens.badge();
+    if (!badge?.read) return null;
+    return {
+      text: shortDollars(badge.cost),
+      title: `${dollars(badge.cost)} in the last 30 days at Claude's API prices`,
+    };
+  });
 
   protected async restart(): Promise<void> {
     await this.engine.restart();

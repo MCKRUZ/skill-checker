@@ -1,0 +1,165 @@
+<div class="bar-row">
+  <input
+    type="search"
+    class="search"
+    placeholder="Search sessions"
+    aria-label="Search sessions by name, project or id"
+    [value]="query()"
+    (input)="query.set($any($event.target).value)"
+  />
+  @if (project() !== null) {
+    <span class="chip filter">
+      Only {{ projectLabel() }}
+      <button
+        type="button"
+        class="clear"
+        aria-label="Show every project's sessions"
+        (click)="clearProject.emit()"
+      >
+        ×
+      </button>
+    </span>
+  }
+  @if (total() !== null) {
+    <span class="faint"
+      >{{ total() }} {{ total() === 1 ? 'session' : 'sessions' }} active in
+      {{ rangeText(days()) }}</span
+    >
+  }
+</div>
+
+@if (total() === 0) {
+  <div class="card empty">No session matches.</div>
+} @else if (total() !== null) {
+  <div class="split">
+    <div class="card list">
+      <ul>
+        @for (r of rows(); track r.session) {
+          @let on = r.session === selected()?.session;
+          <li [class.selected]="on">
+            <button
+              type="button"
+              class="row"
+              [attr.aria-current]="on ? 'true' : null"
+              (click)="choose(r.session)"
+            >
+              <span class="name">{{ sessionName(r) }}</span>
+              <span class="cost">{{ dollars(r.cost) }}</span>
+              <span class="where">{{ projectName(r) }} · {{ whenText(r.last) }}</span>
+              <span class="tokens">{{ tokenCount(r.tokens) }}</span>
+            </button>
+          </li>
+        }
+      </ul>
+      @if (more() > 0) {
+        <button
+          type="button"
+          class="btn small more"
+          [disabled]="loadingMore()"
+          (click)="showMore()"
+        >
+          Show {{ more() < 50 ? more() : 50 }} more of {{ more() }}
+        </button>
+      }
+    </div>
+
+    <div class="card detail">
+      @if (detail(); as d) {
+        <h2>{{ sessionName(d) }}</h2>
+        <p class="faint where">{{ projectName(d) }} · {{ d.project || 'no folder' }}</p>
+        <dl class="facts">
+          <div>
+            <dt>Cost at API prices</dt>
+            <dd>{{ dollars(d.total.cost) }}</dd>
+          </div>
+          <div>
+            <dt>Tokens</dt>
+            <dd>{{ tokenCount(d.total.tokens) }}</dd>
+          </div>
+          <div>
+            <dt>Replies</dt>
+            <dd>{{ d.total.replies.toLocaleString('en-US') }}</dd>
+          </div>
+          <div>
+            <dt>Ran</dt>
+            <dd>{{ lasted(d.first, d.last) }}</dd>
+          </div>
+        </dl>
+        <p class="faint">
+          {{ whenText(d.first) }} to {{ whenText(d.last) }}. {{ cacheShare(d.total) }} of what
+          Claude read came from the cache.
+          @if (d.agent_tokens) {
+            Helper agents used {{ percent(d.agent_tokens, d.total.tokens) }} of the tokens ({{
+              dollars(d.agent_cost)
+            }}).
+          }
+        </p>
+
+        <h3>Models</h3>
+        <ul class="meters">
+          @for (m of d.by_model; track m.model) {
+            <li>
+              <span class="label" [title]="m.model">{{ modelName(m.model) }}</span>
+              <span class="track"
+                ><span class="fill" [style.width.%]="width(m.tokens, d.total.tokens)"></span
+              ></span>
+              <span class="figure">{{ m.unpriced && !m.cost ? 'no price' : dollars(m.cost) }}</span>
+              <span class="figure faint">{{ tokenCount(m.tokens) }}</span>
+            </li>
+          }
+        </ul>
+
+        <h3>What the tokens were</h3>
+        <ul class="meters">
+          @for (k of breakdown(d.total); track k.label) {
+            <li>
+              <span class="label">{{ k.label }}</span>
+              <span class="track"
+                ><span class="fill" [style.width.%]="width(k.value, d.total.tokens)"></span
+              ></span>
+              <span class="figure">{{ tokenCount(k.value) }}</span>
+              <span class="figure faint">{{ percent(k.value, d.total.tokens) }}</span>
+            </li>
+          }
+        </ul>
+
+        @if (d.by_day.length > 1) {
+          <h3>Days</h3>
+          <ul class="days">
+            @for (day of d.by_day; track day.day) {
+              <li>
+                <span>{{ dayLabel(day.day) }}</span>
+                <span class="num">{{ dollars(day.cost) }}</span>
+                <span class="num faint">{{ tokenCount(day.tokens) }}</span>
+              </li>
+            }
+          </ul>
+        }
+
+        <h3>Skills run</h3>
+        @if (d.skills.length) {
+          <ul class="skills">
+            @for (s of d.skills; track $index) {
+              <li>
+                <span class="mono">{{ s.name }}</span>
+                <span class="faint"
+                  >{{ s.kind === 'claude' ? 'chosen by Claude' : 'typed' }} ·
+                  {{ whenText(s.at) }}</span
+                >
+              </li>
+            }
+          </ul>
+        } @else {
+          <p class="faint">No skill ran in this session.</p>
+        }
+        <p class="faint id">
+          Session id <span class="mono">{{ d.session }}</span>
+        </p>
+      } @else {
+        <p class="faint">Reading the session…</p>
+      }
+    </div>
+  </div>
+} @else {
+  <div class="card empty">Listing the sessions…</div>
+}

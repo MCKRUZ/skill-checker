@@ -9,6 +9,7 @@ import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable
 
 TOOL_MARK = b'"Skill"'
 COMMAND_MARK = b"<command-name>"
@@ -78,10 +79,11 @@ def events_in_line(line: bytes) -> list[Event]:
     return []
 
 
-def read_new(path: Path, offset: int, chunk: int = CHUNK) -> tuple[list[Event], int]:
-    """Runs logged after `offset`, and the offset to read from next time. A session still running may have half
-    written its last line, so reading stops at the last complete line."""
-    events: list[Event] = []
+def read_new(path: Path, offset: int, chunk: int = CHUNK,
+             parse: Callable[[bytes], list] = events_in_line) -> tuple[list, int]:
+    """What `parse` finds in the lines logged after `offset` (skill runs, by default), and the offset to read from next
+    time. A session still running may have half written its last line, so reading stops at the last complete line."""
+    events: list = []
     start = offset
     carry = b""
     with path.open("rb") as f:
@@ -93,7 +95,7 @@ def read_new(path: Path, offset: int, chunk: int = CHUNK) -> tuple[list[Event], 
                 carry = data
                 continue
             for line in data[:cut].split(b"\n"):
-                events += events_in_line(line)
+                events += parse(line)
             start += cut + 1
             carry = data[cut + 1:]
     return events, start

@@ -84,6 +84,20 @@ CREATE TABLE IF NOT EXISTS package_info (
 CREATE TABLE IF NOT EXISTS usage_files (
     path TEXT PRIMARY KEY, size INTEGER NOT NULL, mtime INTEGER NOT NULL, read_to INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS token_replies (
+    key TEXT PRIMARY KEY, session TEXT NOT NULL, at TEXT NOT NULL, model TEXT NOT NULL,
+    input INTEGER NOT NULL, output INTEGER NOT NULL, cache_read INTEGER NOT NULL, cache_5m INTEGER NOT NULL, cache_1h INTEGER NOT NULL, speed TEXT NOT NULL, geo TEXT NOT NULL,
+    agent INTEGER NOT NULL, long INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS token_replies_at ON token_replies(at);
+CREATE INDEX IF NOT EXISTS token_replies_session ON token_replies(session);
+CREATE TABLE IF NOT EXISTS token_sessions (
+    session TEXT PRIMARY KEY, custom TEXT NOT NULL DEFAULT '', ai TEXT NOT NULL DEFAULT '',
+    project TEXT NOT NULL DEFAULT '', first_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS token_files (
+    path TEXT PRIMARY KEY, size INTEGER NOT NULL, mtime INTEGER NOT NULL, read_to INTEGER NOT NULL
+);
 """
 
 JSON_COLUMNS = {"origin_json", "scores_json", "reasons_json", "options_json", "policy_json", "steps_json",

@@ -1,0 +1,44 @@
+.projects {
+  gap: 4px;
+
+  li {
+    grid-template-columns: minmax(160px, 1.4fr) minmax(80px, 1.6fr) 76px 52px 100px 110px 120px;
+    padding: 6px 0;
+    border-top: 1px solid var(--grid);
+
+    &:first-child {
+      border-top: 0;
+    }
+
+    @media (max-width: 1150px) {
+      grid-template-columns: minmax(140px, 1.4fr) minmax(60px, 1fr) 76px 52px 110px;
+
+      .tokens,
+      .last {
+        display: none;
+      }
+    }
+  }
+
+  .label {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .name {
+    font-weight: 550;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .folder {
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .btn {
+    justify-self: start;
+  }
+}

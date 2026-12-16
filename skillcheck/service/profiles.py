@@ -120,7 +120,11 @@ class Profiles:
             try:
                 self._switch(job, c, p["scope"], batch)
             except ApiError as e:
-                self._put_back(batch)
+                try:
+                    self._put_back(batch)
+                except ApiError as stuck:
+                    raise ApiError(f"{c['label']}: {e} The switches this profile had already made couldn't be put "
+                                   f"back: {stuck} Undo them from the MCP servers, Skills or Plugins page.") from e
                 raise ApiError(f"{c['label']}: {e} Every switch this profile had made was put back.") from e
         self.store.update("profiles", p["id"], {"applied_at": now(), "last_batch": batch})
         skipped = [{"label": c["label"], "reason": c["reason"]} for c in plan["changes"] if not c["allowed"]]
