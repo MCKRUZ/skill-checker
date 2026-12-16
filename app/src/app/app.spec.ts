@@ -85,6 +85,7 @@ describe('the sidebar', () => {
       'Tools',
       'Tool recipes',
       'Usage',
+      'Insights report',
     ]);
   });
 
@@ -101,9 +102,18 @@ describe('the sidebar', () => {
       'Tools',
       'Tool recipes',
       'Usage',
+      'Insights report',
     ]);
     await click(head('Checking'));
-    expect(links()).toEqual(['Overview', 'Projects', 'Workflow', 'Find & import', 'Skills', 'Usage']);
+    expect(links()).toEqual([
+      'Overview',
+      'Projects',
+      'Workflow',
+      'Find & import',
+      'Skills',
+      'Usage',
+      'Insights report',
+    ]);
   });
 
   it('should fold to icons with their names kept for screen readers, and remember it', async () => {
@@ -136,6 +146,7 @@ describe('the sidebar', () => {
       'MCP servers',
       'Profiles',
       'Usage',
+      'Insights report',
     ]);
   });
 });
@@ -155,7 +166,7 @@ describe('nav memory', () => {
     expect(toggled([], 'core')).toEqual(['core']);
   });
 
-  it("should show the last 30 days at API prices beside Usage, and read what is new once the logs were read", async () => {
+  it('should show the last 30 days at API prices beside Usage, and read what is new once the logs were read', async () => {
     const engine = new FakeEngine({
       'tokens.badge': { read: true, cost: 1769.65, tokens: 4_600_000_000, unpriced: 0 },
       'tokens.scan': { id: 'job_1', kind: 'token-scan', status: 'running' },
@@ -168,7 +179,9 @@ describe('nav memory', () => {
   });
 
   it('should not start the first read of the logs by itself', async () => {
-    const engine = new FakeEngine({ 'tokens.badge': { read: false, cost: 0, tokens: 0, unpriced: 0 } });
+    const engine = new FakeEngine({
+      'tokens.badge': { read: false, cost: 0, tokens: 0, unpriced: 0 },
+    });
     const { el } = await setup('/skills', engine);
     expect(el().querySelector('a.nav[href="/usage"] .count')).toBeNull();
     expect(engine.calls).not.toContain('tokens.scan');

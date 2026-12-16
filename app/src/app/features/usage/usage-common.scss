@@ -104,3 +104,24 @@ section.card {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+
+/* How /insights judged a session: a status colour, always beside its words. */
+[data-tone='good'] {
+  --tone: var(--good);
+}
+
+[data-tone='warning'] {
+  --tone: var(--warning);
+}
+
+[data-tone='critical'] {
+  --tone: var(--critical);
+}
+
+[data-tone='unknown'] {
+  --tone: var(--low);
+}
+
+.dot[data-tone] {
+  background: var(--tone);
+}

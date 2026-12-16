@@ -10,6 +10,7 @@ import {
 import { Engine } from '../../core/engine';
 import { Notifier } from '../../core/notifier';
 import { DayRange, TokenOverview } from '../../core/token-models';
+import { InsightOutcomesPanel } from '../insights/insight-outcomes';
 import { Column, ColumnsChart } from './columns-chart';
 import {
   breakdown,
@@ -31,7 +32,7 @@ type Measure = 'cost' | 'tokens';
 /** How much was used over the window: headline figures, each day, each hour of the day, and each model. */
 @Component({
   selector: 'sc-usage-activity',
-  imports: [ColumnsChart],
+  imports: [ColumnsChart, InsightOutcomesPanel],
   templateUrl: './usage-activity.html',
   styleUrls: ['./usage-common.scss', './usage-activity.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

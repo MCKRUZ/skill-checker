@@ -1,0 +1,69 @@
+<div class="page">
+  <div class="page-head">
+    <div class="grow">
+      <h1>Insights report</h1>
+      <p>
+        What Claude Code's <code>/insights</code> wrote about how your sessions went, read where
+        Claude Code saved it. skillcheck never runs <code>/insights</code> itself, because a run
+        uses your plan's allowance.
+      </p>
+    </div>
+  </div>
+
+  @if (list(); as l) {
+    @if (!l.reports.length) {
+      <div class="card first">
+        <h2>No report yet</h2>
+        <p>
+          Type <code>/insights</code> in Claude Code. It reads your recent sessions and saves a
+          report on this computer; it shows up here, and how each session it judged went shows up
+          beside its cost on Usage.
+        </p>
+        <p class="faint">Looked in {{ l.folder }}</p>
+      </div>
+    } @else {
+      <div class="controls">
+        @if (l.reports.length > 1) {
+          <label class="pick">
+            <span class="sr-only">Report</span>
+            <select [value]="chosen()" (change)="pick($any($event.target).value)">
+              @for (r of l.reports; track r.file; let i = $index) {
+                <option [value]="r.file">
+                  {{ reportDate(r.at) }}{{ i === 0 ? ' (newest)' : '' }}
+                </option>
+              }
+            </select>
+          </label>
+        } @else {
+          <span>Written {{ reportDate(l.reports[0].at) }}</span>
+        }
+        <span class="faint">Newest written {{ ageText(age()) }}</span>
+        <span class="grow"></span>
+        @if (desktop) {
+          <button type="button" class="btn small" [disabled]="!page()" (click)="open()">
+            Open in browser
+          </button>
+        }
+      </div>
+
+      @if (stale()) {
+        <p class="note" role="note">
+          The newest report is {{ age() }} days old. Run /insights in Claude Code for a fresh one.
+        </p>
+      }
+
+      @if (html(); as h) {
+        <iframe class="report" sandbox="" [srcdoc]="h" title="Insights report"></iframe>
+      } @else {
+        <div class="card empty">Reading the report…</div>
+      }
+
+      <p class="faint foot">
+        The report's copy buttons work only when it is open in your browser. Fonts it asks the web
+        for are not loaded here.
+      </p>
+    }
+  } @else {
+    <div class="card empty">Looking for insights reports…</div>
+  }
+</div>

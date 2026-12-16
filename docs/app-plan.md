@@ -592,3 +592,20 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   beside its column. Measured by hovering every column of both charts (7 and 30 days, 1024 and 1280 wide): it stays
   inside its card and never covers its column. Keys End and Home also tested on the Each day chart. The first full
   read's time (about 2 minutes) is an estimate from 933 MB in 3.5 s plus a pause between logs, not measured.
+- **2026-12-16, afternoon: Insights (change list item 4).** Claude Code's `/insights` now has a report on this
+  computer (`~/.claude/usage-data`), so the part left out of wave 8 is built. Engine `skillcheck/service/insights.py`,
+  read only: dated reports newest first (`report.html` is a copy of the newest and is skipped); one report read only
+  when its name is a dated report in that folder (other names, `..` and subfolders refused); the 50 judged sessions
+  in `facets/`, keeping only listed fields, each checked for its type; unreadable files named. `session-meta/`
+  (what was typed) is never read. skillcheck never runs `/insights`, because a run spends the plan's allowance.
+  Page "Insights report" (sidebar, Insights group): the report in a frame with an empty sandbox, so its script
+  never runs and it cannot navigate; the app's security policy is unchanged. Checked first in a test page carrying
+  the app's policy: every section and chart shows. Copy buttons work only in the browser; "Open in browser" uses a
+  new permission limited to `$HOME/.claude/usage-data/report-*.html`. Over 30 days old: a note says to run
+  `/insights`. Usage: each judged session shows its outcome beside its cost in Sessions, and its goal, summary and
+  what went wrong in the detail; Activity has "How judged sessions went": 35 done as asked, 10 mostly, 4 partly,
+  1 not (matches the facet files), what the ones that missed cost at API prices, and the most common problems. A
+  group with no replies on record says "no cost on record", not $0. Checks: Python 433 tests OK; Angular 39 files,
+  474 tests; build clean; browser on real data, light 1280 and dark 1024 (Insights report, Activity, Sessions): no
+  text under 4.5:1, none under 12 px, no overflow. Not verified: the "Open in browser" button in the desktop app
+  (the browser test bridge has no desktop shell); the built app does carry the permission.

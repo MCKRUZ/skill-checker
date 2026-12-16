@@ -176,3 +176,47 @@
   margin-top: 20px;
   overflow-wrap: anywhere;
 }
+
+.row .cost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.judged {
+  margin-top: 14px;
+  padding: 2px 0 2px 12px;
+  border-left: 3px solid var(--tone);
+
+  h3 {
+    margin-top: 0;
+  }
+
+  .by {
+    font-weight: 400;
+    font-size: 12px;
+    margin-left: 4px;
+  }
+
+  p {
+    margin: 0 0 8px;
+    line-height: 1.5;
+  }
+
+  .verdict {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .friction {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+}

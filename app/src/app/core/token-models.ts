@@ -1,3 +1,5 @@
+import { JudgedSession } from './insight-models';
+
 /** Token use read from Claude Code's session logs, priced at API rates (engine: skillcheck/service/token_usage.py). */
 
 /** The windows the engine accepts, in days; 0 is all time. */
@@ -78,6 +80,8 @@ export interface SessionRow extends TokenTotal {
   readonly name: string;
   readonly first: string;
   readonly last: string;
+  /** How /insights judged the session; '' when it did not. */
+  readonly outcome: string;
 }
 
 export interface SessionPage {
@@ -107,4 +111,6 @@ export interface SessionDetail {
   readonly by_day: readonly DayTotal[];
   readonly skills: readonly SkillRun[];
   readonly prices_as_of: string;
+  /** What /insights in Claude Code judged about this session, when it judged it. */
+  readonly judged: JudgedSession | null;
 }

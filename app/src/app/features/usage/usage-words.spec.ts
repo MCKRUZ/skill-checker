@@ -96,6 +96,7 @@ export function sessionPage(): SessionPage {
         name: '',
         first: '2026-12-15T08:00:00Z',
         last: '2026-12-15T10:00:00Z',
+        outcome: '',
         ...total({ cost: 3 }),
       },
       {
@@ -105,6 +106,7 @@ export function sessionPage(): SessionPage {
         name: 'alpha',
         first: '2026-12-14T08:00:00Z',
         last: '2026-12-14T09:30:00Z',
+        outcome: 'not_achieved',
         ...total({ cost: 9.5 }),
       },
     ],
@@ -126,6 +128,7 @@ export function sessionDetail(over: Partial<SessionDetail> = {}): SessionDetail 
     by_day: [day('2026-12-15')],
     skills: [{ name: 'tdd', kind: 'claude', at: '2026-12-15T09:00:00Z' }],
     prices_as_of: '2026-12-16',
+    judged: null,
     ...over,
   };
 }

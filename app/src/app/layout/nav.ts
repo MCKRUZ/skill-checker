@@ -35,6 +35,8 @@ export const ICONS = {
   permissions: 'M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6zM9 12l2 2 4-4',
   profiles: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5M3 17.5l9 5 9-5',
   usage: 'M4 20h16M7 16v-5M12 16V6M17 16v-8',
+  insights:
+    'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z',
 } as const;
 
 export const NAV_GROUPS: readonly NavGroup[] = [
@@ -74,7 +76,10 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     id: 'insights',
     label: 'Insights',
-    items: [{ path: '/usage', label: 'Usage', icon: ICONS.usage }],
+    items: [
+      { path: '/usage', label: 'Usage', icon: ICONS.usage },
+      { path: '/insights', label: 'Insights report', icon: ICONS.insights },
+    ],
   },
 ];
 

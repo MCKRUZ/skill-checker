@@ -1,0 +1,48 @@
+@if (data(); as d) {
+  @if (d.judged) {
+    <section class="card" aria-labelledby="outcomes-head">
+      <div class="head">
+        <h2 id="outcomes-head">How judged sessions went</h2>
+        <a class="faint" routerLink="/insights">
+          From /insights{{ d.report_at ? ', ' + reportDate(d.report_at) : '' }}
+        </a>
+      </div>
+      <p class="line">{{ line() }}</p>
+      <ul class="meters">
+        @for (g of d.groups; track g.outcome) {
+          <li [attr.data-tone]="outcomeTone(g.outcome)">
+            <span class="label"
+              ><span class="dot" [attr.data-tone]="outcomeTone(g.outcome)"></span
+              >{{ outcomeText(g.outcome) }}</span
+            >
+            <span class="track"
+              ><span class="fill" [style.width.%]="width(g.sessions, d.judged)"></span
+            ></span>
+            <span class="figure"
+              >{{ g.sessions }} {{ g.sessions === 1 ? 'session' : 'sessions' }}</span
+            >
+            <span class="figure faint">{{ g.costed ? dollars(g.cost) : 'no cost on record' }}</span>
+          </li>
+        }
+      </ul>
+      @if (friction().length) {
+        <h3>What went wrong most often</h3>
+        <ul class="friction">
+          @for (f of friction(); track f.kind) {
+            <li class="chip">
+              {{ plainLabel(f.kind) }} <span class="n">{{ f.sessions }}</span>
+            </li>
+          }
+        </ul>
+      }
+      <p class="faint note">
+        These are the sessions /insights read, whatever the period above. Costs are at API prices,
+        from the replies skillcheck has on record.
+        @if (d.unreadable.length) {
+          {{ d.unreadable.length }} judged {{ d.unreadable.length === 1 ? 'file' : 'files' }} could
+          not be read: {{ d.unreadable.join(', ') }}.
+        }
+      </p>
+    </section>
+  }
+}

@@ -206,7 +206,7 @@ class TokenUsage:
             rows = [r for r in rows if words in f"{r['title']} {r['name']} {r['project']} {r['session']}".lower()]
         rows.sort(key=lambda r: r["last"], reverse=True)
         page = rows[max(offset, 0):max(offset, 0) + PAGE]
-        totals = self._session_totals([r["session"] for r in page])
+        totals = self.session_totals([r["session"] for r in page])
         return {"total": len(rows), "offset": offset, "page_size": PAGE,
                 "sessions": [{**r, **totals.get(r["session"], _empty())} for r in page]}
 
@@ -217,7 +217,7 @@ class TokenUsage:
                 "project": project, "name": names.get(str(Path(project)), "") if project else "",
                 "first": span["first"], "last": span["last"]}
 
-    def _session_totals(self, sessions: list[str]) -> dict[str, dict]:
+    def session_totals(self, sessions: list[str]) -> dict[str, dict]:
         if not sessions:
             return {}
         marks = ", ".join("?" * len(sessions))

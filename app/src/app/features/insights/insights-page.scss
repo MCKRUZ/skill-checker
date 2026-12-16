@@ -1,0 +1,74 @@
+:host {
+  display: block;
+}
+
+.page {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+
+.page-head {
+  margin-bottom: 4px;
+}
+
+code {
+  font-family: var(--mono);
+  font-size: 0.92em;
+}
+
+.first {
+  padding: 20px 22px;
+  max-width: 720px;
+
+  h2 {
+    margin: 0 0 8px;
+    font-size: 17px;
+  }
+
+  p {
+    margin: 0 0 12px;
+    line-height: 1.5;
+  }
+
+  p:last-child {
+    margin-bottom: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+
+  .grow {
+    flex: 1;
+  }
+}
+
+.note {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--warning) 55%, transparent);
+  background: color-mix(in srgb, var(--warning) 12%, var(--surface));
+  color: var(--ink);
+}
+
+/* The report is its own light document; it keeps its own look in either theme. */
+.report {
+  display: block;
+  width: 100%;
+  height: calc(100vh - 230px);
+  min-height: 480px;
+  border: 1px solid var(--ring);
+  border-radius: var(--radius);
+  background: #fff;
+}
+
+.foot {
+  margin: 0;
+  font-size: 13px;
+}

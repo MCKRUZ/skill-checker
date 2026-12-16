@@ -1,0 +1,52 @@
+:host {
+  display: block;
+}
+
+.head a {
+  font-size: 13px;
+}
+
+.line {
+  margin: 0 0 14px;
+  line-height: 1.5;
+  max-width: 76ch;
+}
+
+.meters {
+  .label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .fill {
+    background: var(--tone, var(--bar));
+  }
+}
+
+h3 {
+  margin: 18px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.friction {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+
+  .n {
+    color: var(--ink);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.note {
+  margin: 14px 0 0;
+  font-size: 13px;
+}

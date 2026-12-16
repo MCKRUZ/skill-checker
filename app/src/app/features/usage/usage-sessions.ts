@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { Engine } from '../../core/engine';
 import { Notifier } from '../../core/notifier';
+import { counted, outcomeText, outcomeTone, plainLabel } from '../insights/insight-words';
 import { DayRange, SessionDetail, SessionPage, SessionRow } from '../../core/token-models';
 import {
   breakdown,
@@ -72,6 +73,10 @@ export class UsageSessions {
   protected readonly breakdown = breakdown;
   protected readonly cacheShare = cacheShare;
   protected readonly rangeText = rangeText;
+  protected readonly outcomeText = outcomeText;
+  protected readonly outcomeTone = outcomeTone;
+  protected readonly plainLabel = plainLabel;
+  protected readonly counted = counted;
 
   constructor() {
     effect(() => {

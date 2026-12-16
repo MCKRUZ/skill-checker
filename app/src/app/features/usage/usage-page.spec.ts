@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { Engine } from '../../core/engine';
 import { EngineEvent } from '../../core/models';
 import { TokenState } from '../../core/token-models';
+import { judged, outcomes } from '../insights/insight-words.spec';
 import { UsagePage } from './usage-page';
 import { overview, projectRows, sessionDetail, sessionPage, state } from './usage-words.spec';
 
@@ -33,9 +34,19 @@ class FakeEngine {
       'tokens.sessions': sessionPage(),
       'tokens.session':
         params['session'] === 's1'
-          ? sessionDetail({ session: 's1', title: 'Fix the build', skills: [] })
+          ? sessionDetail({
+              session: 's1',
+              title: 'Fix the build',
+              skills: [],
+              judged: judged({
+                outcome: 'not_achieved',
+                friction_detail: 'The first fix broke the tests.',
+                friction: { buggy_code: 2 },
+              }),
+            })
           : sessionDetail(),
       'tokens.projects': projectRows(),
+      'insights.outcomes': outcomes(),
     };
     return Promise.resolve((replies[method] ?? null) as T);
   }
@@ -112,6 +123,39 @@ describe('the Usage page', () => {
     expect(engine.made('tokens.session').at(-1)).toEqual({ session: 's1' });
     expect(el().querySelector('.detail h2')!.textContent!.trim()).toBe('Fix the build');
     expect(el().querySelector('.detail')!.textContent).toContain('No skill ran in this session.');
+  });
+
+  it('should show how /insights judged a session beside its cost', async () => {
+    const { el, click } = await setup();
+    await click('Sessions');
+    const marks = [...el().querySelectorAll('.row')].map(
+      (r) => r.querySelector('.dot')?.getAttribute('aria-label') ?? '',
+    );
+    expect(marks).toEqual(['', '/insights: Not done']);
+    expect(el().querySelector('.judged'), 'an unjudged session says nothing').toBeNull();
+    await click('Fix the build');
+    const judgedText = el().querySelector('.judged')!.textContent!;
+    expect(judgedText).toContain('Not done');
+    expect(judgedText).toContain('The first fix broke the tests.');
+    expect(judgedText).toContain('Buggy code');
+  });
+
+  it('should show how the judged sessions went on Activity', async () => {
+    const { el } = await setup();
+    const panel = el().querySelector('sc-insight-outcomes')!;
+    expect(panel.textContent).toContain('Of 50 sessions /insights judged, 45 were done');
+    const labels = [...panel.querySelectorAll('.meters .label')].map((l) => l.textContent!.trim());
+    expect(labels).toEqual(['Done as asked', 'Mostly done', 'Partly done', 'Not done']);
+    expect(panel.querySelector('a')!.getAttribute('href')).toBe('/insights');
+    const figures = [...panel.querySelectorAll('.meters li')].map((li) =>
+      li.querySelectorAll('.figure')[1].textContent!.trim(),
+    );
+    expect(figures, 'a group with no replies on record is not shown as free').toEqual([
+      '$900',
+      '$300',
+      '$100',
+      'no cost on record',
+    ]);
   });
 
   it("should open a project's sessions from the comparison, and let the filter go", async () => {

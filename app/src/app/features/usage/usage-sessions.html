@@ -44,7 +44,18 @@
               (click)="choose(r.session)"
             >
               <span class="name">{{ sessionName(r) }}</span>
-              <span class="cost">{{ dollars(r.cost) }}</span>
+              <span class="cost">
+                @if (r.outcome) {
+                  <span
+                    class="dot"
+                    role="img"
+                    [attr.data-tone]="outcomeTone(r.outcome)"
+                    [attr.aria-label]="'/insights: ' + outcomeText(r.outcome)"
+                    [title]="'/insights: ' + outcomeText(r.outcome)"
+                  ></span>
+                }
+                {{ dollars(r.cost) }}</span
+              >
               <span class="where">{{ projectName(r) }} · {{ whenText(r.last) }}</span>
               <span class="tokens">{{ tokenCount(r.tokens) }}</span>
             </button>
@@ -94,6 +105,37 @@
             }}).
           }
         </p>
+
+        @if (d.judged; as j) {
+          <section class="judged" [attr.data-tone]="outcomeTone(j.outcome)">
+            <h3>How it went <span class="faint by">judged by /insights</span></h3>
+            <p class="verdict">
+              <span class="dot" [attr.data-tone]="outcomeTone(j.outcome)"></span>
+              <strong>{{ outcomeText(j.outcome) || 'Not said' }}</strong>
+              @if (j.helpfulness) {
+                <span class="faint"
+                  >· Claude was {{ plainLabel(j.helpfulness).toLowerCase() }}</span
+                >
+              }
+            </p>
+            @if (j.goal) {
+              <p><span class="faint">Goal:</span> {{ j.goal }}</p>
+            }
+            @if (j.summary) {
+              <p>{{ j.summary }}</p>
+            }
+            @if (j.friction_detail) {
+              <p><span class="faint">What went wrong:</span> {{ j.friction_detail }}</p>
+            }
+            @if (counted(j.friction).length) {
+              <ul class="friction">
+                @for (f of counted(j.friction); track f.label) {
+                  <li class="chip">{{ f.label }}</li>
+                }
+              </ul>
+            }
+          </section>
+        }
 
         <h3>Models</h3>
         <ul class="meters">

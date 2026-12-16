@@ -15,6 +15,7 @@ from .improve import Improver
 from .installs import Installs
 from .file_changes import FileChanges
 from .hooks import Hooks
+from .insights import Insights
 from .memory import Memory
 from .parts import Parts
 from .permissions import Permissions
@@ -98,6 +99,7 @@ class Service:
         self.usage = Usage(self.store, user_home / ".claude" / "projects",
                            loaded=lambda: claude_code.find_skills(user_home), switch_source=self.switches.events)
         self.tokens = TokenUsage(self.store, user_home / ".claude" / "projects")
+        self.insights = Insights(user_home / ".claude" / "usage-data", self.tokens.session_totals)
         self.inventory = SkillInventory(self.store, self.switches, self.usage, self._latest_check, user_home)
         self.projects = Projects(user_home, self.switches.plugins.state)
         files = FileChanges(self.store, self.home)
@@ -159,10 +161,12 @@ class Service:
             "tokens.badge": lambda p: self.tokens.badge(),
             "tokens.overview": lambda p: self.tokens.overview(_days(p)),
             "tokens.projects": lambda p: self.tokens.projects(_days(p)),
-            "tokens.sessions": lambda p: self.tokens.sessions(_days(p), _optional_text(p, "project"),
-                                                              _optional_text(p, "query") or "",
-                                                              p.get("offset") if isinstance(p.get("offset"), int) else 0),
-            "tokens.session": lambda p: self.tokens.session(need(p, "session")),
+            "tokens.sessions": self.tokens_sessions,
+            "tokens.session": lambda p: {**self.tokens.session(need(p, "session")),
+                                         "judged": self.insights.judged(need(p, "session"))},
+            "insights.reports": lambda p: self.insights.reports(),
+            "insights.report": lambda p: self.insights.report(need(p, "file")),
+            "insights.outcomes": lambda p: self.insights.outcomes(),
             "reorg.projects": lambda p: self.reorg.projects(),
             "reorg.check": lambda p: self.reorg.can(need(p, "skill_id")),
             "reorg.preview": lambda p: self.reorg.preview(need(p, "skill_id"), *self._change(p)),
@@ -222,6 +226,15 @@ class Service:
             raise ApiError(f"{tool_id} can't be installed from the app")
         return self.jobs.start("install-tool", f"Install {tool_id}", tool_id,
                                lambda job: install_tool(job, tool_id)).view()
+
+    def tokens_sessions(self, p: dict) -> dict:
+        """A page of sessions, each with how /insights judged it ('' when it did not)."""
+        offset = p.get("offset")
+        page = self.tokens.sessions(_days(p), _optional_text(p, "project"), _optional_text(p, "query") or "",
+                                    offset if isinstance(offset, int) and not isinstance(offset, bool) else 0)
+        judged = self.insights.sessions()["judged"]
+        return {**page, "sessions": [{**s, "outcome": judged.get(s["session"], {}).get("outcome", "")}
+                                     for s in page["sessions"]]}
 
     # ------------------------------------------------------------------ skills
     def _free(self, skill_id: str) -> None:
