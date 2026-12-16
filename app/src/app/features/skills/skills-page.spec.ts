@@ -82,7 +82,10 @@ async function setup(list: SkillInventory = LIST): Promise<Rig> {
 }
 
 describe('SkillsPage', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
 
   it('should group the skills by where they come from, project skills under their project', async () => {
     const { el, rows } = await setup();
@@ -101,6 +104,28 @@ describe('SkillsPage', () => {
       'Claude Code loads 4 skills on this computer; 1 is switched off somewhere.',
     );
     expect(head).toContain('1 isn’t on the Workflow board yet');
+  });
+
+  it('should show the runs of a skill that isn’t on the board', async () => {
+    const ran = {
+      ...NEW,
+      usage: {
+        uses: 3,
+        uses_30d: 1,
+        uses_60d: 2,
+        uses_90d: 3,
+        by_claude: 3,
+        by_command: 0,
+        last_used: '2026-12-10T10:00:00Z',
+        projects: [],
+      },
+    };
+    const { el, settle } = await setup({ ...LIST, skills: [ran] });
+    await settle();
+    const pane = el().querySelector('sc-inventory-detail')!.textContent!.replace(/\s+/g, ' ');
+    expect(pane).toContain('Used 3 times');
+    expect(pane).not.toContain('Counted once');
+    expect(el().querySelector('.page-head')!.textContent).not.toContain('run count');
   });
 
   it('should say plainly when no skill is switched off', async () => {
@@ -191,8 +216,18 @@ describe('SkillsPage', () => {
     fixture.detectChanges();
     expect(rows()).toEqual(['a', 'c', 'b']);
     expect(sortOf('Context')).toBe('ascending');
-    for (const label of ['Skill', 'On', 'Check', 'Runs, 30 days', 'Context'])
+    for (const label of [
+      'Skill',
+      'On',
+      'Check',
+      '30-day runs',
+      '60-day runs',
+      '90-day runs',
+      'All-time runs',
+      'Last used',
+      'Context',
+    ])
       expect(button(label, 'thead'), `${label} can be sorted`).toBeTruthy();
-    expect(el().querySelectorAll('thead th[aria-sort]').length).toBe(5);
+    expect(el().querySelectorAll('thead th[aria-sort]').length).toBe(9);
   });
 });

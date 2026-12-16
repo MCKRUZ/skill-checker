@@ -1,4 +1,4 @@
-/* The MCP servers page's layout: the page never scrolls; the table and detail panes scroll on their own. */
+/* The Skills page's layout: the page never scrolls; the table and detail panes scroll on their own. */
 :host {
   display: flex;
   flex-direction: column;
@@ -42,7 +42,7 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(340px, 40%);
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 28%);
   background: var(--surface);
   border: 1px solid var(--ring);
   border-radius: var(--radius);
@@ -50,10 +50,7 @@
   overflow: hidden;
 }
 
-.table-pane {
-  container-type: inline-size;
-  min-height: 0;
-  overflow: auto;
+sc-data-grid {
   border-right: 1px solid var(--grid);
 }
 
@@ -62,105 +59,78 @@
   overflow-y: auto;
 }
 
-table.data thead th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: var(--surface);
+/* A dot before where it's on and when it last ran; the words beside it say the same, so colour isn't the only
+   cue. On is green, off in some places amber, off a hollow ring. A run this week is green, this month blue,
+   earlier grey, never a hollow ring. */
+.on,
+.last {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 7px;
+  color: var(--ink);
+
+  /* Level with the first line when the words wrap. */
+  &::before {
+    content: '';
+    flex: none;
+    margin-top: 6px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--dot);
+    box-shadow: inset 0 0 0 1.5px var(--edge, var(--dot));
+  }
 }
 
-/* Where the skills come from: a band across the table with a coloured edge, so colour isn't the only cue. */
-.group-head th {
-  padding: 14px 10px 6px 13px;
-  background: color-mix(in srgb, var(--bar) 10%, var(--surface-2));
-  box-shadow: inset 3px 0 0 var(--bar);
-  white-space: normal;
+.on {
+  --dot: var(--good);
 }
 
-.group-head[data-place='yours'] {
-  --bar: var(--accent);
-  --tone: var(--accent);
+.on[data-on='some'] {
+  --dot: var(--warning);
 }
 
-.group-head[data-place='project'] {
-  --bar: var(--good);
-  --tone: var(--good-ink);
+.on[data-on='off'],
+.last[data-age='never'] {
+  --dot: transparent;
+  --edge: var(--axis);
+  color: var(--ink-2);
 }
 
-.group-head[data-place='plugin'] {
-  --bar: var(--info);
-  --tone: var(--ink);
+.last {
+  --dot: var(--low);
 }
 
-.group-head[data-place='claude_ai'] {
-  --bar: var(--axis);
-  --tone: var(--ink-2);
+.last[data-age='week'] {
+  --dot: var(--good);
 }
 
-tbody:first-of-type .group-head th {
-  padding-top: 8px;
+.last[data-age='month'] {
+  --dot: var(--accent);
 }
 
-.group-head .title,
-.group-head .count {
-  font-size: 13px;
+/* A run count with a bar under it in its group's colour; the bar grows with the log of the count. */
+.runs {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  width: 72px;
   font-weight: 600;
-  color: var(--tone);
+  color: var(--ink);
+
+  &.none {
+    font-weight: 400;
+    color: var(--ink-3);
+  }
 }
 
-.count {
-  margin-left: 6px;
-  font-variant-numeric: tabular-nums;
-}
-
-.group-head .what {
+.bar {
   display: block;
-  margin-top: 2px;
-  font-weight: 400;
-  color: var(--ink-2);
-}
-
-/* One project's skills, under the Project skills band. */
-.sub-head th {
-  padding: 10px 10px 4px 13px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--ink);
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.sub-head .count {
-  font-weight: 500;
-  color: var(--ink-2);
-}
-
-tr.selected td {
-  background: var(--accent-soft);
-  /* Faint text inside the blue tint uses the secondary grey: the faint one is under 4.5:1 on it. */
-  --ink-3: var(--ink-2);
-}
-
-.row {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-  overflow-wrap: anywhere;
-}
-
-/* A skill that is off everywhere it would load: its name stays readable, the rest steps back. */
-tr.off .row {
-  color: var(--ink-2);
-  font-weight: 500;
-}
-
-tr.off td.on {
-  color: var(--ink-2);
+  min-width: 4px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--bar);
 }
 
 .ours {
@@ -186,111 +156,18 @@ tr.off td.on {
   overflow-wrap: anywhere;
 }
 
-/* A column name and its (i) explanation stay on one line. */
-.head {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  white-space: nowrap;
-}
-
-/* A column name sorts the rows inside each band; a second click sorts the other way. The arrow shows which. */
-.sort {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin: -2px -4px;
-  padding: 2px 4px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-
-  &::after {
-    content: '↕' / '';
-    color: var(--ink-3);
-    opacity: 0;
-  }
-
-  &:hover,
-  &:focus-visible {
-    color: var(--ink);
-    background: var(--hover);
-
-    &::after {
-      opacity: 1;
-    }
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 1px;
-  }
-}
-
-th[aria-sort='ascending'],
-th[aria-sort='descending'] {
-  color: var(--ink);
-
-  .sort::after {
-    color: inherit;
-    opacity: 1;
-  }
-}
-
-th[aria-sort='ascending'] .sort::after {
-  content: '↑' / '';
-}
-
-th[aria-sort='descending'] .sort::after {
-  content: '↓' / '';
-}
-
-td {
-  color: var(--ink-2);
-}
-
-td.on {
-  color: var(--ink);
-}
-
-td.num {
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
 .faint-cell {
   color: var(--ink-2);
   font-size: 12.5px;
 }
 
-/* A table pane under 720px (the five columns need about 700) keeps three: the check and the runs fold under the name. */
+/* A table under 720px wide leaves out the check and runs columns; they show under the name instead. */
 .folded {
-  display: none;
   margin-top: 2px;
   font-size: 12px;
   color: var(--ink-2);
 }
 
-@container (max-width: 720px) {
-  .wide {
-    display: none;
-  }
-
-  .folded {
-    display: block;
-  }
-}
-
-@container (max-width: 420px) {
-  .roomy {
-    display: none;
-  }
-}
-
-.none,
 .empty {
   color: var(--ink-2);
 }

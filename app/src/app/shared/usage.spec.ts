@@ -7,6 +7,7 @@ function usage(over: Partial<SkillUsage> = {}): SkillUsage {
   return {
     uses: 12,
     uses_30d: 4,
+    uses_60d: 9,
     uses_90d: 9,
     by_claude: 10,
     by_command: 2,
@@ -22,9 +23,9 @@ describe('usage line', () => {
   });
 
   it('should leave out the 30-day count when it is zero', () => {
-    expect(usageLine(usage({ uses: 1, uses_30d: 0, last_used: '2026-08-01T00:00:00Z' }), true, NOW)).toBe(
-      '1 run · last run 136 days ago',
-    );
+    expect(
+      usageLine(usage({ uses: 1, uses_30d: 0, last_used: '2026-08-01T00:00:00Z' }), true, NOW),
+    ).toBe('1 run · last run 136 days ago');
   });
 
   it('should say no runs were found only once the logs have been read', () => {

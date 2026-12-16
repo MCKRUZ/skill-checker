@@ -1,6 +1,10 @@
 import { Verdict } from '../../core/models';
 import { InventorySkill } from '../../core/skill-inventory-models';
+import { GridColumn, GridGrouper, GridSort } from '../../shared/data-grid/grid-model';
 import { originTags } from '../../shared/origin-tags';
+import { verdictWord } from '../../shared/verdict-badge';
+import { relativeTime } from '../../shared/format';
+import { tokenText } from '../servers/server-words';
 
 /** Where a skill comes from, which decides where Claude Code loads it and how it is switched. */
 export type Place = 'yours' | 'project' | 'plugin' | 'claude_ai';
@@ -85,9 +89,8 @@ export function offSomewhere(s: InventorySkill): boolean {
   return s.switch?.state === 'off' || s.switch?.state === 'some';
 }
 
-/** Runs Claude Code's logs show in the last 30 days; '—' when it isn't on the board, so its runs aren't counted. */
+/** Runs Claude Code's logs show in the last 30 days, on the board or not. */
 export function runsText(s: InventorySkill): string {
-  if (!s.board_id) return '—';
   return String(s.usage?.uses_30d ?? 0);
 }
 
@@ -103,42 +106,12 @@ export function matchesSearch(s: InventorySkill, text: string): boolean {
   return [s.name, s.description, s.project_name, s.plugin].some((x) => x.toLowerCase().includes(t));
 }
 
-export interface SkillSection {
-  readonly place: Place;
-  readonly title: string;
-  readonly text: string;
-  readonly count: number;
-  /** Project skills come in one group per project; the other places have one unnamed group. */
-  readonly groups: readonly {
-    readonly label: string;
-    readonly skills: readonly InventorySkill[];
-  }[];
-}
-
 const byName = (a: InventorySkill, b: InventorySkill) =>
   a.name.localeCompare(b.name) || a.ref.localeCompare(b.ref);
 
-/** The columns of the Skills table, each sortable either way. */
-export type SkillSortKey = 'name' | 'on' | 'check' | 'runs' | 'tokens';
-export interface SkillSort {
-  readonly key: SkillSortKey;
-  readonly dir: 'asc' | 'desc';
-}
-export const DEFAULT_SORT: SkillSort = { key: 'name', dir: 'asc' };
-
-/** A column's first click: names A to Z, most switched on first, worst check first, the most runs and context first. */
-const FIRST_DIR: Readonly<Record<SkillSortKey, SkillSort['dir']>> = {
-  name: 'asc',
-  on: 'asc',
-  check: 'desc',
-  runs: 'desc',
-  tokens: 'desc',
-};
-
-/** Clicking the sorted column flips it; clicking another starts it in its most useful direction. */
-export function nextSort(current: SkillSort, key: SkillSortKey): SkillSort {
-  if (current.key === key) return { key, dir: current.dir === 'asc' ? 'desc' : 'asc' };
-  return { key, dir: FIRST_DIR[key] };
+/** The skills A to Z, the order the table keeps for ties in any sort. */
+export function inNameOrder(skills: readonly InventorySkill[]): InventorySkill[] {
+  return [...skills].sort(byName);
 }
 
 const CHECK_RANK: Readonly<Record<Verdict, number>> = {
@@ -148,51 +121,166 @@ const CHECK_RANK: Readonly<Record<Verdict, number>> = {
   BLOCK: 3,
 };
 
-/** What a column sorts by; null when the skill has no value there (not checked, or its runs aren't counted). */
-function sortValue(s: InventorySkill, key: SkillSortKey): string | number | null {
-  switch (key) {
-    case 'name':
-      return s.name;
-    case 'on':
-      return isOff(s) ? 2 : offSomewhere(s) ? 1 : 0;
-    case 'check':
-      return s.verdict ? CHECK_RANK[s.verdict] : null;
-    case 'runs':
-      return s.board_id ? (s.usage?.uses_30d ?? 0) : null;
-    case 'tokens':
-      return s.tokens;
-  }
+/** The table opens sorted by name, A to Z. */
+export const SKILL_SORT: GridSort = { id: 'name', desc: false };
+
+/** A skill's check in the badge's words: "Review", "Not checked" or "Not on the board". */
+export function checkText(s: InventorySkill): string {
+  return s.verdict ? verdictWord(s.verdict) : s.board_id ? 'Not checked' : 'Not on the board';
 }
 
-/** Orders by the chosen column; a missing value goes last either way, and a tie goes by name. */
-export function compareSkills(sort: SkillSort): (a: InventorySkill, b: InventorySkill) => number {
-  return (a, b) => {
-    const x = sortValue(a, sort.key);
-    const y = sortValue(b, sort.key);
-    if (x === null || y === null) return x === y ? byName(a, b) : x === null ? 1 : -1;
-    const order =
-      typeof x === 'string' && typeof y === 'string' ? x.localeCompare(y) : Number(x) - Number(y);
-    return (sort.dir === 'asc' ? order : -order) || byName(a, b);
+/** How many runs a skill has: over the last 30, 60 or 90 days, or since the logs begin. */
+function runCount(window: 30 | 60 | 90 | 'All'): (s: InventorySkill) => number {
+  return window === 'All' ? (s) => s.usage?.uses ?? 0 : (s) => s.usage?.[`uses_${window}d`] ?? 0;
+}
+
+/** One column of runs, most runs first. */
+function runsColumn(window: 30 | 60 | 90 | 'All'): GridColumn<InventorySkill> {
+  const count = runCount(window);
+  return {
+    id: `runs${window}`,
+    header: window === 'All' ? 'All-time runs' : `${window}-day runs`,
+    value: count,
+    text: (s) => String(count(s)),
+    align: 'end',
+    firstDir: 'desc',
+    fold: 'wide',
+    // The first carries the (i) that explains all four, so it is a little wider.
+    size: window === 30 ? 100 : 84,
   };
 }
 
-export function sections(
-  skills: readonly InventorySkill[],
-  sort: SkillSort = DEFAULT_SORT,
-): SkillSection[] {
-  return PLACE_HEADINGS.flatMap((h) => {
-    const here = skills.filter((s) => placeOf(s) === h.place);
-    if (!here.length) return [];
-    const labels =
-      h.place === 'project'
-        ? [...new Set(here.map((s) => s.project_name))].sort((a, b) => a.localeCompare(b))
-        : [''];
-    const groups = labels.map((label) => ({
-      label,
-      skills: here
-        .filter((s) => h.place !== 'project' || s.project_name === label)
-        .sort(compareSkills(sort)),
-    }));
-    return [{ ...h, count: here.length, groups }];
-  });
+/** The run columns, by id, for the bars beside their numbers. */
+export const RUN_COUNTS: Readonly<Record<string, (s: InventorySkill) => number>> = {
+  runs30: runCount(30),
+  runs60: runCount(60),
+  runs90: runCount(90),
+  runsAll: runCount('All'),
+};
+
+/**
+ * How long a run bar is, from 0 to 1 of the column's busiest skill. It grows with the log of the count, so
+ * a skill run 290 times doesn't shrink one run 9 times to nothing.
+ */
+export function barShare(runs: number, most: number): number {
+  return runs > 0 && most > 0 ? Math.min(1, Math.log1p(runs) / Math.log1p(most)) : 0;
 }
+
+/** When it last ran, as "3 days ago", or "Never" when the logs show no run. */
+export function lastText(s: InventorySkill, now = Date.now()): string {
+  return s.usage?.last_used ? relativeTime(s.usage.last_used, now) : 'Never';
+}
+
+/** How recently it ran: in the last week, the last 30 days, earlier, or not once in the logs. */
+export function lastAge(s: InventorySkill, now = Date.now()): 'week' | 'month' | 'older' | 'never' {
+  const at = s.usage?.last_used ? Date.parse(s.usage.last_used) : Number.NaN;
+  if (Number.isNaN(at)) return 'never';
+  const days = (now - at) / 86_400_000;
+  return days <= 7 ? 'week' : days <= 30 ? 'month' : 'older';
+}
+
+/** Whether it loads: on, off in some places, or off everywhere it would load. */
+export function onState(s: InventorySkill): 'on' | 'some' | 'off' {
+  return isOff(s) ? 'off' : offSomewhere(s) ? 'some' : 'on';
+}
+
+/**
+ * The Skills table's columns. Each sorts either way; the first click goes names A to Z, most switched on
+ * first, worst check first, and the most runs, the latest run and the most context first. A missing value
+ * (not checked, never run) sorts last either way.
+ */
+export function skillColumns(projects: number, now = Date.now()): GridColumn<InventorySkill>[] {
+  return [
+    {
+      id: 'name',
+      header: 'Skill',
+      value: (s) => s.name,
+      size: 300,
+      minSize: 140,
+      hideable: false,
+      groupable: false,
+    },
+    {
+      id: 'on',
+      header: 'On',
+      value: (s) => (isOff(s) ? 2 : offSomewhere(s) ? 1 : 0),
+      text: (s) => onLine(s, projects),
+      size: 140,
+    },
+    {
+      id: 'check',
+      header: 'Check',
+      value: (s) => (s.verdict ? CHECK_RANK[s.verdict] : null),
+      text: checkText,
+      firstDir: 'desc',
+      filter: 'choice',
+      fold: 'wide',
+      size: 110,
+    },
+    runsColumn(30),
+    runsColumn(60),
+    runsColumn(90),
+    runsColumn('All'),
+    {
+      id: 'last',
+      header: 'Last used',
+      value: (s) => (s.usage?.last_used ? Date.parse(s.usage.last_used) : null),
+      text: (s) => lastText(s, now),
+      align: 'end',
+      firstDir: 'desc',
+      fold: 'wide',
+      size: 104,
+    },
+    {
+      id: 'tokens',
+      header: 'Context',
+      value: (s) => s.tokens,
+      text: (s) => tokenText(s.tokens),
+      align: 'end',
+      firstDir: 'desc',
+      fold: 'roomy',
+      size: 100,
+    },
+  ];
+}
+
+const TONES: Readonly<Record<Place, string>> = {
+  yours: 'blue',
+  project: 'green',
+  plugin: 'violet',
+  claude_ai: 'orange',
+};
+
+const heading = (place: string) => PLACE_HEADINGS.find((h) => h.place === place);
+
+/** A project's group is keyed "project:<name>" and a plugin's "plugin:<id>", so the two never mix. */
+function insideTitle(key: string): string {
+  const [kind, rest] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
+  return kind === 'plugin' ? rest.split('@')[0] : rest;
+}
+
+/**
+ * The page's own grouping: a band per place a skill comes from; inside Project skills one group per project,
+ * and inside From plugins one per plugin.
+ */
+export const SKILL_GROUPERS: readonly GridGrouper<InventorySkill>[] = [
+  {
+    id: 'place',
+    label: 'Where it comes from',
+    key: placeOf,
+    order: PLACE_HEADINGS.map((h) => h.place),
+    title: (k) => heading(k)?.title ?? k,
+    text: (k) => heading(k)?.text ?? '',
+    tone: (k) => TONES[k as Place] ?? '',
+  },
+  {
+    id: 'inside',
+    label: 'Project or plugin',
+    key: (s) => {
+      const place = placeOf(s);
+      if (place === 'project') return `project:${s.project_name}`;
+      return place === 'plugin' ? `plugin:${s.plugin}` : null;
+    },
+    title: insideTitle,
+  },
+];

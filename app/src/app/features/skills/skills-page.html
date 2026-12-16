@@ -16,7 +16,7 @@
         @if (t.missing) {
           <p class="missing">
             {{ t.missing }} {{ t.missing === 1 ? 'isn’t' : 'aren’t' }} on the Workflow board yet, so
-            {{ t.missing === 1 ? 'it has' : 'they have' }} no check or run count.
+            {{ t.missing === 1 ? 'it has' : 'they have' }} no check yet.
             <button
               class="btn small"
               type="button"
@@ -48,163 +48,108 @@
         <span class="mono">{{ l.folder }}</span>, a project’s .claude\skills folder, or a plugin.
       </div>
     } @else {
-      <ng-template #skillWords>
-        <p>
-          A set of instructions Claude Code can use. Claude reads each one’s name and description at
-          the start of a session, and the rest only when it uses the skill.
-        </p>
-      </ng-template>
-      <ng-template #onWords>
-        <p>
-          Where Claude Code loads it. Your skills load in every project unless switched off; a
-          project’s skills only there; a plugin’s wherever the plugin is on.
-        </p>
-      </ng-template>
-      <ng-template #checkWords>
-        <p>The verdict of skillcheck’s last full check of its copy on the Workflow board.</p>
-        <p>“Not on the board” means it hasn’t been imported yet.</p>
-      </ng-template>
-      <ng-template #runsWords>
-        <p>How many times Claude Code’s logs show it ran in the last 30 days, on this computer.</p>
-        <p>A dash means it isn’t on the board yet, so its runs aren’t counted.</p>
-      </ng-template>
-      <ng-template #costWords>
-        <p>
-          An estimate, in tokens, of what its name and description take of Claude’s working memory
-          (its context) in every session where it loads.
-        </p>
-      </ng-template>
-
       <div class="split">
-        <div class="table-pane">
-          <table class="data">
-            <thead>
-              <tr>
-                <th scope="col" [attr.aria-sort]="ariaSort('name')">
-                  <span class="head">
-                    <button type="button" class="sort" (click)="sortBy('name')">Skill</button>
-                    <sc-info-tip label="Skill"
-                      ><ng-container [ngTemplateOutlet]="skillWords"
-                    /></sc-info-tip>
-                  </span>
-                </th>
-                <th scope="col" [attr.aria-sort]="ariaSort('on')">
-                  <span class="head">
-                    <button type="button" class="sort" (click)="sortBy('on')">On</button>
-                    <sc-info-tip label="On"
-                      ><ng-container [ngTemplateOutlet]="onWords"
-                    /></sc-info-tip>
-                  </span>
-                </th>
-                <th scope="col" class="wide" [attr.aria-sort]="ariaSort('check')">
-                  <span class="head">
-                    <button type="button" class="sort" (click)="sortBy('check')">Check</button>
-                    <sc-info-tip label="Check"
-                      ><ng-container [ngTemplateOutlet]="checkWords"
-                    /></sc-info-tip>
-                  </span>
-                </th>
-                <th scope="col" class="num wide" [attr.aria-sort]="ariaSort('runs')">
-                  <span class="head">
-                    <button type="button" class="sort" (click)="sortBy('runs')">
-                      Runs, 30 days
-                    </button>
-                    <sc-info-tip label="Runs, 30 days"
-                      ><ng-container [ngTemplateOutlet]="runsWords"
-                    /></sc-info-tip>
-                  </span>
-                </th>
-                <th scope="col" class="num roomy" [attr.aria-sort]="ariaSort('tokens')">
-                  <span class="head">
-                    <button type="button" class="sort" (click)="sortBy('tokens')">Context</button>
-                    <sc-info-tip label="Context each session"
-                      ><ng-container [ngTemplateOutlet]="costWords"
-                    /></sc-info-tip>
-                  </span>
-                </th>
-              </tr>
-            </thead>
-            @for (sec of sections(); track sec.place) {
-              <tbody (keydown)="step($event)">
-                <tr class="group-head" [attr.data-place]="sec.place">
-                  <th colspan="5" scope="rowgroup">
-                    <span class="title">{{ sec.title }}</span>
-                    <span class="count">{{ sec.count }}</span>
-                    <span class="what">{{ sec.text }}</span>
-                  </th>
-                </tr>
-                @for (g of sec.groups; track g.label) {
-                  @if (g.label) {
-                    <tr class="sub-head">
-                      <th colspan="5" scope="rowgroup">
-                        {{ g.label }} <span class="count">{{ g.skills.length }}</span>
-                      </th>
-                    </tr>
-                  }
-                  @for (s of g.skills; track s.ref) {
-                    @let isSelected = s.ref === selected()?.ref;
-                    <tr
-                      class="click"
-                      [class.selected]="isSelected"
-                      [class.off]="isOff(s)"
-                      (click)="choose(s.ref)"
-                    >
-                      <td>
-                        <button
-                          type="button"
-                          class="row"
-                          [attr.data-ref]="s.ref"
-                          [attr.tabindex]="isSelected ? 0 : -1"
-                          [attr.aria-current]="isSelected ? 'true' : null"
-                          (click)="choose(s.ref)"
-                        >
-                          {{ s.name }}
-                        </button>
-                        @if (s.install) {
-                          <span class="ours">Installed by skillcheck</span>
-                        }
-                        @if (s.description) {
-                          <span class="about">{{ s.description }}</span>
-                        }
-                        <div class="folded">
-                          @if (s.board_id) {
-                            Check: {{ s.verdict ?? 'not checked' }} · Runs in 30 days:
-                            {{ runsText(s) }}
-                          } @else {
-                            Not on the board yet
-                          }
-                        </div>
-                      </td>
-                      <td class="on">{{ onLine(s, l.projects) }}</td>
-                      <td class="wide">
-                        @if (s.verdict) {
-                          <sc-verdict [verdict]="s.verdict" />
-                        } @else {
-                          <span class="faint-cell">{{
-                            s.board_id ? 'Not checked' : 'Not on the board'
-                          }}</span>
-                        }
-                      </td>
-                      <td class="num wide">{{ runsText(s) }}</td>
-                      <td class="num roomy">{{ tokenText(s.tokens) }}</td>
-                    </tr>
-                  }
-                }
-              </tbody>
-            } @empty {
-              <tbody>
-                <tr>
-                  <td colspan="5" class="none">
-                    No skill matches.
-                    <button class="btn small ghost" type="button" (click)="text.set('')">
-                      Clear search
-                    </button>
-                  </td>
-                </tr>
-              </tbody>
+        <sc-data-grid
+          tableId="skills"
+          label="Skills"
+          lead="name"
+          groupLabel="Where it comes from"
+          exportName="skills"
+          emptyText="No skill matches."
+          [rows]="shown()"
+          [columns]="columns()"
+          [rowKey]="refOf"
+          [groupers]="groupers"
+          [defaultSort]="defaultSort"
+          [selected]="selected()?.ref ?? null"
+          [muted]="isOff"
+          (pick)="choose($event)"
+          (order)="order.set($event)"
+        >
+          <ng-template scGridTip="name">
+            <p>
+              A set of instructions Claude Code can use. Claude reads each one’s name and
+              description at the start of a session, and the rest only when it uses the skill.
+            </p>
+          </ng-template>
+          <ng-template scGridTip="on">
+            <p>
+              Where Claude Code loads it. Your skills load in every project unless switched off; a
+              project’s skills only there; a plugin’s wherever the plugin is on.
+            </p>
+          </ng-template>
+          <ng-template scGridTip="check">
+            <p>The verdict of skillcheck’s last full check of its copy on the Workflow board.</p>
+            <p>“Not on the board” means it hasn’t been imported yet.</p>
+          </ng-template>
+          <ng-template scGridTip="runs30">
+            <p>
+              How many times Claude Code’s logs on this computer show it ran: in the last 30, 60 and
+              90 days, and in all.
+            </p>
+            <p>
+              skillcheck keeps the runs it has read, so “All-time runs” still counts them after
+              Claude Code deletes old logs. The bar grows with the count, so small counts still
+              show.
+            </p>
+          </ng-template>
+          <ng-template scGridTip="last">
+            <p>The last time Claude Code’s logs on this computer show it ran.</p>
+            @if (store.usage()?.first_run; as first) {
+              <p>“Never” means not once since the logs begin, on {{ first | date: 'd MMM y' }}.</p>
             }
-          </table>
-        </div>
+          </ng-template>
+          <ng-template scGridTip="tokens">
+            <p>
+              An estimate, in tokens, of what its name and description take of Claude’s working
+              memory (its context) in every session where it loads.
+            </p>
+          </ng-template>
+
+          <ng-template scGridCell="name" [scGridCellOf]="shown()" let-s let-folded="folded">
+            @if (s.install) {
+              <span class="ours">Installed by skillcheck</span>
+            }
+            @if (s.description) {
+              <span class="about">{{ s.description }}</span>
+            }
+            @if (folded) {
+              <div class="folded">
+                Check: {{ checkText(s) }} · Runs in 30 days: {{ runsText(s) }}
+              </div>
+            }
+          </ng-template>
+          <ng-template scGridCell="on" [scGridCellOf]="shown()" let-s>
+            <span class="on" [attr.data-on]="onState(s)">{{ onLine(s, l.projects) }}</span>
+          </ng-template>
+          @for (id of runIds; track id) {
+            <ng-template [scGridCell]="id" [scGridCellOf]="shown()" let-s>
+              @let n = runsOf(s, id);
+              <span class="runs" [class.none]="!n">
+                {{ n }}
+                @if (n) {
+                  <i class="bar" [style.width.%]="bar(s, id) * 100"></i>
+                }
+              </span>
+            </ng-template>
+          }
+          <ng-template scGridCell="last" [scGridCellOf]="shown()" let-s>
+            <span class="last" [attr.data-age]="lastAge(s)">{{ cellLast(s) }}</span>
+          </ng-template>
+          <ng-template scGridCell="check" [scGridCellOf]="shown()" let-s>
+            @if (s.verdict) {
+              <sc-verdict [verdict]="s.verdict" />
+            } @else {
+              <span class="faint-cell">{{ s.board_id ? 'Not checked' : 'Not on the board' }}</span>
+            }
+          </ng-template>
+
+          @if (text()) {
+            <button gridEmpty class="btn small ghost" type="button" (click)="text.set('')">
+              Clear search
+            </button>
+          }
+        </sc-data-grid>
 
         <section class="detail-pane" aria-label="Skill details">
           @if (selected(); as s) {

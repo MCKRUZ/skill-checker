@@ -1,18 +1,24 @@
 import { SkillUsage } from '../../core/models';
 import { InventorySkill } from '../../core/skill-inventory-models';
+import { displayed } from '../../shared/data-grid/grid-model';
+import { arranged } from '../../shared/data-grid/grid-table.spec';
 import {
-  DEFAULT_SORT,
-  SkillSortKey,
+  SKILL_GROUPERS,
+  SKILL_SORT,
+  barShare,
+  lastAge,
+  onState,
+  inNameOrder,
   isOff,
-  nextSort,
   loadsEverywhere,
   matchesSearch,
   offSomewhere,
   onLine,
   placeOf,
   runsText,
-  sections,
+  skillColumns,
   sourceLine,
+  checkText,
 } from './skill-words';
 
 export function skill(name: string, over: Partial<InventorySkill> = {}): InventorySkill {
@@ -113,9 +119,30 @@ describe('skill words', () => {
     ]);
   });
 
-  it('should count runs only for skills on the board', () => {
-    expect(runsText(skill('a', { board_id: null }))).toBe('—');
-    expect(runsText(skill('a'))).toBe('0');
+  it('should count runs for every skill, on the board or not', () => {
+    expect(runsText(skill('a', { board_id: null }))).toBe('0');
+    expect(runsText(skill('a', { board_id: null, usage: ran(3) }))).toBe('3');
+  });
+
+  it('should count runs over 30, 60 and 90 days, and say when it last ran', () => {
+    const now = Date.parse('2026-12-16T12:00:00Z');
+    const cols = Object.fromEntries(skillColumns(0, now).map((c) => [c.id, c]));
+    const used: SkillUsage = {
+      ...ran(9),
+      uses_30d: 1,
+      uses_60d: 4,
+      uses_90d: 7,
+      last_used: '2026-12-13T12:00:00Z',
+    };
+    const s = skill('a', { board_id: null, usage: used });
+    expect(['runs30', 'runs60', 'runs90', 'runsAll'].map((id) => cols[id].value(s))).toEqual([
+      1, 4, 7, 9,
+    ]);
+    expect(cols['runsAll'].header).toBe('All-time runs');
+    expect(cols['last'].text!(s)).toBe('3 days ago');
+    expect(cols['last'].value(s)).toBe(Date.parse('2026-12-13T12:00:00Z'));
+    expect(cols['last'].text!(skill('b')), 'no run in the logs').toBe('Never');
+    expect(cols['last'].value(skill('b')), 'so it sorts last either way').toBeNull();
   });
 
   it('should count what loads in every session: not project skills, not skills that are off', () => {
@@ -132,36 +159,68 @@ describe('skill words', () => {
     expect(matchesSearch(skill('tidy'), 'nope')).toBe(false);
   });
 
+  it('should size a run bar so one busy skill doesn’t flatten the rest', () => {
+    expect(barShare(0, 290)).toBe(0);
+    expect(barShare(290, 290)).toBe(1);
+    expect(barShare(9, 290), 'a 9 still shows, at about 40%').toBeCloseTo(0.405, 2);
+    expect(barShare(3, 0), 'nothing to compare with').toBe(0);
+  });
+
+  it('should say how recently a skill ran: this week, this month, earlier, or never', () => {
+    const now = Date.parse('2026-12-16T12:00:00Z');
+    const at = (iso: string) => skill('a', { usage: { ...ran(1), last_used: iso } });
+    expect(lastAge(at('2026-12-10T12:00:00Z'), now)).toBe('week');
+    expect(lastAge(at('2026-11-20T12:00:00Z'), now)).toBe('month');
+    expect(lastAge(at('2026-10-01T12:00:00Z'), now)).toBe('older');
+    expect(lastAge(skill('b'), now)).toBe('never');
+  });
+
+  it('should say whether a skill is on, off somewhere, or off', () => {
+    expect(onState(skill('a'))).toBe('on');
+    expect(onState(skill('a', { switch: { state: 'some', off_in: ['web'], on_in: [] } }))).toBe(
+      'some',
+    );
+    expect(onState(skill('a', { switch: { state: 'off', off_in: [], on_in: [] } }))).toBe('off');
+    expect(onState(plugin('c', false))).toBe('off');
+  });
+
+  it('should group plugin skills by their plugin, named without its marketplace', () => {
+    const from = (name: string, id: string) =>
+      skill(name, { via: 'plugin', plugin: id, switch: null });
+    expect(
+      bands([
+        from('z', 'design@m'),
+        from('a', 'caveman@caveman'),
+        from('b', 'design@m'),
+        skill('own'),
+      ]),
+    ).toEqual([
+      ['0:Your skills 1', 'own'],
+      ['0:From plugins 3'],
+      ['1:caveman 1', 'a'],
+      ['1:design 2', 'b', 'z'],
+    ]);
+  });
+
   it('should group skills by where they come from, project skills by project', () => {
-    const got = sections([
+    const got = bands([
       project('z', 'web'),
       skill('b'),
       project('y', 'api'),
       skill('a'),
       plugin('c', true),
     ]);
-    expect(got.map((s) => [s.place, s.count])).toEqual([
-      ['yours', 2],
-      ['project', 2],
-      ['plugin', 1],
-    ]);
-    expect(got[0].groups[0].skills.map((s) => s.name)).toEqual(['a', 'b']);
-    expect(got[1].groups.map((g) => [g.label, g.skills.map((s) => s.name)])).toEqual([
-      ['api', ['y']],
-      ['web', ['z']],
+    expect(got).toEqual([
+      ['0:Your skills 2', 'a', 'b'],
+      ['0:Project skills 2'],
+      ['1:api 1', 'y'],
+      ['1:web 1', 'z'],
+      ['0:From plugins 1'],
+      ['1:design 1', 'c'],
     ]);
   });
 
   it('should sort inside each band by the chosen column, either way, and put a missing value last', () => {
-    const ran = (n: number): SkillUsage => ({
-      uses: n,
-      uses_30d: n,
-      uses_90d: n,
-      by_claude: n,
-      by_command: 0,
-      last_used: '',
-      projects: [],
-    });
     const rows = [
       skill('a', { tokens: 30, usage: ran(2), verdict: 'BLOCK' }),
       skill('b', {
@@ -170,7 +229,7 @@ describe('skill words', () => {
         verdict: 'PASS',
         switch: { state: 'off', off_in: [], on_in: [] },
       }),
-      skill('c', { tokens: 20, board_id: null }),
+      skill('c', { tokens: 20, board_id: null, usage: null }),
       skill('d', {
         tokens: 20,
         usage: ran(5),
@@ -179,8 +238,7 @@ describe('skill words', () => {
       }),
       project('e', 'api'),
     ];
-    const order = (key: SkillSortKey, dir: 'asc' | 'desc') =>
-      sections(rows, { key, dir })[0].groups[0].skills.map((s) => s.name);
+    const order = (key: string, dir: 'asc' | 'desc') => bands(rows, key, dir)[0].slice(1);
     expect(order('name', 'asc')).toEqual(['a', 'b', 'c', 'd']);
     expect(order('name', 'desc')).toEqual(['d', 'c', 'b', 'a']);
     expect(order('on', 'asc'), 'on everywhere, off somewhere, off').toEqual(['a', 'c', 'd', 'b']);
@@ -192,23 +250,64 @@ describe('skill words', () => {
       'c',
     ]);
     expect(order('check', 'desc'), 'not checked stays last').toEqual(['a', 'd', 'b', 'c']);
-    expect(order('runs', 'desc')).toEqual(['b', 'd', 'a', 'c']);
-    expect(order('runs', 'asc'), 'no run count stays last').toEqual(['a', 'd', 'b', 'c']);
+    expect(order('runs30', 'desc')).toEqual(['b', 'd', 'a', 'c']);
+    expect(order('runs30', 'asc'), 'none found counts as none').toEqual(['c', 'a', 'd', 'b']);
     expect(order('tokens', 'desc'), 'a tie goes by name').toEqual(['a', 'c', 'd', 'b']);
     expect(order('tokens', 'asc')).toEqual(['b', 'c', 'd', 'a']);
     expect(
-      sections(rows, { key: 'tokens', dir: 'desc' }).map((s) => s.place),
+      bands(rows, 'tokens', 'desc').map((b) => b[0]),
       'bands stay',
-    ).toEqual(['yours', 'project']);
+    ).toEqual(['0:Your skills 4', '0:Project skills 1', '1:api 1']);
   });
 
-  it('should start a column in its most useful direction and flip it on the next click', () => {
-    expect(DEFAULT_SORT).toEqual({ key: 'name', dir: 'asc' });
-    expect(nextSort(DEFAULT_SORT, 'name')).toEqual({ key: 'name', dir: 'desc' });
-    expect(nextSort(DEFAULT_SORT, 'on')).toEqual({ key: 'on', dir: 'asc' });
-    expect(nextSort(DEFAULT_SORT, 'check'), 'worst first').toEqual({ key: 'check', dir: 'desc' });
-    expect(nextSort(DEFAULT_SORT, 'runs'), 'most first').toEqual({ key: 'runs', dir: 'desc' });
-    expect(nextSort({ key: 'runs', dir: 'desc' }, 'runs')).toEqual({ key: 'runs', dir: 'asc' });
-    expect(nextSort(DEFAULT_SORT, 'tokens')).toEqual({ key: 'tokens', dir: 'desc' });
+  it('should name a check in the badge’s words, for filters, groups and the exported file', () => {
+    expect(
+      skillColumns(0).find((c) => c.id === 'check')!.text,
+      'the column uses the same words',
+    ).toBe(checkText);
+    expect(checkText(skill('a', { verdict: 'REVIEW' }))).toBe('Review');
+    expect(checkText(skill('b'))).toBe('Not checked');
+    expect(checkText(skill('c', { board_id: null }))).toBe('Not on the board');
+  });
+
+  it('should start a column in its most useful direction', () => {
+    expect(SKILL_SORT).toEqual({ id: 'name', desc: false });
+    const first = Object.fromEntries(skillColumns(0).map((c) => [c.id, c.firstDir ?? 'asc']));
+    expect(first, 'worst check first, most runs and context first').toEqual({
+      name: 'asc',
+      on: 'asc',
+      check: 'desc',
+      runs30: 'desc',
+      runs60: 'desc',
+      runs90: 'desc',
+      runsAll: 'desc',
+      last: 'desc',
+      tokens: 'desc',
+    });
   });
 });
+
+function ran(n: number): SkillUsage {
+  return {
+    uses: n,
+    uses_30d: n,
+    uses_60d: n,
+    uses_90d: n,
+    by_claude: n,
+    by_command: 0,
+    last_used: '',
+    projects: [],
+  };
+}
+
+/** The table's groups as shown: each group's heading ("depth:title count") and the names under it. */
+function bands(skills: InventorySkill[], key = 'name', dir: 'asc' | 'desc' = 'asc'): string[][] {
+  const rows = arranged(skillColumns(0), inNameOrder(skills), [{ id: key, desc: dir === 'desc' }]);
+  return displayed(rows, SKILL_GROUPERS, new Set(), (s) => s.ref).reduce<string[][]>(
+    (out, i) =>
+      i.kind === 'group'
+        ? [...out, [`${i.depth}:${i.title} ${i.count}`]]
+        : [...out.slice(0, -1), [...out[out.length - 1], i.row.name]],
+    [],
+  );
+}

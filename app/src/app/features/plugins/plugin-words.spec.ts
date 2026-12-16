@@ -92,6 +92,7 @@ function summary(
       ? {
           uses,
           uses_30d: uses30,
+          uses_60d: uses,
           uses_90d: uses,
           by_claude: uses,
           by_command: 0,
@@ -124,15 +125,23 @@ describe('plugin words', () => {
     expect(stateLine(plugin('a@m', { on: false, differs_in: ['proj-a'] }))).toBe(
       'Off everywhere except proj-a',
     );
-    expect(stateLine(plugin('a@m', { project: 'C:\\R\\Billing\\src', project_name: 'Billing\\src' }))).toBe(
-      'On in Billing\\src, the only project it is installed for',
-    );
+    expect(
+      stateLine(plugin('a@m', { project: 'C:\\R\\Billing\\src', project_name: 'Billing\\src' })),
+    ).toBe('On in Billing\\src, the only project it is installed for');
   });
 
   it('should say where a plugin is installed, short and in full', () => {
     const user = plugin('a@m');
-    const shared = plugin('a@m', { scope: 'project', project: 'C:\\R\\proj-b', project_name: 'proj-b' });
-    const local = plugin('a@m', { scope: 'local', project: 'C:\\R\\proj-b', project_name: 'proj-b' });
+    const shared = plugin('a@m', {
+      scope: 'project',
+      project: 'C:\\R\\proj-b',
+      project_name: 'proj-b',
+    });
+    const local = plugin('a@m', {
+      scope: 'local',
+      project: 'C:\\R\\proj-b',
+      project_name: 'proj-b',
+    });
     const account = plugin('a@synced', { scope: 'account', synced: true });
     expect([user, shared, local, account].map(scopeTag)).toEqual([
       'Every project',

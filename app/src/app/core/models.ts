@@ -3,13 +3,7 @@
 export type Verdict = 'PASS' | 'REVIEW' | 'BLOCK' | 'INCOMPLETE';
 export type Severity = 'critical' | 'high' | 'medium' | 'low' | 'info';
 export type Stage =
-  | 'imported'
-  | 'checking'
-  | 'needs_review'
-  | 'improving'
-  | 'approved'
-  | 'blocked'
-  | 'installed';
+  'imported' | 'checking' | 'needs_review' | 'improving' | 'approved' | 'blocked' | 'installed';
 
 export const SEVERITIES: readonly Severity[] = ['critical', 'high', 'medium', 'low', 'info'];
 
@@ -120,7 +114,8 @@ export interface SameNameCopy {
    * copy. aside: a global copy set aside. project: a project's copy that runs there. project_shadowed: a project's
    * copy that doesn't run, because the global copy runs first. off: switched off by name.
    */
-  readonly role: 'plugin' | 'claude_ai' | 'global' | 'aside' | 'project' | 'project_shadowed' | 'off';
+  readonly role:
+    'plugin' | 'claude_ai' | 'global' | 'aside' | 'project' | 'project_shadowed' | 'off';
   readonly switch: SwitchInfo | null;
 }
 
@@ -159,6 +154,7 @@ export interface ProjectChoice {
 export interface SkillUsage {
   readonly uses: number;
   readonly uses_30d: number;
+  readonly uses_60d: number;
   readonly uses_90d: number;
   /** Claude chose the skill itself. */
   readonly by_claude: number;
@@ -166,7 +162,11 @@ export interface SkillUsage {
   readonly by_command: number;
   readonly last_used: string;
   /** Where it ran: the folder, its display name ('' when the folder was not recorded) and how often. */
-  readonly projects: readonly { readonly project: string; readonly name: string; readonly uses: number }[];
+  readonly projects: readonly {
+    readonly project: string;
+    readonly name: string;
+    readonly uses: number;
+  }[];
 }
 
 /** How complete the usage history is. */

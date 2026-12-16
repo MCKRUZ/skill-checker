@@ -34,6 +34,7 @@ from .settings import Settings
 from .store import Store
 from .mcp_api import McpApi
 from .switch_api import SwitchApi
+from .table_export import save_csv
 from .toolsetup import install as install_tool, installable
 from .token_usage import TokenUsage
 from .usage import Usage
@@ -167,6 +168,7 @@ class Service:
             "insights.reports": lambda p: self.insights.reports(),
             "insights.report": lambda p: self.insights.report(need(p, "file")),
             "insights.outcomes": lambda p: self.insights.outcomes(),
+            "files.save_csv": lambda p: save_csv(need(p, "path"), need(p, "text")),
             "reorg.projects": lambda p: self.reorg.projects(),
             "reorg.check": lambda p: self.reorg.can(need(p, "skill_id")),
             "reorg.preview": lambda p: self.reorg.preview(need(p, "skill_id"), *self._change(p)),

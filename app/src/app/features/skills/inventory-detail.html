@@ -34,8 +34,8 @@
   </div>
   @if (!s.board_id) {
     <p class="hint">
-      It isn’t on the Workflow board yet, so it has no check and its runs aren’t counted. Importing
-      adds every skill Claude Code loads that the board doesn’t have; your folders aren’t changed.
+      It isn’t on the Workflow board yet, so it has no check. Importing adds every skill Claude Code
+      loads that the board doesn’t have; your folders aren’t changed.
     </p>
   }
 </header>
@@ -68,11 +68,7 @@
 
 <section class="part" aria-labelledby="runs-title">
   <h3 id="runs-title">How often it runs</h3>
-  @if (s.board_id) {
-    <sc-usage-panel [usage]="s.usage" [summary]="usageSummary()" />
-  } @else {
-    <p class="plain">Counted once it’s on the board.</p>
-  }
+  <sc-usage-panel [usage]="s.usage" [summary]="usageSummary()" />
 </section>
 
 <section class="part" aria-labelledby="check-title">

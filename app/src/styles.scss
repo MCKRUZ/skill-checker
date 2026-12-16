@@ -30,6 +30,15 @@
   --low: #b4b4b4;
   --info: #e1e1e1;
   --incomplete: #4aa3c7;
+  /* Four colours that tell groups apart (checked for colour-blind readers); -ink is the text shade. */
+  --cat-blue: #1f64b7;
+  --cat-blue-ink: #1f64b7;
+  --cat-green: #0a9a20;
+  --cat-green-ink: #006c10;
+  --cat-violet: #8a4fd6;
+  --cat-violet-ink: #6b35b8;
+  --cat-orange: #d0682f;
+  --cat-orange-ink: #a3461a;
   --q100: #cce3fd;
   --q300: #6aabf1;
   --q500: #2370cd;
@@ -56,6 +65,14 @@
     --press: rgba(255, 255, 255, 0.09);
     --accent: #549ef0;
     --accent-soft: rgba(84, 158, 240, 0.16);
+    --cat-blue: #549ef0;
+    --cat-blue-ink: #6aabf1;
+    --cat-green: #33a83f;
+    --cat-green-ink: #53c556;
+    --cat-violet: #a985f0;
+    --cat-violet-ink: #b99cf5;
+    --cat-orange: #dc7740;
+    --cat-orange-ink: #ec9a66;
     --good-ink: #53c556;
     --warning-ink: #f5c04d;
     --critical-ink: #f06b6b;
@@ -323,6 +340,43 @@ table.data tr.click {
 
 table.data tr.click:hover td {
   background: var(--hover);
+}
+
+/* A shared table's row column stays put when the table scrolls sideways; its heading above the others. */
+table.data .lead,
+table.data thead th.lead {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background-color: var(--surface);
+  box-shadow: inset -1px 0 var(--grid);
+}
+
+table.data thead th.lead {
+  z-index: 2;
+}
+
+/* A shared table's group colour, named by the group's tone, edges each of its rows. */
+table.data tbody[data-tone] td.lead,
+table.data tbody[data-tone] .sub-head th {
+  box-shadow:
+    inset 4px 0 0 color-mix(in srgb, var(--bar) 55%, transparent),
+    inset -1px 0 var(--grid);
+}
+
+@each $c in 'blue', 'green', 'violet', 'orange' {
+  table.data [data-tone='#{$c}'] {
+    --bar: var(--cat-#{$c});
+    --tone: var(--cat-#{$c}-ink);
+  }
+}
+
+table.data tr.selected td.lead {
+  background: linear-gradient(var(--accent-soft) 0 0) var(--surface);
+}
+
+table.data tr.click:hover td.lead {
+  background: linear-gradient(var(--hover) 0 0) var(--surface);
 }
 
 .empty {

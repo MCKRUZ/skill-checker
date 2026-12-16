@@ -45,6 +45,7 @@ function used(last: string, uses30: number, uses90: number): SkillUsage {
   return {
     uses: uses90 + 1,
     uses_30d: uses30,
+    uses_60d: uses90,
     uses_90d: uses90,
     by_claude: 1,
     by_command: 0,
@@ -52,7 +53,11 @@ function used(last: string, uses30: number, uses90: number): SkillUsage {
     projects: [],
   };
 }
-const recent = skill('recent', { applies: 'global', via: 'own' }, used('2026-12-10T00:00:00Z', 2, 3));
+const recent = skill(
+  'recent',
+  { applies: 'global', via: 'own' },
+  used('2026-12-10T00:00:00Z', 2, 3),
+);
 const quiet = skill('quiet', { applies: 'global', via: 'own' }, used('2026-10-20T00:00:00Z', 0, 1));
 const old = skill('old', { applies: 'global', via: 'own' }, used('2026-06-01T00:00:00Z', 0, 0));
 const never = skill('never', { applies: 'global', via: 'own' });
@@ -127,7 +132,8 @@ describe('board filter', () => {
     const some = skill('some', { applies: 'global', via: 'own' }, null, { ...on, state: 'some' });
     const board = [tidy, twin, some, plug];
     const shared = sharedNames(board);
-    const pick = (state: string) => board.filter((s) => matches(s, { ...none, state }, NOW, shared));
+    const pick = (state: string) =>
+      board.filter((s) => matches(s, { ...none, state }, NOW, shared));
     expect(pick('switchable')).toEqual([tidy, twin, some]);
     expect(pick('off')).toEqual([tidy, twin]);
     expect(pick('some')).toEqual([some]);

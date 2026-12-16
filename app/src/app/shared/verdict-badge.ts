@@ -48,6 +48,11 @@ const LOOK: Record<Verdict, Look> = {
   },
 };
 
+/** The verdict in the badge's own word: "Review", not "REVIEW". */
+export function verdictWord(v: Verdict): string {
+  return LOOK[v].label;
+}
+
 /** The verdict as a colored badge. Color is never the only signal: the word and a mark are always shown. */
 @Component({
   selector: 'sc-verdict',
@@ -57,8 +62,7 @@ const LOOK: Record<Verdict, Look> = {
       <span class="badge" [class.lg]="size() === 'lg'" [style.--c]="l.color" [style.--i]="l.ink">
         <span class="mark" aria-hidden="true" [style.--mf]="l.markFill" [style.--mi]="l.markInk">{{
           l.mark
-        }}</span
-        >{{ l.label }}
+        }}</span>{{ l.label }}
       </span>
     } @else {
       <span class="badge none">Not checked</span>

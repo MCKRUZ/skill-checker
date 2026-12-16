@@ -9,6 +9,7 @@ from skillcheck import claude_code
 from skillcheck.runner import remove_tree
 from skillcheck.service.api import Service
 from skillcheck.service.protocol import Channel
+from skillcheck.service.usage import NOT_IMPORTED
 
 from test_claude_code_sources import FakeHome
 from test_mcp_switch import Sink
@@ -43,6 +44,13 @@ class SkillInventoryTest(unittest.TestCase):
         self.assertEqual((own["description"], own["tokens"], own["via"], own["applies"]), ("d", 2, "own", "global"))
         self.assertEqual((own["board_id"], own["verdict"], own["usage"], own["install"]), (None, None, None, None))
         self.assertEqual(own["switch"]["state"], "on")
+
+    def test_a_skill_not_on_the_board_still_carries_its_runs(self):
+        ref = self.by_name("own-a")["ref"]
+        runs = {"uses": 3, "uses_30d": 1, "uses_60d": 2, "uses_90d": 3, "last_used": "2026-12-10T10:00:00Z"}
+        with mock.patch.object(self.service.usage, "by_skill", lambda _rows: {NOT_IMPORTED + ref: runs}):
+            own = self.by_name("own-a")
+        self.assertEqual((own["board_id"], own["usage"]), (None, runs))
 
     def test_its_board_copy_brings_the_last_check(self):
         self.service.workspace.import_source(claude_code.SOURCE)

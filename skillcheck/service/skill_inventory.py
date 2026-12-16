@@ -11,7 +11,7 @@ from .. import claude_code
 from ..targets import parse_frontmatter
 from .store import Store
 from .switch_api import SwitchApi
-from .usage import Usage
+from .usage import NOT_IMPORTED, Usage
 
 DESCRIPTION_CAP = 300   # the list stays small; the skill's own page has the whole text
 
@@ -68,7 +68,7 @@ class SkillInventory:
                 "plugin_on": plugin[0] if plugin else None, "plugin_differs": plugin[1] if plugin else [],
                 "board_id": row["id"] if row else None,
                 "verdict": (check or {}).get("verdict") or None, "checked_at": (check or {}).get("finished_at"),
-                "usage": runs.get(row["id"]) if row else None,
+                "usage": runs.get(row["id"] if row else NOT_IMPORTED + f.ref),
                 "install": {"id": install["id"], "installed_at": install["installed_at"],
                             "verdict": install["verdict"]} if install else None,
             })

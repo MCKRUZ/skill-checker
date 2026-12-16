@@ -1,42 +1,45 @@
+import { DatePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
-  ElementRef,
   computed,
   effect,
   inject,
   signal,
 } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
 import { Engine } from '../../core/engine';
 import { SkillDetail } from '../../core/models';
 import { Notifier } from '../../core/notifier';
 import { InventorySkill, SkillInventory } from '../../core/skill-inventory-models';
 import { SkillsStore } from '../../core/skills.store';
-import { InfoTip } from '../../shared/info-tip';
+import { DataGrid } from '../../shared/data-grid/data-grid';
+import { GridCell, GridTip } from '../../shared/data-grid/grid-templates';
 import { VerdictBadge } from '../../shared/verdict-badge';
 import { tokenText } from '../servers/server-words';
 import { InventoryDetail } from './inventory-detail';
 import {
-  DEFAULT_SORT,
-  SkillSort,
-  SkillSortKey,
+  SKILL_GROUPERS,
+  SKILL_SORT,
+  RUN_COUNTS,
+  barShare,
+  lastAge,
+  lastText,
+  onState,
+  checkText,
+  inNameOrder,
   isOff,
   loadsEverywhere,
-  nextSort,
   matchesSearch,
   offSomewhere,
   onLine,
   runsText,
-  sections,
+  skillColumns,
 } from './skill-words';
-
-const MOVES: Readonly<Record<string, number>> = { ArrowUp: -1, ArrowDown: 1 };
 
 /** Every skill Claude Code loads on this computer now: where it comes from, where it's on, its check and runs. */
 @Component({
   selector: 'sc-skills-page',
-  imports: [InfoTip, InventoryDetail, NgTemplateOutlet, VerdictBadge],
+  imports: [DataGrid, DatePipe, GridCell, GridTip, InventoryDetail, VerdictBadge],
   templateUrl: './skills-page.html',
   styleUrl: './skills-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -45,7 +48,6 @@ export class SkillsPage {
   private readonly engine = inject(Engine);
   protected readonly store = inject(SkillsStore);
   private readonly notify = inject(Notifier);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly list = signal<SkillInventory | null>(null);
   protected readonly text = signal('');
@@ -53,25 +55,40 @@ export class SkillsPage {
   /** The selected skill's board copy in full, for its on/off switch. */
   protected readonly board = signal<SkillDetail | null>(null);
   protected readonly busy = signal(false);
-  /** The column the rows are sorted by, inside each band; a click on a column name changes it. */
-  protected readonly sort = signal<SkillSort>(DEFAULT_SORT);
+  /** The rows' refs in the order the table shows them, so the first can be opened. */
+  protected readonly order = signal<readonly string[]>([]);
 
   protected readonly onLine = onLine;
   protected readonly runsText = runsText;
+  protected readonly checkText = checkText;
   protected readonly isOff = isOff;
-  protected readonly tokenText = tokenText;
+  protected readonly onState = onState;
+  protected readonly lastAge = lastAge;
+  protected readonly cellLast = (s: InventorySkill) => lastText(s);
+  protected readonly runIds = Object.keys(RUN_COUNTS);
+  protected readonly runsOf = (s: InventorySkill, id: string) => RUN_COUNTS[id](s);
+  protected readonly refOf = (s: InventorySkill) => s.ref;
+  protected readonly groupers = SKILL_GROUPERS;
+  protected readonly defaultSort = SKILL_SORT;
 
+  protected readonly columns = computed(() => skillColumns(this.list()?.projects ?? 0));
+  /** Each run column's busiest skill, the full length of its bars. */
+  private readonly mostRuns = computed(() => {
+    const all = this.list()?.skills ?? [];
+    return Object.fromEntries(
+      Object.entries(RUN_COUNTS).map(([id, count]) => [id, Math.max(0, ...all.map(count))]),
+    );
+  });
+  protected readonly bar = (s: InventorySkill, id: string) =>
+    barShare(RUN_COUNTS[id](s), this.mostRuns()[id] ?? 0);
   protected readonly shown = computed(() =>
-    (this.list()?.skills ?? []).filter((s) => matchesSearch(s, this.text())),
+    inNameOrder((this.list()?.skills ?? []).filter((s) => matchesSearch(s, this.text()))),
   );
-  protected readonly sections = computed(() => sections(this.shown(), this.sort()));
-  /** The rows in the order shown, for the arrow keys. */
-  private readonly order = computed(() =>
-    this.sections().flatMap((sec) => sec.groups.flatMap((g) => g.skills)),
-  );
+  /** The chosen skill while the table shows it; otherwise the first one shown. */
   protected readonly selected = computed<InventorySkill | null>(() => {
-    const rows = this.order();
-    return rows.find((s) => s.ref === this.chosen()) ?? rows[0] ?? null;
+    const order = this.order();
+    const ref = order.includes(this.chosen() ?? '') ? this.chosen() : (order[0] ?? null);
+    return this.shown().find((s) => s.ref === ref) ?? null;
   });
   protected readonly totals = computed(() => {
     const all = this.list()?.skills ?? [];
@@ -113,40 +130,8 @@ export class SkillsPage {
     }
   }
 
-  protected sortBy(key: SkillSortKey): void {
-    this.sort.update((current) => nextSort(current, key));
-  }
-
-  protected ariaSort(key: SkillSortKey): 'ascending' | 'descending' | 'none' {
-    const { key: on, dir } = this.sort();
-    if (on !== key) return 'none';
-    return dir === 'asc' ? 'ascending' : 'descending';
-  }
-
   protected choose(ref: string): void {
     this.chosen.set(ref);
-  }
-
-  /** Up, down, Home and End move the selection and the focus together. */
-  protected step(event: KeyboardEvent): void {
-    const refs = this.order().map((s) => s.ref);
-    const at = refs.indexOf(this.selected()?.ref ?? '');
-    const target =
-      event.key === 'Home'
-        ? 0
-        : event.key === 'End'
-          ? refs.length - 1
-          : MOVES[event.key] !== undefined
-            ? Math.min(refs.length - 1, Math.max(0, at + MOVES[event.key]))
-            : -1;
-    if (target < 0 || !refs[target]) return;
-    event.preventDefault();
-    this.chosen.set(refs[target]);
-    const row = this.host.nativeElement.querySelector<HTMLElement>(
-      `[data-ref="${CSS.escape(refs[target])}"]`,
-    );
-    row?.focus();
-    row?.scrollIntoView({ block: 'nearest' });
   }
 
   /** Bring every skill Claude Code loads onto the board, as the board's own import does. */

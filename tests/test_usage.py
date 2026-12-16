@@ -13,7 +13,7 @@ from skillcheck.claude_code import Found
 from skillcheck.runner import remove_tree
 from skillcheck.service.api import Service
 from skillcheck.service.protocol import Channel
-from skillcheck.service.usage import Usage
+from skillcheck.service.usage import NOT_IMPORTED, Usage
 
 ALPHA = os.path.join(os.sep, "work", "alpha")
 BETA = os.path.join(os.sep, "work", "beta")
@@ -216,7 +216,7 @@ class UsageStoreTest(LogsTest):
         self.scan()
         stats = self.usage.by_skill(SKILLS, now=NOW)
         alpha = stats["alpha-slides"]
-        self.assertEqual((alpha["uses"], alpha["uses_30d"], alpha["uses_90d"]), (4, 2, 3))
+        self.assertEqual((alpha["uses"], alpha["uses_30d"], alpha["uses_60d"], alpha["uses_90d"]), (4, 2, 2, 3))
         self.assertEqual((alpha["by_claude"], alpha["by_command"]), (3, 1))
         self.assertEqual(alpha["last_used"], "2026-12-13T10:00:00Z")
         self.assertEqual(alpha["projects"], [{"project": ALPHA, "name": "alpha", "uses": 4}])
@@ -235,8 +235,13 @@ class UsageStoreTest(LogsTest):
         usage = Usage(self.service.store, self.root, loaded=lambda: [personal], pause=0)
         self.write(self.project_dir / "s1.jsonl", tool_line("t1", "ps-slides", "2026-12-13T10:00:00Z", ALPHA))
         usage.scan(FakeJob())
-        self.assertNotIn("alpha-slides", usage.by_skill(SKILLS, now=NOW))
+        stats = usage.by_skill(SKILLS, now=NOW)
+        self.assertNotIn("alpha-slides", stats)
         self.assertEqual(usage.summary(SKILLS)["not_imported"], [{"name": "ps-slides", "uses": 1}])
+        # The run still counts for that skill, kept by where Claude Code found it, so its row can show it.
+        outside = stats[NOT_IMPORTED + "personal#ps-slides"]
+        self.assertEqual((outside["uses"], outside["uses_30d"], outside["last_used"]), (1, 1, "2026-12-13T10:00:00Z"))
+        self.assertEqual(usage.summary(SKILLS)["matched"], 0)
         imported = row("own-slides", "ps-slides", applies="global", via="project_link", rel="ps-slides")
         stats = usage.by_skill([*SKILLS, {**imported, "origin_ref": "personal#ps-slides"}], now=NOW)
         self.assertEqual(stats["own-slides"]["uses"], 1)

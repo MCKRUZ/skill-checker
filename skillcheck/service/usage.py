@@ -216,6 +216,7 @@ class Usage:
             status, skill_id = cache[key]
             if skill_id and skill_id.startswith(NOT_IMPORTED):
                 missed["not_imported"][e["name"]] += 1
+                matched.append((skill_id, e))   # kept apart by its key: by_skill counts it, summary doesn't
             elif skill_id:
                 matched.append((skill_id, e))
             else:
@@ -223,18 +224,19 @@ class Usage:
         return matched, missed, events
 
     def by_skill(self, skills: list[dict], now: datetime | None = None) -> dict[str, dict]:
-        """For each skill that has run: how often, how recently, how (chosen by Claude or typed), and where."""
+        """For each skill that has run: how often, how recently, how (chosen by Claude or typed), and where. A skill
+        on the board is keyed by its id; one Claude Code loads that isn't on the board, by NOT_IMPORTED + its ref."""
         now = now or datetime.now(timezone.utc)
-        month, quarter = now - timedelta(days=30), now - timedelta(days=90)
+        windows = {f"uses_{d}d": now - timedelta(days=d) for d in (30, 60, 90)}
         stats: dict[str, dict] = {}
         places: dict[str, Counter] = {}
         for skill_id, e in self._matched(skills)[0]:
-            s = stats.setdefault(skill_id, {"uses": 0, "uses_30d": 0, "uses_90d": 0, "by_claude": 0,
+            s = stats.setdefault(skill_id, {"uses": 0, **dict.fromkeys(windows, 0), "by_claude": 0,
                                             "by_command": 0, "last_used": ""})
             when = _when(e["at"])
             s["uses"] += 1
-            s["uses_30d"] += when >= month
-            s["uses_90d"] += when >= quarter
+            for key, since in windows.items():
+                s[key] += when >= since
             s["by_claude" if e["kind"] == "claude" else "by_command"] += 1
             if not s["last_used"] or when > _when(s["last_used"]):
                 s["last_used"] = e["at"]
@@ -251,6 +253,7 @@ class Usage:
         matched, missed, events = self._matched(skills)
         first = min((e["at"] for e in events), key=_when, default="")
         files = self.store.one("SELECT COUNT(*) AS n FROM usage_files")
-        return {"runs": len(events), "matched": len(matched), "first_run": first,
+        on_board = sum(1 for skill_id, _e in matched if not skill_id.startswith(NOT_IMPORTED))
+        return {"runs": len(events), "matched": on_board, "first_run": first,
                 "last_scan": self.store.get_setting("usage.last_scan", ""), "files": files["n"] if files else 0,
                 **{k: [{"name": n, "uses": c} for n, c in counts.most_common()] for k, counts in missed.items()}}
