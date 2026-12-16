@@ -419,3 +419,11 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   no overflow, no text under 12 px, contrast at least 4.9. Fixed on the way: the Your skills heading used a
   fill-text colour (white on light) and a long path in one description widened the table by 1 px. Checks: Python
   332 OK (7 skipped); Angular 181 pass; build clean.
+
+- **2026-12-15, night: big replies over the dev bridge get cut; Avast, not skillcheck.** Replies over about 255 KB
+  through the developer HTTP bridge (devhttp.py, used for browser checks only) were reset part-way, about 6 in 10
+  times. A bare socket server with no skillcheck code failed the same way, with curl and Python clients alike. With
+  Avast's Web Shield paused: 40 of 40 whole (311 KB bridge and bare replies, 1 MB bare transfers). A URL exception
+  for http://127.0.0.1/* did not help (still about 5 in 10 cut, as for "localhost"), as an Avast community thread
+  from 2026-11-30 also reports. No code change: the desktop app talks to the engine over stdin/stdout, which Web
+  Shield doesn't see. When a page check on the bridge comes back empty or cut, pause Web Shield and retry.
