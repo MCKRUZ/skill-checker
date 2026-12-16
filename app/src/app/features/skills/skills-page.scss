@@ -194,6 +194,60 @@ tr.off td.on {
   white-space: nowrap;
 }
 
+/* A column name sorts the rows inside each band; a second click sorts the other way. The arrow shows which. */
+.sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: -2px -4px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+
+  &::after {
+    content: '↕' / '';
+    color: var(--ink-3);
+    opacity: 0;
+  }
+
+  &:hover,
+  &:focus-visible {
+    color: var(--ink);
+    background: var(--hover);
+
+    &::after {
+      opacity: 1;
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
+}
+
+th[aria-sort='ascending'],
+th[aria-sort='descending'] {
+  color: var(--ink);
+
+  .sort::after {
+    color: inherit;
+    opacity: 1;
+  }
+}
+
+th[aria-sort='ascending'] .sort::after {
+  content: '↑' / '';
+}
+
+th[aria-sort='descending'] .sort::after {
+  content: '↓' / '';
+}
+
 td {
   color: var(--ink-2);
 }

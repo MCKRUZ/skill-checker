@@ -45,8 +45,7 @@
     @if (!l.skills.length) {
       <div class="card empty">
         Claude Code loads no skills on this computer. Skills live in
-        <span class="mono">{{ l.folder }}</span
-        >, a project’s .claude\skills folder, or a plugin.
+        <span class="mono">{{ l.folder }}</span>, a project’s .claude\skills folder, or a plugin.
       </div>
     } @else {
       <ng-template #skillWords>
@@ -81,41 +80,43 @@
           <table class="data">
             <thead>
               <tr>
-                <th scope="col">
+                <th scope="col" [attr.aria-sort]="ariaSort('name')">
                   <span class="head">
-                    Skill
+                    <button type="button" class="sort" (click)="sortBy('name')">Skill</button>
                     <sc-info-tip label="Skill"
                       ><ng-container [ngTemplateOutlet]="skillWords"
                     /></sc-info-tip>
                   </span>
                 </th>
-                <th scope="col">
+                <th scope="col" [attr.aria-sort]="ariaSort('on')">
                   <span class="head">
-                    On
+                    <button type="button" class="sort" (click)="sortBy('on')">On</button>
                     <sc-info-tip label="On"
                       ><ng-container [ngTemplateOutlet]="onWords"
                     /></sc-info-tip>
                   </span>
                 </th>
-                <th scope="col" class="wide">
+                <th scope="col" class="wide" [attr.aria-sort]="ariaSort('check')">
                   <span class="head">
-                    Check
+                    <button type="button" class="sort" (click)="sortBy('check')">Check</button>
                     <sc-info-tip label="Check"
                       ><ng-container [ngTemplateOutlet]="checkWords"
                     /></sc-info-tip>
                   </span>
                 </th>
-                <th scope="col" class="num wide">
+                <th scope="col" class="num wide" [attr.aria-sort]="ariaSort('runs')">
                   <span class="head">
-                    Runs, 30 days
+                    <button type="button" class="sort" (click)="sortBy('runs')">
+                      Runs, 30 days
+                    </button>
                     <sc-info-tip label="Runs, 30 days"
                       ><ng-container [ngTemplateOutlet]="runsWords"
                     /></sc-info-tip>
                   </span>
                 </th>
-                <th scope="col" class="num roomy">
+                <th scope="col" class="num roomy" [attr.aria-sort]="ariaSort('tokens')">
                   <span class="head">
-                    Context
+                    <button type="button" class="sort" (click)="sortBy('tokens')">Context</button>
                     <sc-info-tip label="Context each session"
                       ><ng-container [ngTemplateOutlet]="costWords"
                     /></sc-info-tip>

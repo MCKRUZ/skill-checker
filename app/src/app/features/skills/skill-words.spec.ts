@@ -1,6 +1,10 @@
+import { SkillUsage } from '../../core/models';
 import { InventorySkill } from '../../core/skill-inventory-models';
 import {
+  DEFAULT_SORT,
+  SkillSortKey,
   isOff,
+  nextSort,
   loadsEverywhere,
   matchesSearch,
   offSomewhere,
@@ -146,5 +150,65 @@ describe('skill words', () => {
       ['api', ['y']],
       ['web', ['z']],
     ]);
+  });
+
+  it('should sort inside each band by the chosen column, either way, and put a missing value last', () => {
+    const ran = (n: number): SkillUsage => ({
+      uses: n,
+      uses_30d: n,
+      uses_90d: n,
+      by_claude: n,
+      by_command: 0,
+      last_used: '',
+      projects: [],
+    });
+    const rows = [
+      skill('a', { tokens: 30, usage: ran(2), verdict: 'BLOCK' }),
+      skill('b', {
+        tokens: 10,
+        usage: ran(9),
+        verdict: 'PASS',
+        switch: { state: 'off', off_in: [], on_in: [] },
+      }),
+      skill('c', { tokens: 20, board_id: null }),
+      skill('d', {
+        tokens: 20,
+        usage: ran(5),
+        verdict: 'REVIEW',
+        switch: { state: 'some', off_in: ['web'], on_in: [] },
+      }),
+      project('e', 'api'),
+    ];
+    const order = (key: SkillSortKey, dir: 'asc' | 'desc') =>
+      sections(rows, { key, dir })[0].groups[0].skills.map((s) => s.name);
+    expect(order('name', 'asc')).toEqual(['a', 'b', 'c', 'd']);
+    expect(order('name', 'desc')).toEqual(['d', 'c', 'b', 'a']);
+    expect(order('on', 'asc'), 'on everywhere, off somewhere, off').toEqual(['a', 'c', 'd', 'b']);
+    expect(order('on', 'desc')).toEqual(['b', 'd', 'a', 'c']);
+    expect(order('check', 'asc'), 'pass, review, block, then not checked').toEqual([
+      'b',
+      'd',
+      'a',
+      'c',
+    ]);
+    expect(order('check', 'desc'), 'not checked stays last').toEqual(['a', 'd', 'b', 'c']);
+    expect(order('runs', 'desc')).toEqual(['b', 'd', 'a', 'c']);
+    expect(order('runs', 'asc'), 'no run count stays last').toEqual(['a', 'd', 'b', 'c']);
+    expect(order('tokens', 'desc'), 'a tie goes by name').toEqual(['a', 'c', 'd', 'b']);
+    expect(order('tokens', 'asc')).toEqual(['b', 'c', 'd', 'a']);
+    expect(
+      sections(rows, { key: 'tokens', dir: 'desc' }).map((s) => s.place),
+      'bands stay',
+    ).toEqual(['yours', 'project']);
+  });
+
+  it('should start a column in its most useful direction and flip it on the next click', () => {
+    expect(DEFAULT_SORT).toEqual({ key: 'name', dir: 'asc' });
+    expect(nextSort(DEFAULT_SORT, 'name')).toEqual({ key: 'name', dir: 'desc' });
+    expect(nextSort(DEFAULT_SORT, 'on')).toEqual({ key: 'on', dir: 'asc' });
+    expect(nextSort(DEFAULT_SORT, 'check'), 'worst first').toEqual({ key: 'check', dir: 'desc' });
+    expect(nextSort(DEFAULT_SORT, 'runs'), 'most first').toEqual({ key: 'runs', dir: 'desc' });
+    expect(nextSort({ key: 'runs', dir: 'desc' }, 'runs')).toEqual({ key: 'runs', dir: 'asc' });
+    expect(nextSort(DEFAULT_SORT, 'tokens')).toEqual({ key: 'tokens', dir: 'desc' });
   });
 });

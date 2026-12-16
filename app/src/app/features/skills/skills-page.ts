@@ -18,8 +18,12 @@ import { VerdictBadge } from '../../shared/verdict-badge';
 import { tokenText } from '../servers/server-words';
 import { InventoryDetail } from './inventory-detail';
 import {
+  DEFAULT_SORT,
+  SkillSort,
+  SkillSortKey,
   isOff,
   loadsEverywhere,
+  nextSort,
   matchesSearch,
   offSomewhere,
   onLine,
@@ -49,6 +53,8 @@ export class SkillsPage {
   /** The selected skill's board copy in full, for its on/off switch. */
   protected readonly board = signal<SkillDetail | null>(null);
   protected readonly busy = signal(false);
+  /** The column the rows are sorted by, inside each band; a click on a column name changes it. */
+  protected readonly sort = signal<SkillSort>(DEFAULT_SORT);
 
   protected readonly onLine = onLine;
   protected readonly runsText = runsText;
@@ -58,7 +64,7 @@ export class SkillsPage {
   protected readonly shown = computed(() =>
     (this.list()?.skills ?? []).filter((s) => matchesSearch(s, this.text())),
   );
-  protected readonly sections = computed(() => sections(this.shown()));
+  protected readonly sections = computed(() => sections(this.shown(), this.sort()));
   /** The rows in the order shown, for the arrow keys. */
   private readonly order = computed(() =>
     this.sections().flatMap((sec) => sec.groups.flatMap((g) => g.skills)),
@@ -105,6 +111,16 @@ export class SkillsPage {
     } catch (e) {
       this.notify.error('Could not read this skill’s switch', e);
     }
+  }
+
+  protected sortBy(key: SkillSortKey): void {
+    this.sort.update((current) => nextSort(current, key));
+  }
+
+  protected ariaSort(key: SkillSortKey): 'ascending' | 'descending' | 'none' {
+    const { key: on, dir } = this.sort();
+    if (on !== key) return 'none';
+    return dir === 'asc' ? 'ascending' : 'descending';
   }
 
   protected choose(ref: string): void {

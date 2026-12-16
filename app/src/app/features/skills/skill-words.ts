@@ -1,3 +1,4 @@
+import { Verdict } from '../../core/models';
 import { InventorySkill } from '../../core/skill-inventory-models';
 import { originTags } from '../../shared/origin-tags';
 
@@ -117,7 +118,68 @@ export interface SkillSection {
 const byName = (a: InventorySkill, b: InventorySkill) =>
   a.name.localeCompare(b.name) || a.ref.localeCompare(b.ref);
 
-export function sections(skills: readonly InventorySkill[]): SkillSection[] {
+/** The columns of the Skills table, each sortable either way. */
+export type SkillSortKey = 'name' | 'on' | 'check' | 'runs' | 'tokens';
+export interface SkillSort {
+  readonly key: SkillSortKey;
+  readonly dir: 'asc' | 'desc';
+}
+export const DEFAULT_SORT: SkillSort = { key: 'name', dir: 'asc' };
+
+/** A column's first click: names A to Z, most switched on first, worst check first, the most runs and context first. */
+const FIRST_DIR: Readonly<Record<SkillSortKey, SkillSort['dir']>> = {
+  name: 'asc',
+  on: 'asc',
+  check: 'desc',
+  runs: 'desc',
+  tokens: 'desc',
+};
+
+/** Clicking the sorted column flips it; clicking another starts it in its most useful direction. */
+export function nextSort(current: SkillSort, key: SkillSortKey): SkillSort {
+  if (current.key === key) return { key, dir: current.dir === 'asc' ? 'desc' : 'asc' };
+  return { key, dir: FIRST_DIR[key] };
+}
+
+const CHECK_RANK: Readonly<Record<Verdict, number>> = {
+  PASS: 0,
+  REVIEW: 1,
+  INCOMPLETE: 2,
+  BLOCK: 3,
+};
+
+/** What a column sorts by; null when the skill has no value there (not checked, or its runs aren't counted). */
+function sortValue(s: InventorySkill, key: SkillSortKey): string | number | null {
+  switch (key) {
+    case 'name':
+      return s.name;
+    case 'on':
+      return isOff(s) ? 2 : offSomewhere(s) ? 1 : 0;
+    case 'check':
+      return s.verdict ? CHECK_RANK[s.verdict] : null;
+    case 'runs':
+      return s.board_id ? (s.usage?.uses_30d ?? 0) : null;
+    case 'tokens':
+      return s.tokens;
+  }
+}
+
+/** Orders by the chosen column; a missing value goes last either way, and a tie goes by name. */
+export function compareSkills(sort: SkillSort): (a: InventorySkill, b: InventorySkill) => number {
+  return (a, b) => {
+    const x = sortValue(a, sort.key);
+    const y = sortValue(b, sort.key);
+    if (x === null || y === null) return x === y ? byName(a, b) : x === null ? 1 : -1;
+    const order =
+      typeof x === 'string' && typeof y === 'string' ? x.localeCompare(y) : Number(x) - Number(y);
+    return (sort.dir === 'asc' ? order : -order) || byName(a, b);
+  };
+}
+
+export function sections(
+  skills: readonly InventorySkill[],
+  sort: SkillSort = DEFAULT_SORT,
+): SkillSection[] {
   return PLACE_HEADINGS.flatMap((h) => {
     const here = skills.filter((s) => placeOf(s) === h.place);
     if (!here.length) return [];
@@ -127,7 +189,9 @@ export function sections(skills: readonly InventorySkill[]): SkillSection[] {
         : [''];
     const groups = labels.map((label) => ({
       label,
-      skills: here.filter((s) => h.place !== 'project' || s.project_name === label).sort(byName),
+      skills: here
+        .filter((s) => h.place !== 'project' || s.project_name === label)
+        .sort(compareSkills(sort)),
     }));
     return [{ ...h, count: here.length, groups }];
   });

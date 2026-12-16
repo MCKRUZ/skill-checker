@@ -56,7 +56,9 @@ interface Rig {
 
 async function setup(list: SkillInventory = LIST): Promise<Rig> {
   const engine = new FakeEngine(list);
-  TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: Engine, useValue: engine }] });
+  TestBed.configureTestingModule({
+    providers: [provideRouter([]), { provide: Engine, useValue: engine }],
+  });
   const fixture = TestBed.createComponent(SkillsPage);
   await fixture.whenStable();
   fixture.detectChanges();
@@ -104,7 +106,9 @@ describe('SkillsPage', () => {
   it('should say plainly when no skill is switched off', async () => {
     const { el } = await setup({ ...LIST, skills: [MINE, NEW] });
     const head = el().querySelector('.page-head')!.textContent!.replace(/\s+/g, ' ');
-    expect(head).toContain('Claude Code loads 2 skills on this computer; none is switched off anywhere.');
+    expect(head).toContain(
+      'Claude Code loads 2 skills on this computer; none is switched off anywhere.',
+    );
   });
 
   it('should open the first skill, then the one chosen, by click or arrow key', async () => {
@@ -166,5 +170,29 @@ describe('SkillsPage', () => {
     fixture.componentInstance['list'].set({ ...LIST, skills: [...before].reverse() });
     fixture.detectChanges();
     expect(selected()).toBe('beta');
+  });
+
+  it('should sort the rows by any column header, and the other way on the next click', async () => {
+    const { el, rows, button, fixture } = await setup({
+      ...LIST,
+      skills: [skill('a', { tokens: 5 }), skill('b', { tokens: 50 }), skill('c', { tokens: 20 })],
+    });
+    const sortOf = (label: string) =>
+      button(label, 'thead').closest('th')!.getAttribute('aria-sort');
+    expect(rows()).toEqual(['a', 'b', 'c']);
+    expect(sortOf('Skill')).toBe('ascending');
+    expect(sortOf('Context')).toBe('none');
+    button('Context', 'thead').click();
+    fixture.detectChanges();
+    expect(rows()).toEqual(['b', 'c', 'a']);
+    expect(sortOf('Context')).toBe('descending');
+    expect(sortOf('Skill')).toBe('none');
+    button('Context', 'thead').click();
+    fixture.detectChanges();
+    expect(rows()).toEqual(['a', 'c', 'b']);
+    expect(sortOf('Context')).toBe('ascending');
+    for (const label of ['Skill', 'On', 'Check', 'Runs, 30 days', 'Context'])
+      expect(button(label, 'thead'), `${label} can be sorted`).toBeTruthy();
+    expect(el().querySelectorAll('thead th[aria-sort]').length).toBe(5);
   });
 });
