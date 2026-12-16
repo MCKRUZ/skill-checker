@@ -22,6 +22,7 @@ import {
   whatText,
   whereText,
 } from './hook-words';
+import { selectedKey } from '../../shared/data-grid/grid-model';
 
 const NO_HOOKS: HookList = { hooks: [], disabled_by: [], managed_only: false, aside: [] };
 
@@ -77,11 +78,10 @@ export class HooksPage {
   protected readonly shown = computed(() =>
     inMomentOrder((this.list()?.hooks ?? []).filter((h) => matchesSearch(h, this.text()))),
   );
-  /** The chosen hook while the table shows it; otherwise the first one shown. */
+  /** The chosen hook while the table shows it, or while it is being edited; otherwise the first one shown. */
   protected readonly selected = computed<HookInfo | null>(() => {
-    const order = this.order();
-    const id = order.includes(this.chosen() ?? '') ? this.chosen() : (order[0] ?? null);
-    return this.shown().find((h) => h.id === id) ?? null;
+    const id = selectedKey(this.order(), this.chosen(), this.draft() !== null);
+    return (this.list()?.hooks ?? []).find((h) => h.id === id) ?? null;
   });
   protected readonly emptyText = computed(() => {
     const t = this.text().trim();
@@ -112,6 +112,12 @@ export class HooksPage {
 
   constructor() {
     void this.load();
+  }
+
+  /** The tools it is limited to, each but the last keeping its bar, so a long list wraps after a bar. */
+  protected forParts(h: HookInfo): string[] {
+    const tools = (forText(h) || 'Every time').split('|');
+    return tools.map((t, i) => (i < tools.length - 1 ? `${t}|` : t));
   }
 
   protected state(h: HookInfo) {

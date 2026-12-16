@@ -40,6 +40,7 @@ import {
   profileColumns,
   sections,
 } from './profile-words';
+import { selectedKey } from '../../shared/data-grid/grid-model';
 
 /** The last apply, for the Undo bar. */
 interface Done {
@@ -97,10 +98,10 @@ export class ProfilesPage {
   /** The profiles' ids in the order the table shows them, so the first can be opened. */
   protected readonly order = signal<readonly string[]>([]);
   protected readonly rows = computed(() => inNameOrder(this.list()?.profiles ?? []));
-  /** The chosen profile while the table shows it; otherwise the first one shown. */
+  /** The chosen profile while the table shows it, or while it has unsaved changes; otherwise the first one shown. */
   protected readonly selected = computed<ProfileSummary | null>(() => {
-    const order = this.order();
-    const id = order.includes(this.chosen() ?? '') ? this.chosen() : (order[0] ?? null);
+    const hold = this.draft() !== null || this.renaming() !== null;
+    const id = selectedKey(this.order(), this.chosen(), hold);
     return this.rows().find((p) => p.id === id) ?? null;
   });
   private readonly selectedId = computed(() => this.selected()?.id ?? null);

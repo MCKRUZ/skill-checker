@@ -73,6 +73,14 @@
                 <span class="folded">{{ whereText(h) }}</span>
               }
             </ng-template>
+            <ng-template scGridCell="for" [scGridCellOf]="shown()" let-h>
+              @for (tool of forParts(h); track $index) {
+                @if (!$first) {
+                  <wbr />
+                }
+                <span>{{ tool }}</span>
+              }
+            </ng-template>
             <ng-template scGridCell="state" [scGridCellOf]="shown()" let-h>
               @let s = state(h);
               <span [attr.data-tone]="s.tone">{{ s.text }}</span>

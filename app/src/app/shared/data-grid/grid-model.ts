@@ -177,6 +177,20 @@ export function moved(order: readonly string[], id: string, target: string): str
   return [...rest.slice(0, at), id, ...rest.slice(at)];
 }
 
+/**
+ * The key of the row a page's detail pane shows: the chosen row while the table shows it, otherwise the
+ * first row shown. While `hold` is set, because the pane has unsaved input, the chosen row stays even when
+ * a sort, search or filter hides it, so the input can't drop or land on another row.
+ */
+export function selectedKey(
+  order: readonly string[],
+  chosen: string | null,
+  hold: boolean,
+): string | null {
+  if (chosen !== null && (hold || order.includes(chosen))) return chosen;
+  return order[0] ?? null;
+}
+
 /** Text A to Z as people read it, numbers by size. */
 export function compareValues(x: unknown, y: unknown): number {
   if (typeof x === 'number' && typeof y === 'number') return x - y;

@@ -239,6 +239,24 @@ describe('PermissionsPage', () => {
     expect(detail()).toContain('Bash(tool-0)');
   });
 
+  it('should keep a half-typed rule on its file when the table shows another file first', async () => {
+    const { el, settle, type, button, engine } = await setup();
+    type('input.search', 'big');
+    await settle();
+    type('#new-rule', 'Bash(make)');
+    await settle();
+    type('input.search', '');
+    await settle();
+    expect(el().querySelector('button.row')!.getAttribute('data-ref')).toBe(MANAGED.file);
+    expect(el().querySelector('.detail h2')!.textContent!.trim()).toBe('big-project');
+    expect(el().querySelector<HTMLInputElement>('#new-rule')!.value).toBe('Bash(make)');
+    button('Add')!.click();
+    await settle();
+    expect(engine.calls.find((c) => c.method === 'permissions.add')!.params).toMatchObject({
+      file: BIG.file,
+    });
+  });
+
   // Measured in jsdom: about 0.5 s to first show 1,250 files (the old hand-built table took about 0.13 s).
   it('should list every one of 1,250 settings files, with no cap', async () => {
     const many = Array.from({ length: 1249 }, (_, i) =>

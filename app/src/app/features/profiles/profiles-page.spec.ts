@@ -294,6 +294,34 @@ describe('ProfilesPage', () => {
     expect(el().querySelector('.detail .where')!.textContent).toContain('Everywhere');
   });
 
+  it('should keep the profile being edited open when a column filter hides it', async () => {
+    const { el, settle, heading, detail, rows, button } = await twoProfiles();
+    el().querySelector<HTMLButtonElement>('[aria-label="tdd: on in this profile"]')!.click();
+    await settle();
+    button('Filters')!.click();
+    await settle();
+    const name = el().querySelector<HTMLInputElement>('tr.filters input')!;
+    name.value = 'Zen';
+    name.dispatchEvent(new Event('input'));
+    await settle();
+    expect(rows()).toEqual(['Zen day']);
+    expect(heading()).toBe('Writing day');
+    expect(detail()).toContain('Unsaved changes');
+  });
+
+  it('should keep a new name being typed when a column filter hides the profile', async () => {
+    const { el, settle, button } = await twoProfiles();
+    button('Rename')!.click();
+    await settle();
+    button('Filters')!.click();
+    await settle();
+    const name = el().querySelector<HTMLInputElement>('tr.filters input')!;
+    name.value = 'Zen';
+    name.dispatchEvent(new Event('input'));
+    await settle();
+    expect(el().querySelector<HTMLInputElement>('#rename')!.value).toBe('Writing day');
+  });
+
   it('should say there are no profiles yet when there are none', async () => {
     const engine = new FakeEngine();
     engine.reply = { ...engine.reply, profiles: [] };

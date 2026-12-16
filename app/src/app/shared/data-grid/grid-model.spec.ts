@@ -8,6 +8,7 @@ import {
   loadLayout,
   moved,
   saveLayout,
+  selectedKey,
 } from './grid-model';
 
 interface Fruit {
@@ -215,5 +216,22 @@ describe('grid CSV', () => {
     expect(csvText([COLUMNS[0]], [FRUIT[2]], [KINDS])).toBe(
       'Kind,Name\r\nGrows on vines,melon\r\n',
     );
+  });
+});
+
+describe('the row a detail pane shows', () => {
+  it('should show the chosen row while the table shows it, otherwise the first row shown', () => {
+    expect(selectedKey(['a', 'b'], 'b', false)).toBe('b');
+    expect(selectedKey(['a', 'b'], 'z', false)).toBe('a');
+    expect(selectedKey(['a', 'b'], null, false)).toBe('a');
+    expect(selectedKey([], 'b', false)).toBeNull();
+  });
+
+  it('should hold the chosen row while the pane has unsaved input, even when the table hides it', () => {
+    expect(selectedKey(['a'], 'b', true), 'a sort, search or filter can’t move unsaved input').toBe(
+      'b',
+    );
+    expect(selectedKey([], 'b', true)).toBe('b');
+    expect(selectedKey(['a'], null, true), 'nothing chosen: nothing to hold').toBe('a');
   });
 });

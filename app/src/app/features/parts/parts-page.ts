@@ -28,6 +28,7 @@ import {
   title,
   whereText,
 } from './part-words';
+import { selectedKey } from '../../shared/data-grid/grid-model';
 
 /** Last change made here, for the Undo bar. */
 interface Done {
@@ -79,11 +80,10 @@ export class PartsPage {
   protected readonly shown = computed(() =>
     inNameOrder((this.list()?.items ?? []).filter((p) => matchesSearch(p, this.text()))),
   );
-  /** The chosen file while the table shows it; otherwise the first one shown. */
+  /** The chosen file while the table shows it, or while it is being edited; otherwise the first one shown. */
   protected readonly selected = computed<PartInfo | null>(() => {
-    const order = this.order();
-    const file = order.includes(this.chosen() ?? '') ? this.chosen() : (order[0] ?? null);
-    return this.shown().find((p) => p.file === file) ?? null;
+    const file = selectedKey(this.order(), this.chosen(), this.draft() !== null);
+    return (this.list()?.items ?? []).find((p) => p.file === file) ?? null;
   });
   protected readonly headline = computed(() => headline(this.list()?.items ?? [], this.words));
   protected readonly dirty = computed(() => {

@@ -159,7 +159,7 @@
                         spellcheck="false"
                         aria-describedby="new-rule-hint"
                         [value]="newRule()"
-                        (input)="newRule.set($any($event.target).value)"
+                        (input)="typeRule($any($event.target).value)"
                       />
                       <button class="btn" type="submit" [disabled]="busy()">Add</button>
                     </div>

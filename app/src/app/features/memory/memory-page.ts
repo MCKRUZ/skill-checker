@@ -26,6 +26,7 @@ import {
   stateOf,
   whereText,
 } from './memory-words';
+import { selectedKey } from '../../shared/data-grid/grid-model';
 
 /** Last change made here, for the Undo bar. */
 interface Done {
@@ -73,11 +74,10 @@ export class MemoryPage {
   protected readonly shown = computed(() =>
     inPlaceOrder((this.list()?.items ?? []).filter((m) => matchesSearch(m, this.text()))),
   );
-  /** The chosen file while the table shows it; otherwise the first one shown. */
+  /** The chosen file while the table shows it, or while it is being edited; otherwise the first one shown. */
   protected readonly selected = computed<MemoryItem | null>(() => {
-    const order = this.order();
-    const file = order.includes(this.chosen() ?? '') ? this.chosen() : (order[0] ?? null);
-    return this.shown().find((m) => m.file === file) ?? null;
+    const file = selectedKey(this.order(), this.chosen(), this.draft() !== null);
+    return (this.list()?.items ?? []).find((m) => m.file === file) ?? null;
   });
   protected readonly emptyText = computed(() =>
     this.text().trim() ? `No file matches “${this.text().trim()}”.` : 'No file matches.',

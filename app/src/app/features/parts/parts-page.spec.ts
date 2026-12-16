@@ -245,4 +245,25 @@ describe('PartsPage', () => {
     expect(el().querySelector('.detail h2')!.textContent!.trim()).toBe('reviewer');
     expect(el().querySelector<HTMLTextAreaElement>('textarea')!.value).toBe('changed');
   });
+
+  it('should keep the file being edited open when a column filter hides it', async () => {
+    const { el, settle, button } = await setup();
+    button('Edit')!.click();
+    await settle();
+    const editor = el().querySelector<HTMLTextAreaElement>('textarea')!;
+    editor.value = 'changed';
+    editor.dispatchEvent(new Event('input'));
+    await settle();
+    button('Filters')!.click();
+    await settle();
+    const name = el().querySelector<HTMLInputElement>('tr.filters input')!;
+    name.value = 'review';
+    name.dispatchEvent(new Event('input'));
+    await settle();
+    expect([...el().querySelectorAll('button.row')].map((b) => b.textContent!.trim())).toEqual([
+      'reviewer',
+    ]);
+    expect(el().querySelector('.detail h2')!.textContent!.trim()).toBe('planner');
+    expect(el().querySelector<HTMLTextAreaElement>('textarea')!.value).toBe('changed');
+  });
 });

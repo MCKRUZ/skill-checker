@@ -226,4 +226,23 @@ describe('MemoryPage', () => {
     expect(el().querySelector('.detail h2')!.textContent!.trim()).toBe('CLAUDE.md');
     expect(el().querySelector<HTMLTextAreaElement>('#memory-editor')!.value).toBe('changed');
   });
+
+  it('should keep the file being edited open when a column filter hides it', async () => {
+    const { el, settle, button } = await setup();
+    button('Edit')!.click();
+    await settle();
+    const editor = el().querySelector<HTMLTextAreaElement>('#memory-editor')!;
+    editor.value = 'changed';
+    editor.dispatchEvent(new Event('input'));
+    await settle();
+    button('Filters')!.click();
+    await settle();
+    const name = el().querySelector<HTMLInputElement>('tr.filters input')!;
+    name.value = 'style';
+    name.dispatchEvent(new Event('input'));
+    await settle();
+    expect(el().querySelector('button.row')!.textContent!.trim()).toBe('style.md');
+    expect(el().querySelector('.detail h2')!.textContent!.trim()).toBe('CLAUDE.md');
+    expect(el().querySelector<HTMLTextAreaElement>('#memory-editor')!.value).toBe('changed');
+  });
 });

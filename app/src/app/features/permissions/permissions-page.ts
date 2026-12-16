@@ -37,6 +37,7 @@ import {
   ruleProblem,
   stateOf,
 } from './permission-words';
+import { selectedKey } from '../../shared/data-grid/grid-model';
 
 /** Last change made here, for the Undo bar. */
 interface Done {
@@ -91,12 +92,17 @@ export class PermissionsPage {
   protected readonly rows = computed(() =>
     inNameOrder((this.list()?.files ?? []).filter((f) => matchesSearch(f, this.text()))),
   );
-  /** The chosen file while the table shows it; otherwise the first one shown. */
+  /** The chosen file while the table shows it, or while a rule is half typed; otherwise the first one shown. */
   protected readonly selected = computed<PermissionFileSummary | null>(() => {
-    const order = this.order();
-    const file = order.includes(this.chosen() ?? '') ? this.chosen() : (order[0] ?? null);
-    return this.rows().find((f) => f.file === file) ?? null;
+    const file = selectedKey(this.order(), this.chosen(), this.newRule().trim() !== '');
+    return (this.list()?.files ?? []).find((f) => f.file === file) ?? null;
   });
+
+  /** Typing a rule pins its file, so a sort, search or filter can't send it to another file. */
+  protected typeRule(text: string): void {
+    this.chosen.set(this.selected()?.file ?? null);
+    this.newRule.set(text);
+  }
   protected readonly emptyText = computed(() =>
     this.text().trim()
       ? `No settings file matches “${this.text().trim()}”.`

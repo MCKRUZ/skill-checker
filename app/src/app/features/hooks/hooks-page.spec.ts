@@ -305,6 +305,33 @@ describe('HooksPage', () => {
     expect(el().querySelector<HTMLTextAreaElement>('#hook-text')!.value).toBe('changed');
   });
 
+  it('should keep the hook being edited open when the search hides it', async () => {
+    const { el, rows, settle, button, rowButton, search, detail } = await setup();
+    rowButton('guard').click();
+    await settle();
+    button('Edit')!.click();
+    await settle();
+    const text = el().querySelector<HTMLTextAreaElement>('#hook-text')!;
+    text.value = 'changed';
+    text.dispatchEvent(new Event('input'));
+    await settle();
+    await search('stop');
+    expect(rows()).toEqual(['stop']);
+    expect(detail(), 'the pane stays on guard, so Save can’t write into stop').not.toContain(
+      'When Claude finishes answering',
+    );
+    expect(el().querySelector<HTMLTextAreaElement>('#hook-text')!.value).toBe('changed');
+  });
+
+  it('should let a long tool list wrap at each bar, never inside a tool’s name', async () => {
+    const engine = new FakeEngine();
+    engine.reply = list({ hooks: [hook({ id: 'many', matcher: 'Edit|Write|MultiEdit' })] });
+    const { el } = await setup(engine);
+    const cell = el().querySelectorAll('sc-data-grid tbody tr.click td')[1];
+    expect(cell.textContent!.trim()).toBe('Edit|Write|MultiEdit');
+    expect(cell.querySelectorAll('wbr').length, 'a break point after each bar').toBe(2);
+  });
+
   it('should say when the search finds nothing, and clear it', async () => {
     const { el, search, rows, button, settle } = await setup();
     await search('guard');
