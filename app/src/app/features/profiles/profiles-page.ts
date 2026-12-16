@@ -3,8 +3,10 @@ import {
   Component,
   DestroyRef,
   computed,
+  effect,
   inject,
   signal,
+  untracked,
 } from '@angular/core';
 import { Engine } from '../../core/engine';
 import { EngineEvent, JobView } from '../../core/models';
@@ -15,21 +17,27 @@ import {
   ProfileKind,
   ProfileList,
   ProfilePreview,
+  ProfileSummary,
   ProfileView,
 } from '../../core/profile-models';
+import { DataGrid } from '../../shared/data-grid/data-grid';
+import { GridCell } from '../../shared/data-grid/grid-templates';
 import { AgoPipe } from '../../shared/format';
 import {
   EVERYWHERE,
   KINDS,
   KIND_WORDS,
+  PROFILE_SORT,
   SHOWN,
   changeText,
   count,
   countsText,
   differsText,
+  inNameOrder,
   itemState,
   nameProblem,
   placeText,
+  profileColumns,
   sections,
 } from './profile-words';
 
@@ -46,7 +54,7 @@ interface Done {
  */
 @Component({
   selector: 'sc-profiles-page',
-  imports: [AgoPipe],
+  imports: [AgoPipe, DataGrid, GridCell],
   templateUrl: './profiles-page.html',
   styleUrls: ['../parts/parts-page.scss', './profiles-page.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -82,11 +90,20 @@ export class ProfilesPage {
   protected readonly itemState = itemState;
   protected readonly changeText = changeText;
   protected readonly count = count;
+  protected readonly idOf = (p: ProfileSummary) => p.id;
+  protected readonly columns = profileColumns();
+  protected readonly defaultSort = PROFILE_SORT;
 
-  protected readonly selected = computed(() => {
-    const all = this.list()?.profiles ?? [];
-    return all.find((p) => p.id === this.chosen()) ?? all[0] ?? null;
+  /** The profiles' ids in the order the table shows them, so the first can be opened. */
+  protected readonly order = signal<readonly string[]>([]);
+  protected readonly rows = computed(() => inNameOrder(this.list()?.profiles ?? []));
+  /** The chosen profile while the table shows it; otherwise the first one shown. */
+  protected readonly selected = computed<ProfileSummary | null>(() => {
+    const order = this.order();
+    const id = order.includes(this.chosen() ?? '') ? this.chosen() : (order[0] ?? null);
+    return this.rows().find((p) => p.id === id) ?? null;
   });
+  private readonly selectedId = computed(() => this.selected()?.id ?? null);
   /** The detail shown: only once it belongs to the selected profile. */
   protected readonly shown = computed(() => {
     const v = this.view();
@@ -106,6 +123,24 @@ export class ProfilesPage {
     const off = this.engine.on((e) => this.onEvent(e));
     inject(DestroyRef).onDestroy(off);
     void this.load();
+    // A pick, a sort or a filter that shows another profile first: start fresh on it and read it.
+    effect(() => {
+      this.selectedId();
+      untracked(() => {
+        this.reset();
+        void this.open();
+      });
+    });
+  }
+
+  /** Keep the profile being changed selected, so a sort that shows another one first can't drop the change. */
+  private pin(): void {
+    this.chosen.set(this.selected()?.id ?? null);
+  }
+
+  protected startRename(name: string): void {
+    this.pin();
+    this.renaming.set(name);
   }
 
   protected shownItems(
@@ -145,9 +180,7 @@ export class ProfilesPage {
 
   protected choose(id: string): void {
     if (id === this.selected()?.id || !this.leaveDraft()) return;
-    this.reset();
     this.chosen.set(id);
-    void this.open();
   }
 
   private reset(): void {
@@ -208,6 +241,7 @@ export class ProfilesPage {
 
   // ------------------------------------------------------------------ editing one
   protected flip(item: ProfileItemView): void {
+    this.pin();
     this.review.set(null);
     this.draft.set(
       this.items().map((i) =>
@@ -223,6 +257,7 @@ export class ProfilesPage {
   }
 
   protected drop(item: ProfileItemView): void {
+    this.pin();
     this.review.set(null);
     this.draft.set(this.items().filter((i) => i !== item));
   }

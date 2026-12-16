@@ -38,10 +38,15 @@
 }
 
 .table-pane {
-  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
   min-height: 0;
-  overflow: auto;
   border-right: 1px solid var(--grid);
+}
+
+sc-data-grid {
+  flex: 1;
+  min-height: 0;
 }
 
 .detail-pane {
@@ -49,107 +54,21 @@
   overflow-y: auto;
 }
 
-table.data thead th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: var(--surface);
-}
-
-/* How recently each was used: a band across the table with a coloured edge, so colour isn't the only cue. */
-.group-head th {
-  padding: 14px 10px 6px 13px;
-  background: color-mix(in srgb, var(--bar) 10%, var(--surface-2));
-  box-shadow: inset 3px 0 0 var(--bar);
-  white-space: normal;
-}
-
-.group-head[data-recency='recent'] {
-  --bar: var(--good);
-  --tone: var(--good-ink);
-}
-
-.group-head[data-recency='older'] {
-  --bar: var(--accent);
-  --tone: var(--accent);
-}
-
-.group-head[data-recency='none'] {
-  --bar: var(--axis);
-  --tone: var(--ink-2);
-}
-
-tbody:first-of-type .group-head th {
-  padding-top: 8px;
-}
-
-.group-head .title,
-.group-head .count {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--tone);
-}
-
-.count {
-  margin-left: 6px;
-  font-variant-numeric: tabular-nums;
-}
-
-.group-head .what {
-  display: block;
-  margin-top: 2px;
-  font-weight: 400;
-  color: var(--ink-2);
-}
-
-tr.selected td {
-  background: var(--accent-soft);
-  /* Faint text inside the blue tint uses the secondary grey: the faint one is under 4.5:1 on it. */
-  --ink-3: var(--ink-2);
-}
-
-.row {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-  overflow-wrap: anywhere;
-}
-
-.loads,
-.folded {
+/* What loads only here, under the name; the last-used date joins it when the table is too narrow for it. */
+.loads {
   display: block;
   margin-top: 2px;
   font-size: 12.5px;
   color: var(--ink-2);
 }
 
-.folded {
-  display: none;
+/* A project set up differently stands out from the quiet "Nothing". */
+.differs {
+  color: var(--ink);
 }
 
-td.quiet,
 .quiet {
   color: var(--ink-2);
-}
-
-.none {
-  padding: 16px;
-  color: var(--ink-2);
-}
-
-/* A table pane under 520px keeps two columns: the last-used date folds under the name. */
-@container (max-width: 520px) {
-  .wide {
-    display: none;
-  }
-  .folded {
-    display: block;
-  }
 }
 
 /* ------------------------------------------------------------------ detail */

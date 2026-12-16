@@ -57,7 +57,7 @@ const KINDS: readonly GridGrouper<Tool>[] = [
       [groupers]="groupers"
       [defaultSort]="{ id: 'name', desc: false }"
       [selected]="picked()"
-      (pick)="picked.set($event)"
+      (pick)="refuse() || picked.set($event)"
       (order)="order.set($event)"
     >
       <ng-template scGridCell="uses" [scGridCellOf]="rows()" let-t>
@@ -72,6 +72,8 @@ class Host {
   readonly groupers = KINDS;
   readonly key = (t: Tool) => t.name;
   readonly picked = signal<string | null>(null);
+  /** Stands in for a page that says no, such as one keeping unsaved text. */
+  readonly refuse = signal(false);
   readonly order = signal<readonly string[]>([]);
 }
 
@@ -258,6 +260,21 @@ describe('the shared table', () => {
     expect(await key('ArrowUp')).toBe('awl');
     expect(await key('Home')).toBe('drill');
     expect(document.activeElement?.textContent?.trim()).toBe('drill');
+  });
+
+  it('should keep the focus on the chosen row when the page refuses the move', async () => {
+    const t = await setup();
+    t.fixture.componentInstance.picked.set('drill');
+    t.fixture.componentInstance.refuse.set(true);
+    await t.update();
+    const drill = t.el().querySelector<HTMLElement>('button.row[tabindex="0"]')!;
+    drill.focus();
+    drill.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    await t.update();
+    expect(t.fixture.componentInstance.picked()).toBe('drill');
+    expect(document.activeElement?.textContent?.trim(), 'focus stays with the selection').toBe(
+      'drill',
+    );
   });
 
   it('should leave the arrow keys alone on a group’s fold button', async () => {

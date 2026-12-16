@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { PartInfo } from '../../core/part-models';
+import { cellText, displayed } from '../../shared/data-grid/grid-model';
 import {
   KIND_WORDS,
+  PART_GROUPERS,
+  PART_SORT,
   fieldRows,
   headline,
+  inNameOrder,
   matchesSearch,
+  partColumns,
   replacedText,
-  sections,
   stateOf,
   title,
   whereText,
@@ -99,15 +103,58 @@ describe('fieldRows', () => {
   });
 });
 
-describe('sections and search', () => {
-  it('should group yours, then projects, then plugins, sorted, and leave empty groups out', () => {
-    const s = sections([
-      part('z', { scope: 'plugin', plugin: 'p@m' }),
-      part('b', { scope: 'project', project_name: 'beta' }),
-      part('a', { scope: 'project', project_name: 'alpha' }),
+describe('the table', () => {
+  const heads = (items: readonly PartInfo[]) =>
+    displayed(inNameOrder(items), PART_GROUPERS, new Set(), (p) => p.file).map((i) =>
+      i.kind === 'group' ? `${i.depth}:${i.title}` : i.row.name,
+    );
+
+  it('should group yours, then projects, then plugins, each project or plugin on its own, and leave empty groups out', () => {
+    expect(
+      heads([
+        part('z', { scope: 'plugin', plugin: 'p@m' }),
+        part('c', { scope: 'project', project_name: 'beta' }),
+        part('b', { scope: 'project', project_name: 'alpha' }),
+        part('a', { scope: 'project', project_name: 'beta' }),
+      ]),
+    ).toEqual(['0:In projects', '1:alpha', 'b', '1:beta', 'a', 'c', '0:From plugins', '1:p', 'z']);
+    expect(heads([part('b'), part('a')])).toEqual(['0:Yours', 'a', 'b']);
+  });
+
+  it('should colour each band as the Skills page does and explain it', () => {
+    const [scope] = PART_GROUPERS;
+    expect(['user', 'project', 'plugin'].map((k) => scope.tone!(k))).toEqual([
+      'blue',
+      'green',
+      'violet',
     ]);
-    expect(s.map((x) => x.title)).toEqual(['In projects', 'From plugins']);
-    expect(s[0].items.map((p) => p.name)).toEqual(['a', 'b']);
+    expect(scope.text!('user')).toBe('In your own folder, so they load in every project.');
+  });
+
+  it('should list the rows by the name they show, A to Z, and open sorted by name', () => {
+    const rows = inNameOrder([part('b'), part('', { file: 'C:\\a\\Z.md' }), part('a')]);
+    expect(rows.map(title)).toEqual(['a', 'b', 'Z.md']);
+    expect(PART_SORT).toEqual({ id: 'name', desc: false });
+  });
+
+  it('should show the name, where it comes from and whether it loads, problems first', () => {
+    const cols = partColumns();
+    expect(cols.map((c) => [c.id, c.header, c.fold ?? '', c.filter ?? 'text'])).toEqual([
+      ['name', 'Name', '', 'text'],
+      ['where', 'Where', 'wide', 'choice'],
+      ['state', 'Loads', '', 'choice'],
+    ]);
+    expect(cols[0].hideable).toBe(false);
+    const [name, where, state] = cols;
+    const cmd = part('go', { kind: 'commands', scope: 'project', project_name: 'billing' });
+    expect([cellText(name, cmd), cellText(where, cmd), cellText(state, cmd)]).toEqual([
+      '/go',
+      'billing',
+      'Loads',
+    ]);
+    const rank = (p: PartInfo) => state.value(p) as number;
+    expect(rank(part(''))).toBeLessThan(rank(part('a', { scope: 'plugin', plugin_on: false })));
+    expect(rank(part('a', { scope: 'plugin', plugin_on: false }))).toBeLessThan(rank(part('a')));
   });
 
   it('should search names, descriptions, projects, plugins and file names', () => {

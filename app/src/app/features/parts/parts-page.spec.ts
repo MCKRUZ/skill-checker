@@ -80,7 +80,10 @@ async function setup() {
 }
 
 describe('PartsPage', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
 
   it('should group agents by whose they are and open the first one', async () => {
     const { el } = await setup();
@@ -88,6 +91,9 @@ describe('PartsPage', () => {
       t.textContent!.trim(),
     );
     expect(bands).toEqual(['Yours', 'In projects', 'From plugins']);
+    expect(
+      [...el().querySelectorAll('.sub-head .title')].map((t) => t.textContent!.trim()),
+    ).toEqual(['billing', 'p1']);
     expect(el().querySelector('.page-head')!.textContent).toContain(
       'You have 1 agent of your own, 1 project has its own, and plugins bring 1.',
     );
@@ -162,5 +168,81 @@ describe('PartsPage', () => {
       [],
     );
     expect(engine.calls.filter((c) => c.method === 'parts.get').length).toBe(1);
+  });
+
+  it('should sort by every column, either way', async () => {
+    const { el, settle } = await setup();
+    const heads = [...el().querySelectorAll<HTMLButtonElement>('thead button.sort')];
+    expect(heads.map((b) => b.textContent!.trim())).toEqual(['Name', 'Where', 'Loads']);
+    expect(el().querySelectorAll('thead th[aria-sort]').length).toBe(3);
+    el().querySelector<HTMLSelectElement>('.bar select')!.value = 'none';
+    el().querySelector('.bar select')!.dispatchEvent(new Event('change'));
+    heads[0].click();
+    await settle();
+    expect([...el().querySelectorAll('button.row')].map((b) => b.textContent!.trim())).toEqual([
+      'reviewer',
+      'planner',
+      'p1:security',
+    ]);
+  });
+
+  it('should move the selection with the arrow keys', async () => {
+    const { el, settle } = await setup();
+    el()
+      .querySelector('button.row[aria-current="true"]')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    await settle();
+    expect(el().querySelector('.detail h2')!.textContent!.trim()).toBe('reviewer');
+    expect(document.activeElement?.textContent?.trim()).toBe('reviewer');
+  });
+
+  it('should say when no agent matches the search, and clear it', async () => {
+    const { el, settle, button } = await setup();
+    const search = el().querySelector<HTMLInputElement>('input.search')!;
+    search.value = 'nothing like it';
+    search.dispatchEvent(new Event('input'));
+    await settle();
+    expect(el().textContent).toContain('No agent matches.');
+    expect(el().querySelector('.detail')).toBeNull();
+    button('Clear search')!.click();
+    await settle();
+    expect(el().querySelectorAll('button.row').length).toBe(3);
+  });
+
+  it('should keep unsaved text when the person stays on the file', async () => {
+    const { el, settle, button } = await setup();
+    button('Edit')!.click();
+    await settle();
+    const editor = el().querySelector<HTMLTextAreaElement>('textarea')!;
+    editor.value = 'changed';
+    editor.dispatchEvent(new Event('input'));
+    await settle();
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    el().querySelector<HTMLButtonElement>('button.row[data-ref$="reviewer.md"]')!.click();
+    await settle();
+    expect(ask).toHaveBeenCalledWith('Drop your unsaved changes?');
+    expect(el().querySelector('.detail h2')!.textContent!.trim()).toBe('planner');
+    expect(el().querySelector<HTMLTextAreaElement>('textarea')!.value).toBe('changed');
+  });
+
+  it('should keep the file being edited open when the table shows another file first', async () => {
+    const { el, settle, button } = await setup();
+    const search = async (words: string) => {
+      const box = el().querySelector<HTMLInputElement>('input.search')!;
+      box.value = words;
+      box.dispatchEvent(new Event('input'));
+      await settle();
+    };
+    await search('reviewer');
+    button('Edit')!.click();
+    await settle();
+    const editor = el().querySelector<HTMLTextAreaElement>('textarea')!;
+    editor.value = 'changed';
+    editor.dispatchEvent(new Event('input'));
+    await settle();
+    await search('');
+    expect(el().querySelector('button.row')!.textContent!.trim()).toBe('planner');
+    expect(el().querySelector('.detail h2')!.textContent!.trim()).toBe('reviewer');
+    expect(el().querySelector<HTMLTextAreaElement>('textarea')!.value).toBe('changed');
   });
 });

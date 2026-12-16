@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { ProfileItemView, ProfileSummary } from '../../core/profile-models';
 import {
+  PROFILE_SORT,
   changeText,
   countsText,
   differsText,
+  inNameOrder,
   itemState,
   nameProblem,
   placeText,
+  profileColumns,
   sections,
 } from './profile-words';
 
@@ -82,6 +85,39 @@ describe('profile words', () => {
       '2 switches differ from what is on now.',
     );
     expect(differsText([item()])).toBe('');
+  });
+
+  it('should give the table a column for the name, where, the switches and the last apply', () => {
+    const now = Date.parse('2026-12-16T12:00:00+00:00');
+    const cols = profileColumns(now);
+    expect(cols.map((c) => [c.id, c.header, c.fold ?? ''])).toEqual([
+      ['name', 'Profile', ''],
+      ['where', 'Where', 'wide'],
+      ['switches', 'Switches', 'wide'],
+      ['applied', 'Last applied', 'roomy'],
+    ]);
+    const col = (id: string) => cols.find((c) => c.id === id)!;
+    const p = profileSummary({ applied_at: '2026-12-16T09:00:00+00:00' });
+    expect(col('where').value(p)).toBe('Everywhere');
+    expect(col('where').filter).toBe('choice');
+    expect(col('switches').value(p)).toBe(3);
+    expect(col('switches').text!(p)).toBe('2 skills · 1 plugin');
+    expect(col('switches').firstDir).toBe('desc');
+    expect(col('applied').value(p)).toBe(Date.parse('2026-12-16T09:00:00+00:00'));
+    expect(col('applied').text!(p)).toBe('3 h ago');
+    expect(col('applied').firstDir).toBe('desc');
+    expect(col('applied').value(profileSummary()), 'never applied sorts last').toBeNull();
+    expect(col('applied').text!(profileSummary())).toBe('Never');
+    expect(PROFILE_SORT).toEqual({ id: 'name', desc: false });
+  });
+
+  it('should list profiles A to Z, ties by id', () => {
+    const got = inNameOrder([
+      profileSummary({ id: 'pf_3', name: 'Writing' }),
+      profileSummary({ id: 'pf_2', name: 'quiet' }),
+      profileSummary({ id: 'pf_1', name: 'Writing' }),
+    ]);
+    expect(got.map((p) => p.id)).toEqual(['pf_2', 'pf_1', 'pf_3']);
   });
 
   it('should check a name before asking the engine', () => {

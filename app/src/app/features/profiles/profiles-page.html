@@ -31,7 +31,7 @@
           <label class="editor-label" for="new-name">Name</label>
           <input
             type="text"
-                  id="new-name"
+            id="new-name"
             placeholder="Writing day"
             [value]="newName()"
             (input)="newName.set($any($event.target).value)"
@@ -63,34 +63,27 @@
         </form>
 
         @if (l.profiles.length) {
-          <table class="data">
-            <thead>
-              <tr>
-                <th scope="col">Profile</th>
-                <th scope="col" class="wide">Where</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (p of l.profiles; track p.id) {
-                @let isSelected = p.id === selected()?.id;
-                <tr [class.selected]="isSelected">
-                  <td>
-                    <button
-                      type="button"
-                      class="row"
-                      [attr.aria-current]="isSelected ? 'true' : null"
-                      (click)="choose(p.id)"
-                    >
-                      {{ p.name }}
-                    </button>
-                    <span class="about">{{ countsText(p) }}</span>
-                    <span class="folded">{{ placeText(p) }}</span>
-                  </td>
-                  <td class="wide">{{ placeText(p) }}</td>
-                </tr>
+          <sc-data-grid
+            tableId="profiles"
+            label="Profiles"
+            lead="name"
+            exportName="profiles"
+            emptyText="No profile matches."
+            [rows]="rows()"
+            [columns]="columns"
+            [rowKey]="idOf"
+            [defaultSort]="defaultSort"
+            [selected]="selected()?.id ?? null"
+            (pick)="choose($event)"
+            (order)="order.set($event)"
+          >
+            <ng-template scGridCell="name" [scGridCellOf]="rows()" let-p let-folded="folded">
+              @if (folded) {
+                <span class="about">{{ countsText(p) }}</span>
+                <span class="folded">{{ placeText(p) }}</span>
               }
-            </tbody>
-          </table>
+            </ng-template>
+          </sc-data-grid>
         } @else {
           <p class="none">
             No profiles yet. Save what’s on now, then flip or drop the switches you want different.
@@ -157,7 +150,12 @@
                   }
                   <div class="actions">
                     @if (allowed().length) {
-                      <button class="btn primary" type="button" [disabled]="busy()" (click)="apply()">
+                      <button
+                        class="btn primary"
+                        type="button"
+                        [disabled]="busy()"
+                        (click)="apply()"
+                      >
                         @if (applying()) {
                           Applying…
                         } @else {
@@ -165,7 +163,12 @@
                         }
                       </button>
                     }
-                    <button class="btn" type="button" [disabled]="busy()" (click)="review.set(null)">
+                    <button
+                      class="btn"
+                      type="button"
+                      [disabled]="busy()"
+                      (click)="review.set(null)"
+                    >
                       {{ allowed().length ? 'Cancel' : 'Close' }}
                     </button>
                   </div>
@@ -195,7 +198,7 @@
                     class="btn"
                     type="button"
                     [disabled]="busy()"
-                    (click)="renaming.set(v.name)"
+                    (click)="startRename(v.name)"
                   >
                     Rename
                   </button>
@@ -286,7 +289,7 @@
               <p class="quiet">Reading it…</p>
             }
           </div>
-        } @else {
+        } @else if (!l.profiles.length) {
           <div class="detail">
             <p class="quiet">Save a profile to see it here.</p>
           </div>

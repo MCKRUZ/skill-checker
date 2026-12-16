@@ -1,7 +1,6 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  ElementRef,
   computed,
   effect,
   inject,
@@ -11,20 +10,22 @@ import { Engine } from '../../core/engine';
 import { MemoryItem, MemoryList } from '../../core/memory-models';
 import { Notifier } from '../../core/notifier';
 import { FileChange, PartFile } from '../../core/part-models';
+import { DataGrid } from '../../shared/data-grid/data-grid';
+import { GridCell } from '../../shared/data-grid/grid-templates';
 import { AgoPipe } from '../../shared/format';
 import {
+  MEMORY_GROUPERS,
   fileName,
   headline,
+  inPlaceOrder,
   kindWords,
   loadsText,
   matchesSearch,
-  sections,
+  memoryColumns,
   sizeNote,
   stateOf,
   whereText,
 } from './memory-words';
-
-const MOVES: Readonly<Record<string, number>> = { ArrowUp: -1, ArrowDown: 1 };
 
 /** Last change made here, for the Undo bar. */
 interface Done {
@@ -38,7 +39,7 @@ interface Done {
  */
 @Component({
   selector: 'sc-memory-page',
-  imports: [AgoPipe],
+  imports: [AgoPipe, DataGrid, GridCell],
   templateUrl: './memory-page.html',
   styleUrls: ['../parts/parts-page.scss', './memory-page.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -46,7 +47,6 @@ interface Done {
 export class MemoryPage {
   private readonly engine = inject(Engine);
   private readonly notify = inject(Notifier);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly list = signal<MemoryList | null>(null);
   protected readonly text = signal('');
@@ -57,6 +57,8 @@ export class MemoryPage {
   protected readonly busy = signal(false);
   protected readonly saveError = signal('');
   protected readonly done = signal<Done | null>(null);
+  /** The rows' files in the order the table shows them, so the first can be opened. */
+  protected readonly order = signal<readonly string[]>([]);
 
   protected readonly kindWords = kindWords;
   protected readonly whereText = whereText;
@@ -64,15 +66,22 @@ export class MemoryPage {
   protected readonly loadsText = loadsText;
   protected readonly sizeNote = sizeNote;
   protected readonly fileName = fileName;
+  protected readonly fileOf = (m: MemoryItem) => m.file;
+  protected readonly columns = memoryColumns();
+  protected readonly groupers = MEMORY_GROUPERS;
 
-  protected readonly sections = computed(() =>
-    sections((this.list()?.items ?? []).filter((m) => matchesSearch(m, this.text()))),
+  protected readonly shown = computed(() =>
+    inPlaceOrder((this.list()?.items ?? []).filter((m) => matchesSearch(m, this.text()))),
   );
-  private readonly order = computed(() => this.sections().flatMap((s) => s.items));
+  /** The chosen file while the table shows it; otherwise the first one shown. */
   protected readonly selected = computed<MemoryItem | null>(() => {
-    const rows = this.order();
-    return rows.find((m) => m.file === this.chosen()) ?? rows[0] ?? null;
+    const order = this.order();
+    const file = order.includes(this.chosen() ?? '') ? this.chosen() : (order[0] ?? null);
+    return this.shown().find((m) => m.file === file) ?? null;
   });
+  protected readonly emptyText = computed(() =>
+    this.text().trim() ? `No file matches “${this.text().trim()}”.` : 'No file matches.',
+  );
   protected readonly headline = computed(() => headline(this.list()?.items ?? []));
   protected readonly dirty = computed(() => {
     const d = this.draft();
@@ -123,6 +132,8 @@ export class MemoryPage {
   }
 
   protected edit(): void {
+    // Pin the file, so a sort or grouping that puts another file first doesn't move away from the draft.
+    this.chosen.set(this.selected()?.file ?? null);
     this.saveError.set('');
     this.draft.set(this.opened()?.text ?? null);
   }
@@ -189,27 +200,5 @@ export class MemoryPage {
       this.busy.set(false);
     }
     await this.load();
-  }
-
-  /** Up, down, Home and End move the selection and the focus together. */
-  protected step(event: KeyboardEvent): void {
-    const files = this.order().map((m) => m.file);
-    const at = files.indexOf(this.selected()?.file ?? '');
-    const target =
-      event.key === 'Home'
-        ? 0
-        : event.key === 'End'
-          ? files.length - 1
-          : MOVES[event.key] !== undefined
-            ? Math.min(files.length - 1, Math.max(0, at + MOVES[event.key]))
-            : -1;
-    if (target < 0 || !files[target] || !this.leaveDraft()) return;
-    event.preventDefault();
-    this.chosen.set(files[target]);
-    const row = this.host.nativeElement.querySelector<HTMLElement>(
-      `[data-ref="${CSS.escape(files[target])}"]`,
-    );
-    row?.focus();
-    row?.scrollIntoView({ block: 'nearest' });
   }
 }

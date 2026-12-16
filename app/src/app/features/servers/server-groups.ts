@@ -1,5 +1,6 @@
 import { Server, ServerState } from '../../core/server-models';
-import { ProjectNames, projectName, rank, testFailed, tokenText } from './server-words';
+import { GridColumn, GridGrouper } from '../../shared/data-grid/grid-model';
+import { ProjectNames, aboutLine, projectName, rank, testFailed, tokenText } from './server-words';
 
 /**
  * One MCP server as Matt thinks of it: every copy that shares a name, wherever it is set up
@@ -138,14 +139,19 @@ export function statusOf(group: ServerGroup): ServerStatus {
 }
 
 /** Context at session start from the first running copy with a working test (any copy, if none runs). */
-export function groupCost(group: ServerGroup): { text: string; failed: boolean } {
+export function groupCost(group: ServerGroup): {
+  text: string;
+  failed: boolean;
+  /** Null until a test measured it. */
+  tokens: number | null;
+} {
   // A copy that runs nowhere says nothing about sessions while another copy runs: its command differs.
   const running = group.copies.filter((c) => onCount(c) > 0);
   const counted = running.length ? running : group.copies;
   const ok = counted.find((c) => c.test?.status === 'ok');
-  if (ok?.test) return { text: tokenText(ok.test.loaded), failed: false };
-  if (counted.some(testFailed)) return { text: 'Test failed', failed: true };
-  return { text: 'Not tested yet', failed: false };
+  if (ok?.test) return { text: tokenText(ok.test.loaded), failed: false, tokens: ok.test.loaded };
+  if (counted.some(testFailed)) return { text: 'Test failed', failed: true, tokens: null };
+  return { text: 'Not tested yet', failed: false, tokens: null };
 }
 
 /** Where one copy is set up, in plain words. */
@@ -162,3 +168,105 @@ export function copyLabel(s: Server, names: ProjectNames): string {
       return `From the ${s.plugin} plugin`;
   }
 }
+
+/** One row of the server table, worked out once per list rather than on every check. */
+export interface ServerRow {
+  readonly group: ServerGroup;
+  readonly runs: string;
+  /** How many projects start it, whichever copy they use. */
+  readonly runCount: number;
+  readonly needs: readonly Ask[];
+  readonly notes: ReturnType<typeof groupNotes>;
+  readonly cost: ReturnType<typeof groupCost>;
+  readonly status: ServerStatus;
+  /** What the server does, from the copy the row opens on; another copy may run a different program. */
+  readonly about: string;
+}
+
+export function serverRow(group: ServerGroup, names: ProjectNames): ServerRow {
+  return {
+    group,
+    runs: runsIn(group, names),
+    runCount: projectsIn(group, 'on').size,
+    needs: needsYou(group, names),
+    notes: groupNotes(group),
+    cost: groupCost(group),
+    status: statusOf(group),
+    about: aboutLine(group.copies[0].about),
+  };
+}
+
+/** Decisions that hold a project back and problems first, then optional approvals, then review notes. */
+function needsRank(r: ServerRow): number | null {
+  if (r.needs.some((a) => a.urgent) || r.notes.problems) return 0;
+  if (r.needs.length) return 1;
+  return r.notes.reviews ? 2 : null;
+}
+
+function needsText(r: ServerRow): string {
+  return [...r.needs.map((a) => a.text), r.notes.text].filter(Boolean).join('; ');
+}
+
+/** The server table's columns. Under 720px wide, Needs you and the context fold under the name. */
+export function serverColumns(): GridColumn<ServerRow>[] {
+  return [
+    {
+      id: 'name',
+      header: 'Server',
+      value: (r) => r.group.name,
+      size: 280,
+      minSize: 140,
+      hideable: false,
+      groupable: false,
+    },
+    {
+      id: 'runs',
+      header: 'Runs in',
+      value: (r) => r.runCount,
+      text: (r) => r.runs,
+      firstDir: 'desc',
+      filter: 'choice',
+      size: 170,
+    },
+    {
+      id: 'needs',
+      header: 'Needs you',
+      value: needsRank,
+      text: needsText,
+      fold: 'wide',
+      size: 240,
+    },
+    {
+      id: 'cost',
+      header: 'Context at start',
+      value: (r) => r.cost.tokens,
+      text: (r) => r.cost.text,
+      align: 'end',
+      firstDir: 'desc',
+      fold: 'wide',
+      size: 150,
+    },
+  ];
+}
+
+/** Orange for a decision waiting, green for running, the plain grey bar for not running. */
+const STATUS_TONES: Readonly<Record<ServerStatus, string>> = {
+  needs: 'orange',
+  running: 'green',
+  idle: '',
+};
+
+const heading = (k: string) => STATUS_HEADINGS.find((h) => h.status === k);
+
+/** The By status view's grouping: Needs you, Running, Not running. */
+export const STATUS_GROUPERS: readonly GridGrouper<ServerRow>[] = [
+  {
+    id: 'status',
+    label: 'Status',
+    key: (r) => r.status,
+    order: STATUS_HEADINGS.map((h) => h.status),
+    title: (k) => heading(k)?.title ?? k,
+    text: (k) => heading(k)?.text ?? '',
+    tone: (k) => STATUS_TONES[k as ServerStatus] ?? '',
+  },
+];

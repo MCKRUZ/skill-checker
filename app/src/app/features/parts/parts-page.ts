@@ -1,7 +1,6 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  ElementRef,
   computed,
   effect,
   inject,
@@ -11,21 +10,24 @@ import { ActivatedRoute } from '@angular/router';
 import { Engine } from '../../core/engine';
 import { Notifier } from '../../core/notifier';
 import { FileChange, PartFile, PartInfo, PartKind, PartList } from '../../core/part-models';
+import { DataGrid } from '../../shared/data-grid/data-grid';
+import { GridCell } from '../../shared/data-grid/grid-templates';
 import { AgoPipe } from '../../shared/format';
 import {
   KIND_WORDS,
+  PART_GROUPERS,
+  PART_SORT,
   fieldRows,
   fileName,
   headline,
+  inNameOrder,
   matchesSearch,
+  partColumns,
   replacedText,
-  sections,
   stateOf,
   title,
   whereText,
 } from './part-words';
-
-const MOVES: Readonly<Record<string, number>> = { ArrowUp: -1, ArrowDown: 1 };
 
 /** Last change made here, for the Undo bar. */
 interface Done {
@@ -39,7 +41,7 @@ interface Done {
  */
 @Component({
   selector: 'sc-parts-page',
-  imports: [AgoPipe],
+  imports: [AgoPipe, DataGrid, GridCell],
   templateUrl: './parts-page.html',
   styleUrl: './parts-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -47,7 +49,6 @@ interface Done {
 export class PartsPage {
   private readonly engine = inject(Engine);
   private readonly notify = inject(Notifier);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly kind = inject(ActivatedRoute).snapshot.data['kind'] as PartKind;
   protected readonly words = KIND_WORDS[this.kind];
 
@@ -61,6 +62,8 @@ export class PartsPage {
   protected readonly busy = signal(false);
   protected readonly saveError = signal('');
   protected readonly done = signal<Done | null>(null);
+  /** The rows' files in the order the table shows them, so the first can be opened. */
+  protected readonly order = signal<readonly string[]>([]);
 
   protected readonly title = title;
   protected readonly whereText = whereText;
@@ -68,14 +71,19 @@ export class PartsPage {
   protected readonly replacedText = replacedText;
   protected readonly fieldRows = fieldRows;
   protected readonly fileName = fileName;
+  protected readonly fileOf = (p: PartInfo) => p.file;
+  protected readonly columns = partColumns();
+  protected readonly groupers = PART_GROUPERS;
+  protected readonly defaultSort = PART_SORT;
 
-  protected readonly sections = computed(() =>
-    sections((this.list()?.items ?? []).filter((p) => matchesSearch(p, this.text()))),
+  protected readonly shown = computed(() =>
+    inNameOrder((this.list()?.items ?? []).filter((p) => matchesSearch(p, this.text()))),
   );
-  private readonly order = computed(() => this.sections().flatMap((s) => s.items));
+  /** The chosen file while the table shows it; otherwise the first one shown. */
   protected readonly selected = computed<PartInfo | null>(() => {
-    const rows = this.order();
-    return rows.find((p) => p.file === this.chosen()) ?? rows[0] ?? null;
+    const order = this.order();
+    const file = order.includes(this.chosen() ?? '') ? this.chosen() : (order[0] ?? null);
+    return this.shown().find((p) => p.file === file) ?? null;
   });
   protected readonly headline = computed(() => headline(this.list()?.items ?? [], this.words));
   protected readonly dirty = computed(() => {
@@ -127,6 +135,8 @@ export class PartsPage {
   }
 
   protected edit(): void {
+    // Pin the file, so a sort or search that shows another one first can't drop the draft.
+    this.chosen.set(this.selected()?.file ?? null);
     this.saveError.set('');
     this.draft.set(this.opened()?.text ?? null);
   }
@@ -193,27 +203,5 @@ export class PartsPage {
       this.busy.set(false);
     }
     await this.load();
-  }
-
-  /** Up, down, Home and End move the selection and the focus together. */
-  protected step(event: KeyboardEvent): void {
-    const files = this.order().map((p) => p.file);
-    const at = files.indexOf(this.selected()?.file ?? '');
-    const target =
-      event.key === 'Home'
-        ? 0
-        : event.key === 'End'
-          ? files.length - 1
-          : MOVES[event.key] !== undefined
-            ? Math.min(files.length - 1, Math.max(0, at + MOVES[event.key]))
-            : -1;
-    if (target < 0 || !files[target] || !this.leaveDraft()) return;
-    event.preventDefault();
-    this.chosen.set(files[target]);
-    const row = this.host.nativeElement.querySelector<HTMLElement>(
-      `[data-ref="${CSS.escape(files[target])}"]`,
-    );
-    row?.focus();
-    row?.scrollIntoView({ block: 'nearest' });
   }
 }

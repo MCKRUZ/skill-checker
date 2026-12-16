@@ -41,6 +41,16 @@ const PREVIEW: ProfilePreview = {
   missing: [],
 };
 
+/** A second profile, after Writing day A to Z, holding fewer switches and applied once. */
+const ZEN = profileSummary({
+  id: 'pf_2',
+  name: 'Zen day',
+  scope: 'C:/repos/a',
+  place: 'proj-a',
+  counts: { skill: 1, plugin: 0, server: 0 },
+  applied_at: '2026-12-16T09:00:00+00:00',
+});
+
 class FakeEngine {
   readonly calls: { method: string; params: Record<string, unknown> }[] = [];
   private handler: (e: EngineEvent) => void = () => undefined;
@@ -59,7 +69,7 @@ class FakeEngine {
     this.calls.push({ method, params });
     const replies: Record<string, unknown> = {
       'profiles.list': this.reply,
-      'profiles.get': VIEW,
+      'profiles.get': params['profile_id'] === ZEN.id ? { ...VIEW, ...ZEN } : VIEW,
       'profiles.update': VIEW,
       'profiles.capture': { ...VIEW, id: 'pf_2', name: 'New', left_out: [] },
       'profiles.preview': PREVIEW,
@@ -87,17 +97,29 @@ async function setup(engine = new FakeEngine()) {
       (b) => b.textContent!.trim() === text,
     );
   const detail = () => el().querySelector('.detail')!.textContent!.replace(/\s+/g, ' ');
+  const heading = () => el().querySelector('.detail h2')!.textContent!.trim();
+  const rows = () => [...el().querySelectorAll('button.row')].map((b) => b.textContent!.trim());
   const type = (selector: string, value: string) => {
     const input = el().querySelector<HTMLInputElement>(selector)!;
     input.value = value;
     input.dispatchEvent(new Event('input'));
   };
   await settle();
-  return { el, settle, button, detail, type, engine };
+  return { el, settle, button, detail, heading, rows, type, engine };
+}
+
+/** The page with Writing day and Zen day. */
+function twoProfiles() {
+  const engine = new FakeEngine();
+  engine.reply = { ...engine.reply, profiles: [ZEN, profileSummary()] };
+  return setup(engine);
 }
 
 describe('ProfilesPage', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
 
   it('should open the first profile with its switches by kind and what differs', async () => {
     const { el, detail } = await setup();
@@ -194,5 +216,90 @@ describe('ProfilesPage', () => {
     expect(engine.calls.find((c) => c.method === 'profiles.delete')!.params).toEqual({
       profile_id: 'pf_1',
     });
+  });
+
+  it('should list profiles A to Z and sort by every column, either way', async () => {
+    const { el, settle, rows } = await twoProfiles();
+    expect(rows()).toEqual(['Writing day', 'Zen day']);
+    const heads = [...el().querySelectorAll<HTMLButtonElement>('thead button.sort')];
+    expect(heads.map((b) => b.textContent!.trim())).toEqual([
+      'Profile',
+      'Where',
+      'Switches',
+      'Last applied',
+    ]);
+    expect(el().querySelectorAll('thead th[aria-sort]').length).toBe(4);
+    heads[2].click();
+    await settle();
+    expect(rows(), 'most switches first').toEqual(['Writing day', 'Zen day']);
+    heads[2].click();
+    await settle();
+    expect(rows()).toEqual(['Zen day', 'Writing day']);
+    heads[3].click();
+    await settle();
+    expect(rows(), 'latest apply first, never applied last').toEqual(['Zen day', 'Writing day']);
+  });
+
+  it('should open the profile a sort puts first when none was picked', async () => {
+    const { el, settle, heading, detail } = await twoProfiles();
+    expect(heading()).toBe('Writing day');
+    el().querySelector<HTMLButtonElement>('thead button.sort')!.click();
+    await settle();
+    expect(heading()).toBe('Zen day');
+    expect(detail()).toContain('In proj-a · 1 skill');
+    expect(detail()).not.toContain('Reading it…');
+  });
+
+  it('should move the selection with the arrow keys', async () => {
+    const { el, settle, heading } = await twoProfiles();
+    el()
+      .querySelector('button.row[aria-current="true"]')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    await settle();
+    expect(heading()).toBe('Zen day');
+    expect(document.activeElement?.textContent?.trim()).toBe('Zen day');
+  });
+
+  it('should keep unsaved switches when the person stays on the profile', async () => {
+    const { el, settle, heading, detail } = await twoProfiles();
+    el().querySelector<HTMLButtonElement>('[aria-label="tdd: on in this profile"]')!.click();
+    await settle();
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    el().querySelector<HTMLButtonElement>('button.row[data-ref="pf_2"]')!.click();
+    await settle();
+    expect(ask).toHaveBeenCalledWith('Drop your unsaved changes to this profile?');
+    expect(heading()).toBe('Writing day');
+    expect(detail()).toContain('Unsaved changes');
+  });
+
+  it('should keep the profile being edited open when a sort shows another first', async () => {
+    const { el, settle, heading, detail, rows } = await twoProfiles();
+    el().querySelector<HTMLButtonElement>('[aria-label="tdd: on in this profile"]')!.click();
+    await settle();
+    el().querySelector<HTMLButtonElement>('thead button.sort')!.click();
+    await settle();
+    expect(rows()[0]).toBe('Zen day');
+    expect(heading()).toBe('Writing day');
+    expect(detail()).toContain('Unsaved changes');
+    expect(el().querySelector('[aria-label="tdd: off in this profile"]')).not.toBeNull();
+  });
+
+  it('should keep a new name being typed when a sort shows another profile first', async () => {
+    const { el, settle, button } = await twoProfiles();
+    button('Rename')!.click();
+    await settle();
+    el().querySelector<HTMLButtonElement>('thead button.sort')!.click();
+    await settle();
+    expect(el().querySelector<HTMLInputElement>('#rename')!.value).toBe('Writing day');
+    expect(el().querySelector('.detail .where')!.textContent).toContain('Everywhere');
+  });
+
+  it('should say there are no profiles yet when there are none', async () => {
+    const engine = new FakeEngine();
+    engine.reply = { ...engine.reply, profiles: [] };
+    const { el } = await setup(engine);
+    expect(el().querySelector('.none')!.textContent).toContain('No profiles yet.');
+    expect(el().querySelector('sc-data-grid')).toBeNull();
+    expect(el().querySelector('.detail')!.textContent).toContain('Save a profile to see it here.');
   });
 });

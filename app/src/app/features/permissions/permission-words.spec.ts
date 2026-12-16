@@ -5,14 +5,18 @@ import {
   PermissionList,
   RuleInfo,
 } from '../../core/permission-models';
+import { cellText, displayed } from '../../shared/data-grid/grid-model';
 import {
+  PERMISSION_GROUPERS,
+  PERMISSION_SORT,
   fileName,
   filterRules,
   headline,
+  inNameOrder,
   matchesSearch,
   modeText,
+  permissionColumns,
   ruleProblem,
-  sections,
   stateOf,
 } from './permission-words';
 
@@ -64,17 +68,81 @@ describe('permission words', () => {
   });
 
   it('should group files by scope, organization first, names in order', () => {
-    const got = sections([
+    const files = [
       summary({ scope: 'local', project_name: 'b', file: 'b' }),
       summary({ scope: 'project', project_name: 'z', file: 'z' }),
       summary({ scope: 'project', project_name: 'a', file: 'a' }),
       summary({ scope: 'managed', file: 'm' }),
+    ];
+    const got = displayed(inNameOrder(files), PERMISSION_GROUPERS, new Set(), (f) => f.file);
+    expect(got.map((i) => (i.kind === 'group' ? `${i.title} ${i.count}` : i.row.file))).toEqual([
+      'From your organization 1',
+      'm',
+      'Projects, shared 2',
+      'a',
+      'z',
+      'Projects, this computer 1',
+      'b',
     ]);
-    expect(got.map((s) => [s.title, s.items.map((f) => f.file)])).toEqual([
-      ['From your organization', ['m']],
-      ['Projects, shared', ['a', 'z']],
-      ['Projects, this computer', ['b']],
+  });
+
+  it('should colour each band and say what it holds', () => {
+    const [scope] = PERMISSION_GROUPERS;
+    expect(PERMISSION_GROUPERS.length).toBe(1);
+    expect(['managed', 'user', 'project', 'local'].map((k) => scope.tone!(k))).toEqual([
+      'orange',
+      'blue',
+      'green',
+      'violet',
     ]);
+    expect(scope.text!('local')).toBe(
+      'In a project’s settings.local.json, kept on this computer only.',
+    );
+  });
+
+  it('should list the rows by the name they show, A to Z, and open sorted by name', () => {
+    const rows = inNameOrder([
+      summary({ scope: 'project', project_name: 'beta', file: 'b2' }),
+      summary({ scope: 'local', project_name: 'beta', file: 'b1' }),
+      summary({ scope: 'project', project_name: 'alpha', file: 'a' }),
+      summary({ file: 'y' }),
+    ]);
+    expect(rows.map((f) => f.file)).toEqual(['a', 'b1', 'b2', 'y']);
+    expect(PERMISSION_SORT).toEqual({ id: 'name', desc: false });
+  });
+
+  it('should show whose file it is and its counts, biggest first', () => {
+    const cols = permissionColumns();
+    expect(
+      cols.map((c) => [c.id, c.header, c.fold ?? '', c.filter ?? 'text', c.firstDir ?? 'asc']),
+    ).toEqual([
+      ['name', 'Settings file', '', 'text', 'asc'],
+      ['whose', 'Whose', 'wide', 'choice', 'asc'],
+      ['allow', 'Allowed', 'wide', 'text', 'desc'],
+      ['ask', 'Asks', 'wide', 'text', 'desc'],
+      ['deny', 'Never', 'wide', 'text', 'desc'],
+    ]);
+    expect(cols[0].hideable).toBe(false);
+    expect(cols[0].groupable).toBe(false);
+    const f = summary({
+      scope: 'local',
+      project_name: 'billing',
+      counts: { allow: 1000, ask: 0, deny: 7 },
+    });
+    expect(cols.map((c) => cellText(c, f))).toEqual([
+      'billing',
+      'Projects, this computer',
+      '1,000',
+      '0',
+      '7',
+    ]);
+    expect(cols.slice(2).map((c) => c.value(f))).toEqual([1000, 0, 7]);
+    const whose = cols[1];
+    expect(
+      ['managed', 'user', 'project', 'local'].map((k) =>
+        whose.value(summary({ scope: k as 'user' })),
+      ),
+    ).toEqual([0, 1, 2, 3]);
   });
 
   it('should count every rule and what is worth a look', () => {

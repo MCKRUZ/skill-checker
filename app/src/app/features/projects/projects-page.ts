@@ -1,7 +1,6 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  ElementRef,
   computed,
   effect,
   inject,
@@ -12,21 +11,22 @@ import { Engine } from '../../core/engine';
 import { Notifier } from '../../core/notifier';
 import { ProjectInfo, ProjectList } from '../../core/project-models';
 import { SkillsStore } from '../../core/skills.store';
+import { DataGrid } from '../../shared/data-grid/data-grid';
+import { GridCell } from '../../shared/data-grid/grid-templates';
 import {
+  PROJECT_GROUPERS,
   differsLine,
   fileName,
   loadsLine,
   matchesSearch,
-  sections,
+  projectColumns,
   whenText,
 } from './project-words';
-
-const MOVES: Readonly<Record<string, number>> = { ArrowUp: -1, ArrowDown: 1 };
 
 /** Every project Claude Code has opened, and what loads in each: read live, nothing changed here. */
 @Component({
   selector: 'sc-projects-page',
-  imports: [RouterLink],
+  imports: [DataGrid, GridCell, RouterLink],
   templateUrl: './projects-page.html',
   styleUrl: './projects-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -35,25 +35,34 @@ export class ProjectsPage {
   private readonly engine = inject(Engine);
   private readonly store = inject(SkillsStore);
   private readonly notify = inject(Notifier);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly list = signal<ProjectList | null>(null);
   protected readonly text = signal('');
   private readonly chosen = signal<string | null>(null);
+  /** The rows' folders in the order the table shows them, so the first can be opened. */
+  protected readonly order = signal<readonly string[]>([]);
 
   protected readonly loadsLine = loadsLine;
   protected readonly differsLine = differsLine;
   protected readonly whenText = whenText;
   protected readonly fileName = fileName;
+  protected readonly pathOf = (p: ProjectInfo) => p.path;
+  protected readonly columns = projectColumns();
+  protected readonly groupers = PROJECT_GROUPERS;
 
-  protected readonly sections = computed(() =>
-    sections((this.list()?.projects ?? []).filter((p) => matchesSearch(p, this.text()))),
+  /** The engine's order (newest first); the table keeps it until the person sorts by a column. */
+  protected readonly shown = computed(() =>
+    (this.list()?.projects ?? []).filter((p) => matchesSearch(p, this.text())),
   );
-  private readonly order = computed(() => this.sections().flatMap((s) => s.projects));
+  /** The chosen project while the table shows it; otherwise the first one shown. */
   protected readonly selected = computed<ProjectInfo | null>(() => {
-    const rows = this.order();
-    return rows.find((p) => p.path === this.chosen()) ?? rows[0] ?? null;
+    const order = this.order();
+    const path = order.includes(this.chosen() ?? '') ? this.chosen() : (order[0] ?? null);
+    return this.shown().find((p) => p.path === path) ?? null;
   });
+  protected readonly emptyText = computed(() =>
+    this.text().trim() ? `No project matches “${this.text().trim()}”.` : 'No project matches.',
+  );
   protected readonly totals = computed(() => {
     const all = this.list()?.projects ?? [];
     return { all: all.length, differ: all.filter((p) => differsLine(p)).length };
@@ -76,27 +85,5 @@ export class ProjectsPage {
 
   protected choose(path: string): void {
     this.chosen.set(path);
-  }
-
-  /** Up, down, Home and End move the selection and the focus together. */
-  protected step(event: KeyboardEvent): void {
-    const paths = this.order().map((p) => p.path);
-    const at = paths.indexOf(this.selected()?.path ?? '');
-    const target =
-      event.key === 'Home'
-        ? 0
-        : event.key === 'End'
-          ? paths.length - 1
-          : MOVES[event.key] !== undefined
-            ? Math.min(paths.length - 1, Math.max(0, at + MOVES[event.key]))
-            : -1;
-    if (target < 0 || !paths[target]) return;
-    event.preventDefault();
-    this.chosen.set(paths[target]);
-    const row = this.host.nativeElement.querySelector<HTMLElement>(
-      `[data-ref="${CSS.escape(paths[target])}"]`,
-    );
-    row?.focus();
-    row?.scrollIntoView({ block: 'nearest' });
   }
 }

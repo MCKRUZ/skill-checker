@@ -10,13 +10,28 @@
           {{ t.projects === 1 ? 'project' : 'projects' }}; {{ t.on }} start in at least one.
         </p>
         <div class="views" role="group" aria-label="Show the list">
-          <button type="button" class="seg" [attr.aria-pressed]="view() === 'server'" (click)="setView('server')">
+          <button
+            type="button"
+            class="seg"
+            [attr.aria-pressed]="view() === 'server'"
+            (click)="setView('server')"
+          >
             By server
           </button>
-          <button type="button" class="seg" [attr.aria-pressed]="view() === 'status'" (click)="setView('status')">
+          <button
+            type="button"
+            class="seg"
+            [attr.aria-pressed]="view() === 'status'"
+            (click)="setView('status')"
+          >
             By status
           </button>
-          <button type="button" class="seg" [attr.aria-pressed]="view() === 'project'" (click)="setView('project')">
+          <button
+            type="button"
+            class="seg"
+            [attr.aria-pressed]="view() === 'project'"
+            (click)="setView('project')"
+          >
             By project
           </button>
         </div>
@@ -79,173 +94,129 @@
       </div>
     } @else {
       <div class="split">
-        <ng-template #serverWords>
-          <p>An add-on program that gives Claude Code extra tools, like reading GitHub or searching library docs.</p>
-          <p>A server set up in more than one place gets one row. Choose it to see each copy on the right.</p>
-        </ng-template>
-        <ng-template #runsWords>
-          <p>The projects where Claude Code starts this server when you open a session there.</p>
-          <p>
-            “Every project” means all {{ totals().projects }} projects skillcheck found. Where a project has its
-            own copy, that copy starts instead of yours; it still counts here.
-          </p>
-        </ng-template>
-        <ng-template #needsWords>
-          <p>
-            A project’s shared setup file (.mcp.json) can list its own copy of a server. Claude Code won’t start
-            that copy until you approve it there.
-          </p>
-          <p>
-            “Approve or reject”: nothing of this server runs in that project until you decide. “Your copy
-            runs”: your own copy runs there meanwhile; approving switches the project to its copy, rejecting keeps
-            yours and stops the question.
-          </p>
-          <p>Problems and notes to review come from skillcheck’s check of how the server is set up. Open the row to read them.</p>
-        </ng-template>
-        <ng-template #costWords>
-          <p>
-            An estimate, in tokens, of how much of Claude’s working memory (its context) this server takes at the
-            start of every session in a project where it runs.
-          </p>
-          <p>It shows once you press Test connection, which starts the server one time and lists its tools.</p>
-        </ng-template>
-        <ng-template #projectWords>
-          <p>A folder where you’ve opened Claude Code. Choose one to see every MCP server set up for it.</p>
-          <p>Switches in the project view change that one project only.</p>
-        </ng-template>
-        <ng-template #projectNeedsWords>
-          <p>
-            “Wait for your approval”: the project’s shared setup file (.mcp.json) lists servers that won’t start
-            there until you approve them.
-          </p>
-          <p>
-            “Yours runs meanwhile”: the project lists its own copy of a server you also set up for yourself. Your copy
-            runs until you approve or reject the project’s copy.
-          </p>
-        </ng-template>
-        <ng-template #startsWords>
-          <p>How many MCP servers start when you open a Claude Code session in this project.</p>
-        </ng-template>
-        <ng-template #projectCostWords>
-          <p>
-            An estimate, in tokens, of how much of Claude’s working memory the servers that start here take at the start of
-            every session.
-          </p>
-          <p>
-            Only servers you’ve tested count; “2 of 9 measured” says how many. Test them from the list on the right.
-          </p>
-        </ng-template>
         @if (view() !== 'project') {
-          <div class="table-pane">
-            <table class="data">
-              <thead>
-                <tr>
-                  <th scope="col">
-                    <span class="head">
-                      Server
-                      <sc-info-tip label="Server"><ng-container [ngTemplateOutlet]="serverWords" /></sc-info-tip>
-                    </span>
-                    <span class="head fold-head">
-                      · Needs you
-                      <sc-info-tip label="Needs you"><ng-container [ngTemplateOutlet]="needsWords" /></sc-info-tip>
-                    </span>
-                    <span class="head fold-head tight">
-                      · Context
-                      <sc-info-tip label="Context at start"><ng-container [ngTemplateOutlet]="costWords" /></sc-info-tip>
-                    </span>
-                  </th>
-                  <th scope="col">
-                    <span class="head">
-                      Runs in
-                      <sc-info-tip label="Runs in"><ng-container [ngTemplateOutlet]="runsWords" /></sc-info-tip>
-                    </span>
-                  </th>
-                  <th scope="col" class="wide">
-                    <span class="head">
-                      Needs you
-                      <sc-info-tip label="Needs you"><ng-container [ngTemplateOutlet]="needsWords" /></sc-info-tip>
-                    </span>
-                  </th>
-                  <th scope="col" class="num roomy">
-                    <span class="head">
-                      Context at start
-                      <sc-info-tip label="Context at start"><ng-container [ngTemplateOutlet]="costWords" /></sc-info-tip>
-                    </span>
-                  </th>
-                </tr>
-              </thead>
-              @for (sec of sections(); track sec.status) {
-                <tbody (keydown)="step($event)">
-                  @if (sec.title) {
-                    <tr class="group-head" [attr.data-status]="sec.status">
-                      <th colspan="4" scope="rowgroup">
-                        <span class="title">{{ sec.title }}</span>
-                        <span class="count">{{ sec.rows.length }}</span>
-                        <span class="what">{{ sec.text }}</span>
-                      </th>
-                    </tr>
-                  }
-                  @for (r of sec.rows; track r.group.name) {
-                    @let g = r.group;
-                    @let isSelected = g.name === selected()?.name;
-                    <tr class="click" [class.selected]="isSelected" (click)="choose(g.name)">
-                      <td>
-                        <button
-                          type="button"
-                          class="row"
-                          [attr.data-server]="g.name"
-                          [attr.tabindex]="isSelected ? 0 : -1"
-                          [attr.aria-current]="isSelected ? 'true' : null"
-                          (click)="choose(g.name)"
-                        >
-                          @for (part of nameParts(g.name); track $index) {<span>{{ part }}</span><wbr />}
-                        </button>
-                        @if (r.about) {
-                          <span class="about">{{ r.about }}</span>
-                        }
-                        @if (g.copies.length > 1) {
-                          <span class="copies">Set up in {{ g.copies.length }} places</span>
-                        }
-                        <ng-template #needs>
-                          @for (n of r.needs; track n.text) {
-                            <span [class.waiting]="n.urgent">{{ n.text }}</span>
-                          }
-                          @if (r.notes.text) {
-                            <span [class.problem]="r.notes.problems">{{ r.notes.text }}</span>
-                          }
-                        </ng-template>
-                        <ng-template #cost>
-                          @if (rowTesting(g)) {
-                            Testing…
-                          } @else {
-                            <span [class.problem]="r.cost.failed">{{ r.cost.text }}</span>
-                          }
-                        </ng-template>
-                        <div class="folded notes">
-                          <ng-container [ngTemplateOutlet]="needs" />
-                          <span class="tight">Context: <ng-container [ngTemplateOutlet]="cost" /></span>
-                        </div>
-                      </td>
-                      <td>{{ r.runs }}</td>
-                      <td class="wide notes"><ng-container [ngTemplateOutlet]="needs" /></td>
-                      <td class="num roomy"><ng-container [ngTemplateOutlet]="cost" /></td>
-                    </tr>
-                  }
-                </tbody>
-              } @empty {
-                <tbody>
-                  <tr>
-                    <td colspan="4" class="none">
-                      No server name matches.
-                      <button class="btn small ghost" type="button" (click)="text.set('')">
-                        Clear search
-                      </button>
-                    </td>
-                  </tr>
-                </tbody>
+          <!-- One table per view, each with its own remembered layout, so By status always opens on its headings. -->
+          @for (v of [view()]; track v) {
+            <sc-data-grid
+              label="MCP servers"
+              lead="name"
+              groupLabel="Status"
+              exportName="mcp-servers"
+              emptyText="No server name matches."
+              [tableId]="v === 'status' ? 'servers-by-status' : 'servers'"
+              [rows]="rows()"
+              [columns]="serverColumns"
+              [rowKey]="nameOf"
+              [groupers]="serverGroupers()"
+              [selected]="selected()?.name ?? null"
+              (pick)="choose($event)"
+              (order)="serverOrder.set($event)"
+            >
+              <ng-template scGridTip="name">
+                <p>
+                  An add-on program that gives Claude Code extra tools, like reading GitHub or
+                  searching library docs.
+                </p>
+                <p>
+                  A server set up in more than one place gets one row. Choose it to see each copy on
+                  the right.
+                </p>
+              </ng-template>
+              <ng-template scGridTip="runs">
+                <p>
+                  The projects where Claude Code starts this server when you open a session there.
+                </p>
+                <p>
+                  “Every project” means all {{ totals().projects }} projects skillcheck found. Where
+                  a project has its own copy, that copy starts instead of yours; it still counts
+                  here.
+                </p>
+              </ng-template>
+              <ng-template scGridTip="needs">
+                <p>
+                  A project’s shared setup file (.mcp.json) can list its own copy of a server.
+                  Claude Code won’t start that copy until you approve it there.
+                </p>
+                <p>
+                  “Approve or reject”: nothing of this server runs in that project until you decide.
+                  “Your copy runs”: your own copy runs there meanwhile; approving switches the
+                  project to its copy, rejecting keeps yours and stops the question.
+                </p>
+                <p>
+                  Problems and notes to review come from skillcheck’s check of how the server is set
+                  up. Open the row to read them.
+                </p>
+              </ng-template>
+              <ng-template scGridTip="cost">
+                <p>
+                  An estimate, in tokens, of how much of Claude’s working memory (its context) this
+                  server takes at the start of every session in a project where it runs.
+                </p>
+                <p>
+                  It shows once you press Test connection, which starts the server one time and
+                  lists its tools.
+                </p>
+              </ng-template>
+
+              <ng-template #needs let-r>
+                @for (n of r.needs; track n.text) {
+                  <span [class.waiting]="n.urgent">{{ n.text }}</span>
+                }
+                @if (r.notes.text) {
+                  <span [class.problem]="r.notes.problems">{{ r.notes.text }}</span>
+                }
+              </ng-template>
+              <ng-template #cost let-r>
+                @if (rowTesting(r.group)) {
+                  Testing…
+                } @else {
+                  <span [class.problem]="r.cost.failed">{{ r.cost.text }}</span>
+                }
+              </ng-template>
+              <ng-template scGridCell="name" [scGridCellOf]="rows()" let-r let-folded="folded">
+                @if (r.about) {
+                  <span class="about">{{ r.about }}</span>
+                }
+                @if (r.group.copies.length > 1) {
+                  <span class="copies">Set up in {{ r.group.copies.length }} places</span>
+                }
+                @if (folded) {
+                  <div class="folded notes">
+                    <ng-container
+                      [ngTemplateOutlet]="needs"
+                      [ngTemplateOutletContext]="{ $implicit: r }"
+                    />
+                    <span
+                      >Context:
+                      <ng-container
+                        [ngTemplateOutlet]="cost"
+                        [ngTemplateOutletContext]="{ $implicit: r }"
+                    /></span>
+                  </div>
+                }
+              </ng-template>
+              <ng-template scGridCell="needs" [scGridCellOf]="rows()" let-r>
+                <div class="notes">
+                  <ng-container
+                    [ngTemplateOutlet]="needs"
+                    [ngTemplateOutletContext]="{ $implicit: r }"
+                  />
+                </div>
+              </ng-template>
+              <ng-template scGridCell="cost" [scGridCellOf]="rows()" let-r>
+                <ng-container
+                  [ngTemplateOutlet]="cost"
+                  [ngTemplateOutletContext]="{ $implicit: r }"
+                />
+              </ng-template>
+
+              @if (text()) {
+                <button gridEmpty class="btn small ghost" type="button" (click)="text.set('')">
+                  Clear search
+                </button>
               }
-            </table>
-          </div>
+            </sc-data-grid>
+          }
 
           <section class="detail-pane" aria-label="Server details">
             @if (selected(); as g) {
@@ -265,84 +236,86 @@
             }
           </section>
         } @else {
-          <div class="table-pane">
-            <table class="data">
-              <thead>
-                <tr>
-                  <th scope="col">
-                    <span class="head">
-                      Project
-                      <sc-info-tip label="Project"><ng-container [ngTemplateOutlet]="projectWords" /></sc-info-tip>
-                    </span>
-                    <span class="head fold-head">
-                      · Needs you
-                      <sc-info-tip label="Needs you"><ng-container [ngTemplateOutlet]="projectNeedsWords" /></sc-info-tip>
-                    </span>
-                    <span class="head fold-head tight">
-                      · Context
-                      <sc-info-tip label="Context at start"><ng-container [ngTemplateOutlet]="projectCostWords" /></sc-info-tip>
-                    </span>
-                  </th>
-                  <th scope="col" class="num">
-                    <span class="head">
-                      Servers that start
-                      <sc-info-tip label="Servers that start"><ng-container [ngTemplateOutlet]="startsWords" /></sc-info-tip>
-                    </span>
-                  </th>
-                  <th scope="col" class="wide">
-                    <span class="head">
-                      Needs you
-                      <sc-info-tip label="Needs you"><ng-container [ngTemplateOutlet]="projectNeedsWords" /></sc-info-tip>
-                    </span>
-                  </th>
-                  <th scope="col" class="num roomy">
-                    <span class="head">
-                      Context at start
-                      <sc-info-tip label="Context at start"><ng-container [ngTemplateOutlet]="projectCostWords" /></sc-info-tip>
-                    </span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody (keydown)="step($event)">
-                @for (p of shownProjects(); track p.path) {
-                  @let isSelected = p.path === selectedProject()?.path;
-                  <tr class="click" [class.selected]="isSelected" (click)="chooseProject(p.path)">
-                    <td>
-                      <button
-                        type="button"
-                        class="row"
-                        [attr.data-project]="p.path"
-                        [attr.tabindex]="isSelected ? 0 : -1"
-                        [attr.aria-current]="isSelected ? 'true' : null"
-                        (click)="chooseProject(p.path)"
-                      >
-                        @for (part of nameParts(p.name); track $index) {<span>{{ part }}</span><wbr />}
-                      </button>
-                      <ng-template #asks>
-                        @for (a of p.asks; track a.text) {
-                          <span [class.waiting]="a.urgent">{{ a.text }}</span>
-                        }
-                      </ng-template>
-                      <div class="folded notes">
-                        <ng-container [ngTemplateOutlet]="asks" />
-                        <span class="tight">Context: {{ p.costText }}</span>
-                      </div>
-                    </td>
-                    <td class="num">{{ p.starts }}</td>
-                    <td class="wide notes"><ng-container [ngTemplateOutlet]="asks" /></td>
-                    <td class="num roomy">{{ p.costText }}</td>
-                  </tr>
-                } @empty {
-                  <tr>
-                    <td colspan="4" class="none">
-                      No project name matches.
-                      <button class="btn small ghost" type="button" (click)="text.set('')">Clear search</button>
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
+          <sc-data-grid
+            tableId="server-projects"
+            label="Projects"
+            lead="name"
+            exportName="mcp-server-projects"
+            emptyText="No project name matches."
+            [rows]="shownProjects()"
+            [columns]="projectColumns"
+            [rowKey]="pathOf"
+            [selected]="selectedProject()?.path ?? null"
+            (pick)="chooseProject($event)"
+            (order)="projectOrder.set($event)"
+          >
+            <ng-template scGridTip="name">
+              <p>
+                A folder where you’ve opened Claude Code. Choose one to see every MCP server set up
+                for it.
+              </p>
+              <p>Switches in the project view change that one project only.</p>
+            </ng-template>
+            <ng-template scGridTip="starts">
+              <p>How many MCP servers start when you open a Claude Code session in this project.</p>
+            </ng-template>
+            <ng-template scGridTip="needs">
+              <p>
+                “Wait for your approval”: the project’s shared setup file (.mcp.json) lists servers
+                that won’t start there until you approve them.
+              </p>
+              <p>
+                “Yours runs meanwhile”: the project lists its own copy of a server you also set up
+                for yourself. Your copy runs until you approve or reject the project’s copy.
+              </p>
+            </ng-template>
+            <ng-template scGridTip="cost">
+              <p>
+                An estimate, in tokens, of how much of Claude’s working memory the servers that
+                start here take at the start of every session.
+              </p>
+              <p>
+                Only servers you’ve tested count; “2 of 9 measured” says how many. Test them from
+                the list on the right.
+              </p>
+            </ng-template>
+
+            <ng-template #asks let-p>
+              @for (a of p.asks; track a.text) {
+                <span [class.waiting]="a.urgent">{{ a.text }}</span>
+              }
+            </ng-template>
+            <ng-template
+              scGridCell="name"
+              [scGridCellOf]="shownProjects()"
+              let-p
+              let-folded="folded"
+            >
+              @if (folded) {
+                <div class="folded notes">
+                  <ng-container
+                    [ngTemplateOutlet]="asks"
+                    [ngTemplateOutletContext]="{ $implicit: p }"
+                  />
+                  <span>Context: {{ costText(p.cost) }}</span>
+                </div>
+              }
+            </ng-template>
+            <ng-template scGridCell="needs" [scGridCellOf]="shownProjects()" let-p>
+              <div class="notes">
+                <ng-container
+                  [ngTemplateOutlet]="asks"
+                  [ngTemplateOutletContext]="{ $implicit: p }"
+                />
+              </div>
+            </ng-template>
+
+            @if (text()) {
+              <button gridEmpty class="btn small ghost" type="button" (click)="text.set('')">
+                Clear search
+              </button>
+            }
+          </sc-data-grid>
 
           <section class="detail-pane" aria-label="Project details">
             @if (selectedProject(); as p) {

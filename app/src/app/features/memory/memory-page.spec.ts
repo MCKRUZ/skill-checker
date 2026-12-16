@@ -73,7 +73,10 @@ async function setup(engine = new FakeEngine()) {
 }
 
 describe('MemoryPage', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
 
   it('should group files by whose they are and open the first with its size and imports', async () => {
     const { el, detail } = await setup();
@@ -81,6 +84,10 @@ describe('MemoryPage', () => {
       t.textContent!.trim(),
     );
     expect(bands).toEqual(['Yours', 'From your organization']);
+    expect(
+      [...el().querySelectorAll('tbody[data-tone]')].map((b) => b.getAttribute('data-tone')),
+    ).toEqual(['blue', 'orange']);
+    expect(el().querySelector('.detail h2')!.textContent!.trim()).toBe('CLAUDE.md');
     expect(detail()).toContain('the docs suggest keeping a CLAUDE.md under 200');
     expect(detail()).toContain('@docs/gone.md (not there)');
   });
@@ -141,5 +148,82 @@ describe('MemoryPage', () => {
       version: 'v1',
     });
     expect(el().querySelector('.undo-bar')!.textContent).toContain('Set CLAUDE.md aside');
+  });
+
+  it('should sort by every column, either way', async () => {
+    const { el, settle } = await setup();
+    const names = () => [...el().querySelectorAll('button.row')].map((b) => b.textContent!.trim());
+    const heads = [...el().querySelectorAll<HTMLButtonElement>('thead button.sort')];
+    expect(heads.map((b) => b.textContent!.trim())).toEqual(['File', 'Where', 'Loads']);
+    expect(el().querySelectorAll('thead th[aria-sort]').length).toBe(3);
+    el().querySelector<HTMLSelectElement>('.bar select')!.value = 'none';
+    el().querySelector('.bar select')!.dispatchEvent(new Event('change'));
+    await settle();
+    expect(names()).toEqual(['CLAUDE.md', 'style.md', 'CLAUDE.md']);
+    heads[0].click();
+    await settle();
+    expect(names()).toEqual(['CLAUDE.md', 'CLAUDE.md', 'style.md']);
+    heads[0].click();
+    await settle();
+    expect(names()).toEqual(['style.md', 'CLAUDE.md', 'CLAUDE.md']);
+  });
+
+  it('should move the selection with the arrow keys', async () => {
+    const { el, settle } = await setup();
+    el()
+      .querySelector('button.row[aria-current="true"]')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    await settle();
+    expect(el().querySelector('.detail h2')!.textContent!.trim()).toBe('style.md');
+    expect(document.activeElement?.textContent?.trim()).toBe('style.md');
+  });
+
+  it('should say when no file matches the search, and clear it', async () => {
+    const { el, settle, button } = await setup();
+    const search = el().querySelector<HTMLInputElement>('input.search')!;
+    search.value = 'nothing like it';
+    search.dispatchEvent(new Event('input'));
+    await settle();
+    expect(el().textContent).toContain('No file matches “nothing like it”.');
+    expect(el().querySelector('.detail')).toBeNull();
+    button('Clear search')!.click();
+    await settle();
+    expect(el().querySelectorAll('button.row').length).toBe(3);
+  });
+
+  it('should keep unsaved text when the person stays on the file', async () => {
+    const { el, settle, button } = await setup();
+    button('Edit')!.click();
+    await settle();
+    const editor = el().querySelector<HTMLTextAreaElement>('#memory-editor')!;
+    editor.value = 'changed';
+    editor.dispatchEvent(new Event('input'));
+    await settle();
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    el()
+      .querySelector<HTMLButtonElement>(`button.row[data-ref="${CSS.escape(STYLE)}"]`)!
+      .click();
+    await settle();
+    expect(ask).toHaveBeenCalledWith('Drop your unsaved changes?');
+    expect(el().querySelector('.detail h2')!.textContent!.trim()).toBe('CLAUDE.md');
+    expect(el().querySelector<HTMLTextAreaElement>('#memory-editor')!.value).toBe('changed');
+  });
+
+  it('should keep the file being edited open when a sort puts another file first', async () => {
+    const { el, settle, button } = await setup();
+    button('Edit')!.click();
+    await settle();
+    const editor = el().querySelector<HTMLTextAreaElement>('#memory-editor')!;
+    editor.value = 'changed';
+    editor.dispatchEvent(new Event('input'));
+    await settle();
+    const byFile = el().querySelector<HTMLButtonElement>('thead button.sort')!;
+    byFile.click();
+    await settle();
+    byFile.click();
+    await settle();
+    expect(el().querySelector('button.row')!.textContent!.trim()).toBe('style.md');
+    expect(el().querySelector('.detail h2')!.textContent!.trim()).toBe('CLAUDE.md');
+    expect(el().querySelector<HTMLTextAreaElement>('#memory-editor')!.value).toBe('changed');
   });
 });

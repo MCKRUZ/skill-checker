@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { MemoryItem } from '../../core/memory-models';
+import { cellText, displayed } from '../../shared/data-grid/grid-model';
 import {
+  MEMORY_GROUPERS,
   headline,
+  inPlaceOrder,
   kindWords,
   loadsText,
   matchesSearch,
-  sections,
+  memoryColumns,
   sizeNote,
   stateOf,
   whereText,
@@ -65,17 +68,6 @@ describe('memory words', () => {
     expect(sizeNote(memory({ kind: 'auto', lines: 900 }))).toBe('');
   });
 
-  it('should group by whose file it is, a project’s instructions before its rules', () => {
-    const got = sections([
-      memory({ kind: 'rule', name: 'z.md', scope: 'project', project_name: 'api' }),
-      memory({ name: 'CLAUDE.local.md', scope: 'local', project_name: 'api' }),
-      memory({ kind: 'auto', name: 'MEMORY.md', scope: 'project', project_name: 'api' }),
-      memory(),
-    ]);
-    expect(got.map((s) => s.scope)).toEqual(['user', 'project', 'auto']);
-    expect(got[1].items.map((m) => m.name)).toEqual(['CLAUDE.local.md', 'z.md']);
-  });
-
   it('should sum up whose files there are', () => {
     expect(
       headline([
@@ -90,5 +82,81 @@ describe('memory words', () => {
     expect(matchesSearch(memory({ kind: 'rule', paths: ['src/**/*.ts'] }), '*.ts')).toBe(true);
     expect(matchesSearch(memory({ project_name: 'billing' }), 'BILL')).toBe(true);
     expect(matchesSearch(memory(), 'nothing')).toBe(false);
+  });
+});
+
+describe('the memory table', () => {
+  const heads = (items: readonly MemoryItem[]) =>
+    displayed(inPlaceOrder(items), MEMORY_GROUPERS, new Set(), (m) => m.file).map((i) =>
+      i.kind === 'group' ? `${i.depth}:${i.title}` : i.row.name,
+    );
+
+  it('should group by whose file it is, each project on its own, its instructions before its rules', () => {
+    expect(
+      heads([
+        memory({ kind: 'rule', name: 'z.md', file: 'z', scope: 'project', project_name: 'api' }),
+        memory({ kind: 'rule', name: 'a.md', file: 'a', scope: 'project', project_name: 'api' }),
+        memory({ name: 'CLAUDE.local.md', file: 'l', scope: 'local', project_name: 'api' }),
+        memory({ name: 'CLAUDE.md', file: 'w', scope: 'project', project_name: 'web' }),
+        memory({
+          kind: 'auto',
+          name: 'MEMORY.md',
+          file: 'n',
+          scope: 'project',
+          project_name: 'api',
+        }),
+        memory({ file: 'u' }),
+        memory({ scope: 'managed', file: 'o' }),
+      ]),
+    ).toEqual([
+      '0:Yours',
+      'CLAUDE.md',
+      '0:In projects',
+      '1:api',
+      'CLAUDE.local.md',
+      'a.md',
+      'z.md',
+      '1:web',
+      'CLAUDE.md',
+      '0:Claude’s own notes',
+      '1:api',
+      'MEMORY.md',
+      '0:From your organization',
+      'CLAUDE.md',
+    ]);
+    expect(heads([memory({ file: 'b' })])).toEqual(['0:Yours', 'CLAUDE.md']);
+  });
+
+  it('should colour each band and explain it', () => {
+    const [scope] = MEMORY_GROUPERS;
+    expect(['user', 'project', 'auto', 'managed'].map((k) => scope.tone!(k))).toEqual([
+      'blue',
+      'green',
+      'violet',
+      'orange',
+    ]);
+    expect(scope.text!('user')).toBe(
+      'Your own instructions and rules; they load in every project.',
+    );
+  });
+
+  it('should show the file, where it applies and when it loads, problems first', () => {
+    const cols = memoryColumns();
+    expect(cols.map((c) => [c.id, c.header, c.fold ?? '', c.filter ?? 'text'])).toEqual([
+      ['name', 'File', '', 'text'],
+      ['where', 'Where', 'wide', 'choice'],
+      ['state', 'Loads', '', 'choice'],
+    ]);
+    expect(cols[0].hideable).toBe(false);
+    const [name, where, state] = cols;
+    const rule = memory({ kind: 'rule', name: 'style.md', scope: 'project', project_name: 'api' });
+    expect([cellText(name, rule), cellText(where, rule), cellText(state, rule)]).toEqual([
+      'style.md',
+      'api',
+      'Every session',
+    ]);
+    const rank = (m: MemoryItem) => state.value(m) as number;
+    expect(rank(memory({ problems: ['x'] }))).toBeLessThan(rank(memory({ off: 'excluded' })));
+    expect(rank(memory({ off: 'excluded' }))).toBeLessThan(rank(memory()));
   });
 });

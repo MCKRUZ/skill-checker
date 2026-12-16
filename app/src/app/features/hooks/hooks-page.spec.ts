@@ -73,12 +73,25 @@ async function setup(engine = new FakeEngine()) {
     );
   const rowButton = (id: string) => el().querySelector<HTMLButtonElement>(`[data-ref="${id}"]`)!;
   const detail = () => el().querySelector('.detail')!.textContent!.replace(/\s+/g, ' ');
+  const rows = () =>
+    [...el().querySelectorAll('button.row')].map((r) => r.getAttribute('data-ref'));
+  const selected = () =>
+    el().querySelector('button.row[aria-current="true"]')?.getAttribute('data-ref') ?? null;
+  const search = async (text: string) => {
+    const box = el().querySelector<HTMLInputElement>('input.search')!;
+    box.value = text;
+    box.dispatchEvent(new Event('input'));
+    await settle();
+  };
   await settle();
-  return { el, settle, button, rowButton, detail, engine };
+  return { el, settle, button, rowButton, detail, engine, rows, selected, search };
 }
 
 describe('HooksPage', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
 
   it('should group hooks by whose they are, in the order their moments come, and open the first', async () => {
     const { el, detail } = await setup();
@@ -212,5 +225,120 @@ describe('HooksPage', () => {
     const { el, detail } = await setup(engine);
     expect(el().querySelector('.banner')!.textContent).toContain('disableAllHooks');
     expect(detail()).toContain('Off: all hooks are off');
+  });
+
+  it('should sort by any column header, and the other way on the next click', async () => {
+    const { el, rows, settle } = await setup();
+    const head = (label: string) =>
+      [...el().querySelectorAll<HTMLButtonElement>('thead button.sort')].find(
+        (b) => b.textContent!.trim() === label,
+      )!;
+    const sortOf = (label: string) => head(label).closest('th')!.getAttribute('aria-sort');
+    expect(sortOf('When it runs')).toBe('ascending');
+    head('Runs').click();
+    await settle();
+    expect(sortOf('Runs')).toBe('descending');
+    expect(rows(), 'a problem first, inside its group').toEqual(['secret', 'guard', 'stop', 'fmt']);
+    head('When it runs').click();
+    await settle();
+    head('When it runs').click();
+    await settle();
+    expect(sortOf('When it runs')).toBe('descending');
+    expect(rows(), 'groups stay; moments run backwards inside them').toEqual([
+      'stop',
+      'guard',
+      'secret',
+      'fmt',
+    ]);
+    for (const label of ['When it runs', 'Runs for', 'Where', 'Runs'])
+      expect(head(label), `${label} can be sorted`).toBeTruthy();
+    expect(el().querySelectorAll('thead th[aria-sort]').length).toBe(4);
+  });
+
+  it('should open the one chosen by click or arrow key', async () => {
+    const { rowButton, settle, selected, detail } = await setup();
+    expect(selected()).toBe('secret');
+    rowButton('guard').click();
+    await settle();
+    expect(selected()).toBe('guard');
+    rowButton('guard').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
+    );
+    await settle();
+    expect(selected()).toBe('stop');
+    expect(detail()).toContain('When Claude finishes answering');
+  });
+
+  it('should keep an unsaved edit open when the person won’t drop it', async () => {
+    const { rowButton, settle, selected, button, el } = await setup();
+    rowButton('guard').click();
+    await settle();
+    button('Edit')!.click();
+    await settle();
+    const text = el().querySelector<HTMLTextAreaElement>('#hook-text')!;
+    text.value = 'node guard.js --strict';
+    text.dispatchEvent(new Event('input'));
+    await settle();
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    rowButton('stop').click();
+    await settle();
+    expect(ask).toHaveBeenCalled();
+    expect(selected()).toBe('guard');
+    expect(el().querySelector<HTMLTextAreaElement>('#hook-text')!.value).toBe(
+      'node guard.js --strict',
+    );
+  });
+
+  it('should keep the hook being edited open when the table shows another hook first', async () => {
+    const { el, rows, settle, selected, button, search } = await setup();
+    await search('guard');
+    expect(selected()).toBe('guard');
+    button('Edit')!.click();
+    await settle();
+    const text = el().querySelector<HTMLTextAreaElement>('#hook-text')!;
+    text.value = 'changed';
+    text.dispatchEvent(new Event('input'));
+    await settle();
+    await search('');
+    expect(rows()[0]).toBe('secret');
+    expect(selected()).toBe('guard');
+    expect(el().querySelector<HTMLTextAreaElement>('#hook-text')!.value).toBe('changed');
+  });
+
+  it('should say when the search finds nothing, and clear it', async () => {
+    const { el, search, rows, button, settle } = await setup();
+    await search('guard');
+    expect(rows()).toEqual(['guard']);
+    await search('nothing like it');
+    expect(rows()).toEqual([]);
+    expect(el().querySelector('sc-data-grid')!.textContent).toContain(
+      'No hook matches “nothing like it”.',
+    );
+    button('Clear search')!.click();
+    await settle();
+    expect(rows()).toEqual(['secret', 'guard', 'stop', 'fmt']);
+  });
+
+  it('should list turned-off hooks when none runs', async () => {
+    const engine = new FakeEngine();
+    engine.reply = list({
+      hooks: [],
+      aside: [
+        {
+          id: 'ha_1',
+          event: 'Stop',
+          matcher: '',
+          file: 'C:/s.json',
+          type: 'command',
+          text: 'old.sh',
+          at: '2026-12-16T10:00:00Z',
+        },
+      ],
+    });
+    const { el, button } = await setup(engine);
+    expect(el().querySelector('sc-data-grid')!.textContent).toContain(
+      'No hook runs now. The ones you turned off are below.',
+    );
+    expect(button('Put back')).toBeTruthy();
   });
 });

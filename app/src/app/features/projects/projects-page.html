@@ -37,50 +37,37 @@
     } @else {
       <div class="split">
         <div class="table-pane">
-          <table class="data">
-            <thead>
-              <tr>
-                <th scope="col">Project</th>
-                <th scope="col" class="wide">Last used</th>
-                <th scope="col">Differs here</th>
-              </tr>
-            </thead>
-            @for (sec of sections(); track sec.recency) {
-              <tbody (keydown)="step($event)">
-                <tr class="group-head" [attr.data-recency]="sec.recency">
-                  <th colspan="3" scope="rowgroup">
-                    <span class="title">{{ sec.title }}</span>
-                    <span class="count">{{ sec.projects.length }}</span>
-                    <span class="what">{{ sec.text }}</span>
-                  </th>
-                </tr>
-                @for (p of sec.projects; track p.path) {
-                  @let isSelected = p.path === selected()?.path;
-                  <tr [class.selected]="isSelected">
-                    <td>
-                      <button
-                        type="button"
-                        class="row"
-                        [attr.data-ref]="p.path"
-                        [attr.tabindex]="isSelected ? 0 : -1"
-                        [attr.aria-current]="isSelected ? 'true' : null"
-                        (click)="choose(p.path)"
-                      >
-                        {{ p.name }}
-                      </button>
-                      <span class="loads">{{ loadsLine(p) }}</span>
-                      <span class="folded">{{ whenText(p.last_used) }}</span>
-                    </td>
-                    <td class="wide">{{ whenText(p.last_used) }}</td>
-                    <td [class.quiet]="!differsLine(p)">{{ differsLine(p) || 'Nothing' }}</td>
-                  </tr>
-                }
-              </tbody>
+          <sc-data-grid
+            tableId="projects"
+            label="Projects"
+            exportName="projects"
+            groupLabel="How recently used"
+            lead="name"
+            [emptyText]="emptyText()"
+            [rows]="shown()"
+            [columns]="columns"
+            [rowKey]="pathOf"
+            [groupers]="groupers"
+            [selected]="selected()?.path ?? null"
+            (pick)="choose($event)"
+            (order)="order.set($event)"
+          >
+            <ng-template scGridCell="name" [scGridCellOf]="shown()" let-p let-folded="folded">
+              <span class="loads">{{ loadsLine(p) }}</span>
+              @if (folded) {
+                <span class="loads">{{ whenText(p.last_used) }}</span>
+              }
+            </ng-template>
+            <ng-template scGridCell="differs" [scGridCellOf]="shown()" let-p>
+              <span [class.differs]="differsLine(p)">{{ differsLine(p) || 'Nothing' }}</span>
+            </ng-template>
+
+            @if (text()) {
+              <button gridEmpty class="btn small ghost" type="button" (click)="text.set('')">
+                Clear search
+              </button>
             }
-          </table>
-          @if (!sections().length) {
-            <p class="none">No project matches “{{ text() }}”.</p>
-          }
+          </sc-data-grid>
         </div>
 
         <aside class="detail-pane" aria-label="The selected project">

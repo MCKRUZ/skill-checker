@@ -78,40 +78,41 @@
         <p class="error">{{ searchError() }}</p>
       }
       @if (hits().length) {
-        <table class="data">
-          <thead>
-            <tr>
-              <th>Skill</th>
-              <th>Repository</th>
-              <th class="num">Installs</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (h of hits(); track h.source + h.skill) {
-              <tr>
-                <td>
-                  <strong>{{ h.name }}</strong>
-                </td>
-                <td class="mono muted">{{ h.source }}</td>
-                <td class="num">{{ h.installs | number }}</td>
-                <td class="num">
-                  @if (isImported(h)) {
-                    <span class="faint">Imported</span>
-                  } @else {
-                    <button
-                      class="btn small"
-                      (click)="importSource(h.source, [h.skill])"
-                      [disabled]="isImporting(h.source, h.skill)"
-                    >
-                      Import
-                    </button>
-                  }
-                </td>
-              </tr>
+        <sc-data-grid
+          tableId="discover"
+          label="skills.sh results"
+          exportName="skills-sh-results"
+          lead="name"
+          emptyText="No skills match."
+          [rows]="rows()"
+          [columns]="columns"
+          [rowKey]="keyOf"
+          [selected]="selected()"
+          (pick)="choose($event)"
+          (order)="order.set($event)"
+        >
+          <ng-template scGridCell="name" [scGridCellOf]="rows()" let-h let-folded="folded">
+            @if (folded) {
+              <span class="mono muted folded">{{ h.source }}</span>
             }
-          </tbody>
-        </table>
+          </ng-template>
+          <ng-template scGridCell="source" [scGridCellOf]="rows()" let-h>
+            <span class="mono muted">{{ h.source }}</span>
+          </ng-template>
+          <ng-template scGridCell="status" [scGridCellOf]="rows()" let-h>
+            @if (h.imported) {
+              <span class="faint">Imported</span>
+            } @else {
+              <button
+                class="btn small"
+                (click)="importSource(h.source, [h.skill])"
+                [disabled]="isImporting(h.source, h.skill)"
+              >
+                Import
+              </button>
+            }
+          </ng-template>
+        </sc-data-grid>
       } @else if (searched() && !searching() && !searchError()) {
         <p class="empty">No skills match.</p>
       }

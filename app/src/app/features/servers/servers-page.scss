@@ -132,10 +132,7 @@
   overflow: hidden;
 }
 
-.table-pane {
-  container-type: inline-size;
-  min-height: 0;
-  overflow: auto;
+.split > sc-data-grid {
   border-right: 1px solid var(--grid);
 }
 
@@ -144,99 +141,16 @@
   overflow-y: auto;
 }
 
-table.data thead th {
-  position: sticky;
-  top: 0;
-  background: var(--surface);
-}
-
-/* A status heading in the By status view: a band across the table, its count and what it holds beside it. */
-.group-head th {
-  padding: 14px 10px 6px 13px;
-  background: color-mix(in srgb, var(--bar) 10%, var(--surface-2));
-  /* A coloured edge, so the colour isn't the only thing that tells the headings apart. */
-  box-shadow: inset 3px 0 0 var(--bar);
-  white-space: normal;
-}
-
-/* Amber for a decision waiting, green for running, grey for not running: the same colours as the rows' own words. */
-.group-head[data-status='needs'] {
-  --bar: var(--warning);
-  --tone: var(--warning-ink);
-}
-
-.group-head[data-status='running'] {
-  --bar: var(--good);
-  --tone: var(--good-ink);
-}
-
-.group-head[data-status='idle'] {
-  --bar: var(--axis);
-  --tone: var(--ink-2);
-}
-
-tbody:first-of-type .group-head th {
-  padding-top: 8px;
-}
-
-.group-head .title,
-.group-head .count {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--tone);
-}
-
-.group-head .count {
-  margin-left: 6px;
-  font-variant-numeric: tabular-nums;
-}
-
-.group-head .what {
-  display: block;
-  margin-top: 2px;
-}
-
-tr.selected td {
-  background: var(--accent-soft);
-  /* Faint text inside the blue tint uses the secondary grey: the faint one is under 4.5:1 on it. */
-  --ink-3: var(--ink-2);
-}
-
-.row {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-  overflow-wrap: break-word;
-}
-
-/* A column name and its (i) explanation stay on one line. */
-.head {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  white-space: nowrap;
-}
-
-/* When a column folds under the name, its name and explanation move into the Server heading. */
-.fold-head {
-  display: none;
-  margin-left: 4px;
-}
-
 /* What the server does, under its name: two lines at most; the detail pane has the rest. */
-.row + .about {
+.about {
+  display: -webkit-box;
   margin-top: 2px;
   font-size: 12.5px;
   color: var(--ink-2);
-  display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 .copies {
@@ -246,56 +160,14 @@ tr.selected td {
   color: var(--ink-3);
 }
 
-/* A narrow table pane keeps three columns: what needs you folds under the name. */
+/* A table under 720px wide leaves out Needs you and the context; they show under the name instead. */
 .folded {
-  display: none;
   margin-top: 2px;
   font-size: 12px;
-}
-
-@container (max-width: 600px) {
-  .wide {
-    display: none;
-  }
-
-  .folded {
-    display: block;
-  }
-
-  .fold-head {
-    display: inline-flex;
-  }
-}
-
-.folded > span {
-  display: block;
-}
-
-/* Narrower still, the context cost folds under the name too. */
-.folded .tight,
-.fold-head.tight {
-  display: none;
-}
-
-@container (max-width: 420px) {
-  .roomy {
-    display: none;
-  }
-
-  .folded .tight {
-    display: block;
-  }
-
-  .fold-head.tight {
-    display: inline-flex;
-  }
-}
-
-td {
   color: var(--ink-2);
 }
 
-td.notes span {
+.notes span {
   display: block;
 }
 
@@ -307,16 +179,8 @@ td.notes span {
   color: var(--warning-ink);
 }
 
-.none {
-  color: var(--ink-2);
-}
-
 .empty {
   color: var(--ink-2);
-}
-
-td.num {
-  white-space: nowrap;
 }
 
 .mono {

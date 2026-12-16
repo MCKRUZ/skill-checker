@@ -1,6 +1,7 @@
 /* The Profiles page: the Agents page's layout (parts-page.scss) plus the new-profile form and switch rows. */
 
 .new {
+  flex: none;
   display: grid;
   gap: 6px;
   padding: 16px 14px 18px;
@@ -24,6 +25,12 @@
 .new legend {
   padding: 0;
   margin-bottom: 4px;
+}
+
+.none {
+  margin: 0;
+  padding: 16px 14px;
+  color: var(--ink-2);
 }
 
 .check {

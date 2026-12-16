@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { Engine } from '../../core/engine';
 import { EngineEvent } from '../../core/models';
 import { ProjectList } from '../../core/project-models';
@@ -39,20 +39,29 @@ async function setup() {
     providers: [provideRouter([]), { provide: Engine, useValue: new FakeEngine() }],
   });
   const fixture = TestBed.createComponent(ProjectsPage);
-  await fixture.whenStable();
-  fixture.detectChanges();
   const el = () => fixture.nativeElement as HTMLElement;
   const settle = async () => {
-    await new Promise((r) => setTimeout(r));
-    await fixture.whenStable();
-    fixture.detectChanges();
+    for (let i = 0; i < 3; i++) {
+      await new Promise((r) => setTimeout(r));
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
   };
-  return { el, settle };
+  const names = () => [...el().querySelectorAll('button.row')].map((b) => b.textContent!.trim());
+  const heading = () => el().querySelector('.detail h2')?.textContent!.trim();
+  const button = (text: string) =>
+    [...el().querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent!.trim() === text,
+    );
+  await settle();
+  return { el, settle, names, heading, button };
 }
 
 describe('ProjectsPage', () => {
+  afterEach(() => localStorage.clear());
+
   it('should group projects by recent use and say how many differ', async () => {
-    const { el } = await setup();
+    const { el, names } = await setup();
     const head = el().querySelector('.page-head')!.textContent!.replace(/\s+/g, ' ');
     expect(head).toContain(
       'Claude Code has opened 2 projects on this computer. 1 is set up differently',
@@ -61,8 +70,12 @@ describe('ProjectsPage', () => {
       t.textContent!.trim(),
     );
     expect(bands).toEqual(['Used in the last 30 days', 'No session logs kept']);
-    const rows = [...el().querySelectorAll('button.row')].map((b) => b.textContent!.trim());
-    expect(rows).toEqual(['billing', 'old-site']);
+    expect([...el().querySelectorAll('tbody')].map((b) => b.getAttribute('data-tone'))).toEqual([
+      'green',
+      null,
+    ]);
+    expect(names()).toEqual(['billing', 'old-site']);
+    expect(el().querySelector('.loads')!.textContent).toContain('1 own skill · 2 MCP servers');
   });
 
   it('should show the first project in the detail pane, and another when chosen', async () => {
@@ -80,17 +93,73 @@ describe('ProjectsPage', () => {
   });
 
   it('should find projects by search and say when none match', async () => {
-    const { el, settle } = await setup();
-    const box = el().querySelector<HTMLInputElement>('input[type=search]')!;
+    const { el, settle, button, names } = await setup();
+    const box = el().querySelector<HTMLInputElement>('input.search')!;
     box.value = 'context7';
     box.dispatchEvent(new Event('input'));
     await settle();
-    expect([...el().querySelectorAll('button.row')].map((b) => b.textContent!.trim())).toEqual([
-      'billing',
-    ]);
+    expect(names()).toEqual(['billing']);
     box.value = 'zzz';
     box.dispatchEvent(new Event('input'));
     await settle();
-    expect(el().querySelector('.none')!.textContent).toContain('No project matches');
+    expect(el().querySelector('.none')!.textContent).toContain('No project matches “zzz”.');
+    expect(el().querySelector('.detail')).toBeNull();
+    button('Clear search')!.click();
+    await settle();
+    expect(names()).toEqual(['billing', 'old-site']);
+  });
+
+  it('should sort by every column, either way', async () => {
+    const { el, settle, names } = await setup();
+    const heads = [...el().querySelectorAll<HTMLButtonElement>('thead button.sort')];
+    expect(heads.map((b) => b.textContent!.trim())).toEqual([
+      'Project',
+      'Last used',
+      'Differs here',
+    ]);
+    expect(el().querySelectorAll('thead th[aria-sort]').length).toBe(3);
+    const group = el().querySelector<HTMLSelectElement>('.bar select')!;
+    group.value = 'none';
+    group.dispatchEvent(new Event('change'));
+    await settle();
+    heads[0].click();
+    await settle();
+    expect(names()).toEqual(['billing', 'old-site']);
+    heads[0].click();
+    await settle();
+    expect(names()).toEqual(['old-site', 'billing']);
+    heads[2].click();
+    await settle();
+    expect(names()).toEqual(['billing', 'old-site']);
+  });
+
+  it('should move the selection and the focus with the arrow keys', async () => {
+    const { el, settle, heading } = await setup();
+    expect(heading()).toBe('billing');
+    el()
+      .querySelector('button.row[aria-current="true"]')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    await settle();
+    expect(heading()).toBe('old-site');
+    expect(document.activeElement?.textContent?.trim()).toBe('old-site');
+  });
+
+  it('should keep the chosen project open when a sort puts another first', async () => {
+    const { el, settle, names, heading } = await setup();
+    el().querySelectorAll<HTMLButtonElement>('button.row')[1].click();
+    await settle();
+    el().querySelectorAll<HTMLButtonElement>('button.row')[0].click();
+    await settle();
+    const group = el().querySelector<HTMLSelectElement>('.bar select')!;
+    group.value = 'none';
+    group.dispatchEvent(new Event('change'));
+    await settle();
+    const byName = el().querySelector<HTMLButtonElement>('thead button.sort')!;
+    byName.click();
+    await settle();
+    byName.click();
+    await settle();
+    expect(names()).toEqual(['old-site', 'billing']);
+    expect(heading()).toBe('billing');
   });
 });

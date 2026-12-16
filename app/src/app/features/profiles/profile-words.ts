@@ -4,6 +4,8 @@ import {
   ProfileKind,
   ProfileSummary,
 } from '../../core/profile-models';
+import { GridColumn, GridSort } from '../../shared/data-grid/grid-model';
+import { relativeTime } from '../../shared/format';
 
 /** The order a profile shows its switches in, which is also the order it applies them in. */
 export const KINDS: readonly ProfileKind[] = ['skill', 'server', 'plugin'];
@@ -66,6 +68,52 @@ export function sections(items: readonly ProfileItemView[], text: string): KindS
       .filter((i) => i.kind === kind && (!t || i.label.toLowerCase().includes(t)))
       .sort((a, b) => a.label.localeCompare(b.label)),
   })).filter((s) => s.items.length);
+}
+
+/** The profiles A to Z, as the engine keeps them; a tie keeps the older id first. */
+export function inNameOrder(profiles: readonly ProfileSummary[]): ProfileSummary[] {
+  return [...profiles].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+}
+
+/** The table opens sorted by name, A to Z. */
+export const PROFILE_SORT: GridSort = { id: 'name', desc: false };
+
+/**
+ * The table's columns. Each sorts either way; the first click goes names A to Z, the most switches first and
+ * the latest apply first. A profile never applied sorts last either way.
+ */
+export function profileColumns(now = Date.now()): GridColumn<ProfileSummary>[] {
+  return [
+    {
+      id: 'name',
+      header: 'Profile',
+      value: (p) => p.name,
+      size: 260,
+      minSize: 140,
+      hideable: false,
+      groupable: false,
+    },
+    { id: 'where', header: 'Where', value: placeText, filter: 'choice', fold: 'wide', size: 160 },
+    {
+      id: 'switches',
+      header: 'Switches',
+      value: (p) => KINDS.reduce((n, k) => n + p.counts[k], 0),
+      text: countsText,
+      firstDir: 'desc',
+      fold: 'wide',
+      size: 220,
+    },
+    {
+      id: 'applied',
+      header: 'Last applied',
+      value: (p) => (p.applied_at ? Date.parse(p.applied_at) : null),
+      text: (p) => (p.applied_at ? relativeTime(p.applied_at, now) : 'Never'),
+      align: 'end',
+      firstDir: 'desc',
+      fold: 'roomy',
+      size: 120,
+    },
+  ];
 }
 
 /** “2 switches differ from now” for the detail's head; '' when it matches. */

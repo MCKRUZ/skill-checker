@@ -1,4 +1,5 @@
 import { HookInfo, HookList, HookScope } from '../../core/hook-models';
+import { GridColumn, GridGrouper, GridSort } from '../../shared/data-grid/grid-model';
 
 /** When each event fires, in plain words, in the order they happen in a session. Others show their own name. */
 const EVENTS: readonly (readonly [string, string])[] = [
@@ -135,17 +136,13 @@ export function matchesSearch(h: HookInfo, text: string): boolean {
   ].some((s) => s.toLowerCase().includes(q));
 }
 
-export interface Section {
-  readonly scope: GroupScope;
-  readonly title: string;
-  readonly text: string;
-  readonly items: readonly HookInfo[];
+function momentRank(event: string): number {
+  return EVENT_ORDER.get(event) ?? EVENTS.length;
 }
 
 function byMoment(a: HookInfo, b: HookInfo): number {
-  const order = (e: string) => EVENT_ORDER.get(e) ?? EVENTS.length;
   return (
-    order(a.event) - order(b.event) ||
+    momentRank(a.event) - momentRank(b.event) ||
     a.event.localeCompare(b.event) ||
     a.project_name.localeCompare(b.project_name) ||
     a.plugin.localeCompare(b.plugin) ||
@@ -154,14 +151,71 @@ function byMoment(a: HookInfo, b: HookInfo): number {
   );
 }
 
-/** Groups by whose hook it is, each in the order its moments come in a session; empty groups are left out. */
-export function sections(hooks: readonly HookInfo[]): Section[] {
-  return GROUP_ORDER.map((scope) => ({
-    scope,
-    ...GROUPS[scope],
-    items: hooks.filter((h) => groupOf(h.scope) === scope).sort(byMoment),
-  })).filter((s) => s.items.length);
+/** The hooks in the order their moments come in a session, the order the table keeps for ties in any sort. */
+export function inMomentOrder(hooks: readonly HookInfo[]): HookInfo[] {
+  return [...hooks].sort(byMoment);
 }
+
+/** The table opens in session order: the moments as they come. */
+export const HOOK_SORT: GridSort = { id: 'moment', desc: false };
+
+const TONE_RANK: Readonly<Record<Tone, number>> = { good: 0, quiet: 1, warn: 2 };
+
+/**
+ * The Hooks table's columns. Each sorts either way; the first click goes moments in session order, tool limits
+ * and places A to Z, and problems first. A hook with no tool limit sorts last either way.
+ */
+export function hookColumns(list: HookList): GridColumn<HookInfo>[] {
+  return [
+    {
+      id: 'moment',
+      header: 'When it runs',
+      value: (h) => momentRank(h.event),
+      text: (h) => eventWords(h.event),
+      size: 300,
+      minSize: 160,
+      hideable: false,
+    },
+    {
+      id: 'for',
+      header: 'Runs for',
+      value: (h) => forText(h) || null,
+      text: (h) => forText(h) || 'Every time',
+      fold: 'wide',
+      size: 120,
+    },
+    { id: 'where', header: 'Where', value: whereText, fold: 'wide', size: 180 },
+    {
+      id: 'state',
+      header: 'Runs',
+      value: (h) => TONE_RANK[stateOf(h, list).tone],
+      text: (h) => stateOf(h, list).text,
+      firstDir: 'desc',
+      filter: 'choice',
+      size: 150,
+    },
+  ];
+}
+
+const TONES: Readonly<Record<GroupScope, string>> = {
+  user: 'blue',
+  project: 'green',
+  plugin: 'violet',
+  managed: 'orange',
+};
+
+/** The page's own grouping: a band per whose hook it is, a project's local ones with its shared ones. */
+export const HOOK_GROUPERS: readonly GridGrouper<HookInfo>[] = [
+  {
+    id: 'whose',
+    label: 'Whose it is',
+    key: (h) => groupOf(h.scope),
+    order: GROUP_ORDER,
+    title: (k) => GROUPS[k as GroupScope]?.title ?? k,
+    text: (k) => GROUPS[k as GroupScope]?.text ?? '',
+    tone: (k) => TONES[k as GroupScope] ?? '',
+  },
+];
 
 export function headline(hooks: readonly HookInfo[]): string {
   const n = (scope: GroupScope) => hooks.filter((h) => groupOf(h.scope) === scope).length;

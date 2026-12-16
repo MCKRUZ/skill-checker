@@ -1,4 +1,5 @@
 import { FieldValue, PartInfo, PartKind, PartScope } from '../../core/part-models';
+import { GridColumn, GridGrouper, GridSort } from '../../shared/data-grid/grid-model';
 
 export interface KindWords {
   readonly title: string;
@@ -133,27 +134,75 @@ export function matchesSearch(p: PartInfo, text: string): boolean {
   );
 }
 
-export interface Section {
-  readonly scope: PartScope;
-  readonly title: string;
-  readonly text: string;
-  readonly items: readonly PartInfo[];
+/** The rows A to Z by the name they show, the order the table keeps for ties in any sort. */
+export function inNameOrder(items: readonly PartInfo[]): PartInfo[] {
+  return [...items].sort(
+    (a, b) => title(a).localeCompare(title(b)) || a.file.localeCompare(b.file),
+  );
 }
 
-/** Yours first, then projects' (by project), then plugins' (by plugin); empty groups left out. */
-export function sections(items: readonly PartInfo[]): Section[] {
-  return SCOPES.map((scope) => ({
-    scope,
-    ...SCOPE_HEADINGS[scope],
-    items: items
-      .filter((p) => p.scope === scope)
-      .sort(
-        (a, b) =>
-          (a.project_name || a.plugin).localeCompare(b.project_name || b.plugin) ||
-          title(a).localeCompare(title(b)),
-      ),
-  })).filter((s) => s.items.length);
+/** The table opens sorted by name, A to Z. */
+export const PART_SORT: GridSort = { id: 'name', desc: false };
+
+const TONE_RANK: Readonly<Record<Tone, number>> = { warn: 0, quiet: 1, good: 2 };
+
+/** The table's columns. "Loads" puts the ones with a problem first, then the ones that load only somewhere. */
+export function partColumns(): GridColumn<PartInfo>[] {
+  return [
+    {
+      id: 'name',
+      header: 'Name',
+      value: title,
+      size: 300,
+      minSize: 140,
+      hideable: false,
+      groupable: false,
+    },
+    { id: 'where', header: 'Where', value: whereText, filter: 'choice', fold: 'wide', size: 200 },
+    {
+      id: 'state',
+      header: 'Loads',
+      value: (p) => TONE_RANK[stateOf(p).tone],
+      text: (p) => stateOf(p).text,
+      filter: 'choice',
+      size: 180,
+    },
+  ];
 }
+
+const TONES: Readonly<Record<PartScope, string>> = {
+  user: 'blue',
+  project: 'green',
+  plugin: 'violet',
+};
+
+/** A project's group is keyed "project:<name>" and a plugin's "plugin:<id>", so the two never mix. */
+function insideTitle(key: string): string {
+  const [kind, rest] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
+  return kind === 'plugin' ? rest.split('@')[0] : rest;
+}
+
+/** The page's own grouping: yours, then projects' (one group per project), then plugins' (one per plugin). */
+export const PART_GROUPERS: readonly GridGrouper<PartInfo>[] = [
+  {
+    id: 'scope',
+    label: 'Whose it is',
+    key: (p) => p.scope,
+    order: SCOPES,
+    title: (k) => SCOPE_HEADINGS[k as PartScope]?.title ?? k,
+    text: (k) => SCOPE_HEADINGS[k as PartScope]?.text ?? '',
+    tone: (k) => TONES[k as PartScope] ?? '',
+  },
+  {
+    id: 'inside',
+    label: 'Project or plugin',
+    key: (p) => {
+      if (p.scope === 'project') return `project:${p.project_name}`;
+      return p.scope === 'plugin' ? `plugin:${p.plugin}` : null;
+    },
+    title: insideTitle,
+  },
+];
 
 /** How many are yours, how many projects have their own, and how many plugins bring. */
 export function headline(items: readonly PartInfo[], words: KindWords): string {

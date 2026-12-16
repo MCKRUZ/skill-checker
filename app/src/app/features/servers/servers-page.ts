@@ -11,38 +11,29 @@ import {
   viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { InfoTip } from '../../shared/info-tip';
+import { DataGrid } from '../../shared/data-grid/data-grid';
+import { GridCell, GridTip } from '../../shared/data-grid/grid-templates';
 import { Engine } from '../../core/engine';
 import { EngineEvent, JobView } from '../../core/models';
 import { Notifier } from '../../core/notifier';
-import {
-  ServerChange,
-  ServerTest,
-  ServerTestConfirm,
-  ServersList,
-} from '../../core/server-models';
+import { ServerChange, ServerTest, ServerTestConfirm, ServersList } from '../../core/server-models';
 import { ProjectDetail } from './project-detail';
-import { costText, projectEntries, projectRows } from './project-view';
+import { ProjectRow, costText, projectColumns, projectEntries, projectRows } from './project-view';
 import { RunConfirmDialog } from './run-confirm-dialog';
 import { ServerAsk, ServerDetail, TestAsk } from './server-detail';
 import {
-  STATUS_HEADINGS,
+  STATUS_GROUPERS,
   ServerGroup,
-  ServerStatus,
-  groupCost,
-  groupNotes,
+  ServerRow,
   groupServers,
-  needsYou,
-  runsIn,
-  statusOf,
+  serverColumns,
+  serverRow,
 } from './server-groups';
 import {
   AttentionItem,
-  aboutLine,
   batchSummary,
   problems,
   reviewCount,
-  nameParts,
   sortServers,
   testWords,
   tokenText,
@@ -57,12 +48,8 @@ type FinishedJob = Pick<JobView, 'id' | 'title' | 'status' | 'error'> & {
 
 type JobKind = 'switch' | 'undo' | 'probe';
 
-const MOVES: Readonly<Record<string, number>> = { ArrowUp: -1, ArrowDown: 1 };
-
 /** One row per server, the same rows under status headings, or one row per project. */
 type View = 'server' | 'status' | 'project';
-
-const STATUS_ORDER = new Map(STATUS_HEADINGS.map((h, i) => [h.status, i]));
 
 /**
  * Every MCP server Claude Code can start: what needs attention, one row per server (all its copies together),
@@ -71,7 +58,16 @@ const STATUS_ORDER = new Map(STATUS_HEADINGS.map((h, i) => [h.status, i]));
  */
 @Component({
   selector: 'sc-servers-page',
-  imports: [NgTemplateOutlet, InfoTip, ProjectDetail, ServerDetail, SwitchDialog, RunConfirmDialog],
+  imports: [
+    NgTemplateOutlet,
+    DataGrid,
+    GridCell,
+    GridTip,
+    ProjectDetail,
+    ServerDetail,
+    SwitchDialog,
+    RunConfirmDialog,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './servers-page.html',
   styleUrl: './servers-page.scss',
@@ -114,47 +110,37 @@ export class ServersPage {
   /** Jobs that finished before their start call replied, so the reply can still be settled. */
   private recent = new Map<string, FinishedJob>();
 
-  protected readonly nameParts = nameParts;
+  /** The rows' keys in the order each table shows them, so the first can be opened. */
+  protected readonly serverOrder = signal<readonly string[]>([]);
+  protected readonly projectOrder = signal<readonly string[]>([]);
+
+  protected readonly costText = costText;
+  protected readonly serverColumns = serverColumns();
+  protected readonly projectColumns = projectColumns();
+  protected readonly nameOf = (r: ServerRow) => r.group.name;
+  protected readonly pathOf = (p: ProjectRow) => p.path;
+  /** By status heads the rows Needs you, Running and Not running; By server lists them as they come. */
+  protected readonly serverGroupers = computed(() =>
+    this.view() === 'status' ? STATUS_GROUPERS : [],
+  );
 
   protected readonly names = computed(
     () => new Map((this.list()?.projects ?? []).map((p) => [p.path, p.name])),
   );
   protected readonly everywhere = computed(() => this.list()?.everywhere ?? 'everywhere');
   private readonly groups = computed(() => groupServers(this.list()?.servers ?? []));
-  /** Server rows in the order shown: by status heading first in the By status view. */
+  /** Servers whose name matches the search, most urgent first: the table keeps this order until a column is sorted. */
   protected readonly shown = computed(() => {
     const q = this.text().trim().toLowerCase();
-    const found = q ? this.groups().filter((g) => g.name.toLowerCase().includes(q)) : this.groups();
-    if (this.view() !== 'status') return found;
-    const at = (g: ServerGroup) => STATUS_ORDER.get(statusOf(g)) ?? 0;
-    return [...found].sort((a, b) => at(a) - at(b));
+    return q ? this.groups().filter((g) => g.name.toLowerCase().includes(q)) : this.groups();
   });
-  /** What each row says, worked out once per list rather than on every check. */
-  protected readonly rows = computed(() =>
-    this.shown().map((g) => ({
-      group: g,
-      runs: runsIn(g, this.names()),
-      needs: needsYou(g, this.names()),
-      notes: groupNotes(g),
-      cost: groupCost(g),
-      status: statusOf(g),
-      // The copy the row opens on; another copy may run a different program, so its words aren't borrowed.
-      about: aboutLine(g.copies[0].about),
-    })),
-  );
-  /** The server rows as table sections: one untitled section, or one per status heading that has servers. */
-  protected readonly sections = computed(() => {
-    const rows = this.rows();
-    if (this.view() !== 'status') {
-      return rows.length ? [{ status: 'all' as ServerStatus | 'all', title: '', text: '', rows }] : [];
-    }
-    return STATUS_HEADINGS.map((h) => ({ ...h, rows: rows.filter((r) => r.status === h.status) })).filter(
-      (sec) => sec.rows.length,
-    );
+  protected readonly rows = computed(() => this.shown().map((g) => serverRow(g, this.names())));
+  /** The chosen server while the table shows it; otherwise the first one shown. */
+  protected readonly selected = computed(() => {
+    const order = this.serverOrder();
+    const name = order.includes(this.chosen()) ? this.chosen() : (order[0] ?? null);
+    return this.shown().find((g) => g.name === name) ?? null;
   });
-  protected readonly selected = computed(
-    () => this.shown().find((g) => g.name === this.chosen()) ?? this.shown()[0] ?? null,
-  );
   /** The copy shown on the right; the row's first copy when the chosen one is gone (switched away, say). */
   protected readonly selectedCopy = computed(() => {
     const g = this.selected();
@@ -169,21 +155,23 @@ export class ServersPage {
   });
 
   private readonly projects = computed(() =>
-    projectRows(this.groups(), this.list()?.servers ?? [], this.list()?.projects ?? [], this.names()),
+    projectRows(
+      this.groups(),
+      this.list()?.servers ?? [],
+      this.list()?.projects ?? [],
+      this.names(),
+    ),
   );
   protected readonly shownProjects = computed(() => {
     const q = this.text().trim().toLowerCase();
-    const rows = q
-      ? this.projects().filter((p) => p.name.toLowerCase().includes(q))
-      : this.projects();
-    return rows.map((p) => ({ ...p, costText: costText(p.cost) }));
+    return q ? this.projects().filter((p) => p.name.toLowerCase().includes(q)) : this.projects();
   });
-  protected readonly selectedProject = computed(
-    () =>
-      this.shownProjects().find((p) => p.path === this.chosenProject()) ??
-      this.shownProjects()[0] ??
-      null,
-  );
+  /** The chosen project while the table shows it; otherwise the first one shown. */
+  protected readonly selectedProject = computed(() => {
+    const order = this.projectOrder();
+    const path = order.includes(this.chosenProject()) ? this.chosenProject() : (order[0] ?? null);
+    return this.shownProjects().find((p) => p.path === path) ?? null;
+  });
   protected readonly projectServers = computed(() => {
     const p = this.selectedProject();
     return p ? projectEntries(this.groups(), p.path) : [];
@@ -235,13 +223,6 @@ export class ServersPage {
     this.view.set(view);
   }
 
-  /** The row ids of the view on show, in order, and the selected one. */
-  private rowIds(): { ids: string[]; at: string | undefined } {
-    return this.view() !== 'project'
-      ? { ids: this.shown().map((g) => g.name), at: this.selected()?.name }
-      : { ids: this.shownProjects().map((p) => p.path), at: this.selectedProject()?.path };
-  }
-
   /** An attention item: show its server's row, clearing a search that hides it. */
   protected goTo(item: AttentionItem): void {
     if (this.view() === 'project') this.view.set('server');
@@ -251,31 +232,13 @@ export class ServersPage {
     afterNextRender(() => this.focusRow(), { injector: this.injector });
   }
 
-  /** Up, down, Home and End move the selection and the focus together. */
-  protected step(event: KeyboardEvent): void {
-    const { ids: list, at: current } = this.rowIds();
-    const at = list.indexOf(current ?? '');
-    const target =
-      event.key === 'Home'
-        ? 0
-        : event.key === 'End'
-          ? list.length - 1
-          : MOVES[event.key] !== undefined
-            ? Math.min(list.length - 1, Math.max(0, at + MOVES[event.key]))
-            : -1;
-    if (target < 0 || !list[target]) return;
-    event.preventDefault();
-    if (this.view() !== 'project') this.chosen.set(list[target]);
-    else this.chosenProject.set(list[target]);
-    this.focusRow();
-  }
-
   /** Focus the selected row's button, e.g. when the button that opened the dialog is gone. */
   protected focusRow(): void {
-    const { at } = this.rowIds();
+    const at = this.view() !== 'project' ? this.selected()?.name : this.selectedProject()?.path;
     if (at === undefined) return;
-    const attr = this.view() !== 'project' ? 'data-server' : 'data-project';
-    const row = this.host.nativeElement.querySelector<HTMLElement>(`[${attr}="${CSS.escape(at)}"]`);
+    const row = this.host.nativeElement.querySelector<HTMLElement>(
+      `sc-data-grid [data-ref="${CSS.escape(at)}"]`,
+    );
     row?.focus();
     row?.scrollIntoView({ block: 'nearest' });
   }

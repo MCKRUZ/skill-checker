@@ -1,4 +1,5 @@
 import { ProjectInfo } from '../../core/project-models';
+import { GridColumn, GridGrouper } from '../../shared/data-grid/grid-model';
 
 const DAY = 86_400_000;
 
@@ -71,23 +72,57 @@ export function matchesSearch(p: ProjectInfo, text: string): boolean {
   return [p.name, p.path, ...p.skills, ...p.servers_on].some((v) => v.toLowerCase().includes(t));
 }
 
-export interface ProjectSection {
-  readonly recency: Recency;
-  readonly title: string;
-  readonly text: string;
-  readonly projects: readonly ProjectInfo[];
+/** How many skills and plugins are switched differently here than everywhere else. */
+function differences(p: ProjectInfo): number {
+  return p.skills_off.length + p.plugins_differ.length;
 }
 
-/** The projects by how recently they were used, newest first (the engine's order) inside each. */
-export function sections(projects: readonly ProjectInfo[], now = Date.now()): ProjectSection[] {
-  return (['recent', 'older', 'none'] as const)
-    .map((r) => ({
-      recency: r,
-      ...RECENCY_HEADINGS[r],
-      projects: projects.filter((p) => recency(p, now) === r),
-    }))
-    .filter((s) => s.projects.length);
+/** The table's columns. "Last used" and "Differs here" put the most recent and the most different first. */
+export function projectColumns(): GridColumn<ProjectInfo>[] {
+  return [
+    {
+      id: 'name',
+      header: 'Project',
+      value: (p) => p.name,
+      size: 300,
+      minSize: 140,
+      hideable: false,
+      groupable: false,
+    },
+    {
+      id: 'last',
+      header: 'Last used',
+      value: (p) => (p.last_used ? Date.parse(p.last_used) : null),
+      text: (p) => whenText(p.last_used),
+      firstDir: 'desc',
+      fold: 'wide',
+      size: 150,
+    },
+    {
+      id: 'differs',
+      header: 'Differs here',
+      value: differences,
+      text: (p) => differsLine(p) || 'Nothing',
+      firstDir: 'desc',
+      size: 220,
+    },
+  ];
 }
+
+const TONES: Readonly<Record<Recency, string>> = { recent: 'green', older: 'blue', none: '' };
+
+/** The page's own grouping: how recently each was used, newest first (the engine's order) inside each. */
+export const PROJECT_GROUPERS: readonly GridGrouper<ProjectInfo>[] = [
+  {
+    id: 'recency',
+    label: 'How recently used',
+    key: (p) => recency(p),
+    order: ['recent', 'older', 'none'],
+    title: (k) => RECENCY_HEADINGS[k as Recency]?.title ?? k,
+    text: (k) => RECENCY_HEADINGS[k as Recency]?.text ?? '',
+    tone: (k) => TONES[k as Recency] ?? '',
+  },
+];
 
 /** The file's name, from a full path. */
 export function fileName(path: string): string {

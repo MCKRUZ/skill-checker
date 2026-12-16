@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { ProjectInfo } from '../../core/project-models';
+import { cellText, displayed } from '../../shared/data-grid/grid-model';
 import {
+  PROJECT_GROUPERS,
   differsLine,
   loadsLine,
   matchesSearch,
+  projectColumns,
   recency,
-  sections,
   whenText,
 } from './project-words';
 
@@ -28,23 +30,49 @@ export function project(name: string, over: Partial<ProjectInfo> = {}): ProjectI
 }
 
 describe('project words', () => {
-  it('should sort projects by how recently Claude Code logged a session', () => {
+  it('should band projects by how recently Claude Code logged a session, newest first in each', () => {
     expect(recency(project('a'), NOW)).toBe('recent');
     expect(recency(project('b', { last_used: '2026-10-01T09:00:00+00:00' }), NOW)).toBe('older');
     expect(recency(project('c', { last_used: null }), NOW)).toBe('none');
-    const secs = sections(
-      [
-        project('a'),
-        project('c', { last_used: null }),
-        project('b', { last_used: '2026-10-01T09:00:00Z' }),
-      ],
-      NOW,
-    );
-    expect(secs.map((s) => [s.recency, s.projects.map((p) => p.name)])).toEqual([
-      ['recent', ['a']],
-      ['older', ['b']],
-      ['none', ['c']],
+    const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+    const rows = [
+      project('c', { last_used: null }),
+      project('b', { last_used: ago(24 * 60) }),
+      project('a2', { last_used: ago(1) }),
+      project('a1', { last_used: ago(2) }),
+    ];
+    const items = displayed(rows, PROJECT_GROUPERS, new Set(), (p) => p.name);
+    expect(items.map((i) => (i.kind === 'group' ? `[${i.title}]` : i.key))).toEqual([
+      '[Used in the last 30 days]',
+      'a2',
+      'a1',
+      '[Used before that]',
+      'b',
+      '[No session logs kept]',
+      'c',
     ]);
+    const tones = items.flatMap((i) => (i.kind === 'group' ? [i.tone] : []));
+    expect(tones).toEqual(['green', 'blue', '']);
+  });
+
+  it('should give the table a name, last-used and differs column', () => {
+    const cols = projectColumns();
+    expect(cols.map((c) => [c.id, c.header, c.firstDir ?? 'asc', c.fold ?? ''])).toEqual([
+      ['name', 'Project', 'asc', ''],
+      ['last', 'Last used', 'desc', 'wide'],
+      ['differs', 'Differs here', 'desc', ''],
+    ]);
+    const [name, last, differs] = cols;
+    expect(name.hideable).toBe(false);
+    const never = project('n', { last_used: null });
+    const lately = project('l', { skills_off: ['tdd'], plugins_differ: [{ id: 'p@m', on: true }] });
+    expect(last.value(never)).toBeNull();
+    expect(last.value(lately)).toBe(Date.parse(lately.last_used!));
+    expect(cellText(last, never)).toBe('No session logs kept');
+    expect(differs.value(never)).toBe(0);
+    expect(differs.value(lately)).toBe(2);
+    expect(cellText(differs, never)).toBe('Nothing');
+    expect(cellText(differs, lately)).toBe('1 skill off · 1 plugin on');
   });
 
   it('should say when in everyday words', () => {

@@ -1,147 +1,7 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { By } from '@angular/platform-browser';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { Engine } from '../../core/engine';
-import { EngineEvent, JobView } from '../../core/models';
-import { Notifier } from '../../core/notifier';
-import { Server, ServerChange, ServersList } from '../../core/server-models';
+import { Server, ServersList } from '../../core/server-models';
 import { ServersPage } from './servers-page';
-import { SwitchDialog } from './switch-dialog';
-
-const A = 'C:\\code\\alpha';
-
-const SERVER: Server = {
-  key: 'user:files',
-  name: 'files',
-  scope: 'user',
-  plugin: null,
-  project: null,
-  source: 'C:\\Users\\me\\.claude.json',
-  transport: 'stdio',
-  command: 'npx',
-  args: [],
-  url: '',
-  env_names: [],
-  header_names: [],
-  always_load: false,
-  states: { [A]: 'on' },
-  notes: [],
-  changes: [],
-  test: null,
-  about: [],
-};
-
-const LIST: ServersList = {
-  servers: [SERVER],
-  projects: [{ path: A, name: 'alpha' }],
-  everywhere: 'everywhere',
-  summaries: false,
-};
-
-const CHANGE: ServerChange = {
-  id: 'c1',
-  section: 'mcp.off',
-  name: 'files',
-  file: 'C:\\Users\\me\\.claude.json',
-  project: A,
-  before: false,
-  after: true,
-  source: 'skillcheck',
-  texts: [],
-  at: '2026-12-15T10:00:00Z',
-  undone_at: null,
-  keys: [],
-  batch: 'b1',
-};
-
-function job(status: JobView['status']): JobView {
-  return {
-    id: 'j1',
-    kind: 'switch',
-    title: 'Turn off files',
-    subject: SERVER.key,
-    status,
-    started_at: '',
-    finished_at: '',
-    error: status === 'error' ? 'disk full' : '',
-    progress: {},
-  } as JobView;
-}
-
-/** Stands in for the engine: lists come back at once, events are pushed by the test. */
-class FakeEngine {
-  handlers: ((e: EngineEvent) => void)[] = [];
-  lists = 0;
-  testReply: unknown = null;
-  list: ServersList = LIST;
-  tests: Record<string, unknown>[] = [];
-
-  on(handler: (e: EngineEvent) => void): () => void {
-    this.handlers = [...this.handlers, handler];
-    return () => (this.handlers = this.handlers.filter((h) => h !== handler));
-  }
-
-  call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
-    if (method === 'servers.list') this.lists++;
-    if (method === 'servers.test') {
-      this.tests = [...this.tests, params];
-      return Promise.resolve(this.testReply as T);
-    }
-    return Promise.resolve((method === 'servers.list' ? this.list : job('running')) as T);
-  }
-
-  emit(event: string, data: Record<string, unknown>): void {
-    this.handlers.forEach((h) => h({ event, data } as EngineEvent));
-  }
-}
-
-interface Rig {
-  readonly fixture: ComponentFixture<ServersPage>;
-  readonly engine: FakeEngine;
-  readonly notify: Notifier;
-  /** A switch the dialog started. */
-  started(view: JobView): void;
-  /** Whether the page holds switching back (the head's Turn off… button says so). */
-  busy(): boolean;
-  /** Clicks the detail's Test connection button and lets the reply land. */
-  clickTest(): Promise<void>;
-  text(): string;
-}
-
-async function setup(list: ServersList = LIST): Promise<Rig> {
-  const engine = new FakeEngine();
-  engine.list = list;
-  TestBed.configureTestingModule({ providers: [{ provide: Engine, useValue: engine }] });
-  const fixture = TestBed.createComponent(ServersPage);
-  await fixture.whenStable();
-  const dialog = fixture.debugElement.query(By.directive(SwitchDialog)).componentInstance;
-  const turnOff = () =>
-    [...(fixture.nativeElement as HTMLElement).querySelectorAll('sc-server-detail button')].find(
-      (b) => b.textContent?.trim() === 'Turn off…',
-    )!;
-  return {
-    fixture,
-    engine,
-    notify: TestBed.inject(Notifier),
-    started: (view) => (dialog as SwitchDialog).started.emit(view),
-    clickTest: async () => {
-      const test = [
-        ...(fixture.nativeElement as HTMLElement).querySelectorAll('sc-server-detail button'),
-      ].find((b) => b.textContent?.trim() === 'Test connection') as HTMLButtonElement;
-      test.click();
-      await new Promise((r) => setTimeout(r));
-      await fixture.whenStable();
-    },
-    text: () => {
-      fixture.detectChanges();
-      return (fixture.nativeElement as HTMLElement).textContent ?? '';
-    },
-    busy: () => {
-      fixture.detectChanges();
-      return turnOff().getAttribute('aria-disabled') === 'true';
-    },
-  };
-}
+import { A, SERVER, LIST, CHANGE, job, Rig, setup } from './servers-page.rig';
 
 describe('ServersPage', () => {
   beforeAll(() => {
@@ -156,7 +16,10 @@ describe('ServersPage', () => {
     };
   });
 
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
 
   it('should settle a switch whose job finished before its start call replied', async () => {
     const { engine, notify, started, busy } = await setup();
@@ -295,14 +158,20 @@ describe('ServersPage', () => {
 
     it('should describe each server under its name, best description first', async () => {
       const rig = await setup({ ...LIST, servers: [DESCRIBED] });
-      expect(page(rig).querySelector('tbody .about')?.textContent?.trim()).toBe('Docs for any library');
+      expect(page(rig).querySelector('tbody .about')?.textContent?.trim()).toBe(
+        'Docs for any library',
+      );
     });
 
     it('should list every description in the detail pane with where it came from', async () => {
       const rig = await setup({ ...LIST, servers: [DESCRIBED] });
-      const about = page(rig).querySelector('sc-server-detail .about')!.textContent!.replace(/\s+/g, ' ');
+      const about = page(rig)
+        .querySelector('sc-server-detail .about')!
+        .textContent!.replace(/\s+/g, ' ');
       expect(about).toContain('Docs for any library From its npm page, docs-mcp');
-      expect(about).toContain('Library tools The libs plugin’s description, shared by its 3 servers');
+      expect(about).toContain(
+        'Library tools The libs plugin’s description, shared by its 3 servers',
+      );
     });
 
     it('should say how to get Claude’s summary while Use LLM analysis is off', async () => {
@@ -329,7 +198,10 @@ describe('ServersPage', () => {
       project: A,
       states: { [A]: 'on' },
     };
-    const TWO: ServersList = { ...LIST, servers: [{ ...SERVER, states: { [A]: 'shadowed' } }, LOCAL] };
+    const TWO: ServersList = {
+      ...LIST,
+      servers: [{ ...SERVER, states: { [A]: 'shadowed' } }, LOCAL],
+    };
 
     function detailTag(rig: Rig): string {
       rig.fixture.detectChanges();
@@ -339,9 +211,11 @@ describe('ServersPage', () => {
 
     function radios(rig: Rig): HTMLInputElement[] {
       rig.fixture.detectChanges();
-      return [...(rig.fixture.nativeElement as HTMLElement).querySelectorAll<HTMLInputElement>(
-        'sc-server-detail input[type="radio"]',
-      )];
+      return [
+        ...(rig.fixture.nativeElement as HTMLElement).querySelectorAll<HTMLInputElement>(
+          'sc-server-detail input[type="radio"]',
+        ),
+      ];
     }
 
     it('should show it on one row and count it once in the heading', async () => {
@@ -367,134 +241,6 @@ describe('ServersPage', () => {
       rig.engine.emit('servers.changed', { key: SERVER.key });
       await rig.fixture.whenStable();
       expect(detailTag(rig)).toBe('Yours, for every project');
-    });
-  });
-
-  describe('by project', () => {
-    const B = 'C:\\code\\beta';
-    const LOCAL: Server = {
-      ...SERVER,
-      key: `local:${A}:files`,
-      scope: 'local',
-      project: A,
-      states: { [A]: 'on' },
-    };
-    const TWO: ServersList = {
-      servers: [{ ...SERVER, states: { [A]: 'shadowed', [B]: 'on' } }, LOCAL],
-      projects: [
-        { path: A, name: 'alpha' },
-        { path: B, name: 'beta' },
-      ],
-      everywhere: 'everywhere',
-      summaries: false,
-    };
-
-    function el(rig: Rig): HTMLElement {
-      rig.fixture.detectChanges();
-      return rig.fixture.nativeElement as HTMLElement;
-    }
-
-    function button(rig: Rig, scope: string, text: string): HTMLButtonElement {
-      return [...el(rig).querySelectorAll<HTMLButtonElement>(`${scope} button`)].find(
-        (b) => b.textContent?.trim() === text,
-      )!;
-    }
-
-    async function byProject(): Promise<Rig> {
-      const rig = await setup(TWO);
-      button(rig, '.views', 'By project').click();
-      return rig;
-    }
-
-    it('should describe each server by the copy that runs in the chosen project', async () => {
-      const rig = await setup({
-        ...TWO,
-        servers: [
-          { ...TWO.servers[0], about: [{ source: 'server', text: 'Your copy' }] },
-          { ...LOCAL, about: [{ source: 'server', text: 'This project’s copy' }] },
-        ],
-      });
-      button(rig, '.views', 'By project').click();
-      expect(el(rig).querySelector('sc-project-detail .about')?.textContent?.trim()).toBe('This project’s copy');
-    });
-
-    it('should list one row per project', async () => {
-      const rig = await byProject();
-      const rows = [...el(rig).querySelectorAll('tbody tr')].map((r) => r.querySelector('.row')?.textContent);
-      expect(rows).toEqual(['alpha', 'beta']);
-    });
-
-    it('should switch a server in the chosen project only, never everywhere', async () => {
-      const rig = await byProject();
-      const dialog = rig.fixture.debugElement.query(By.directive(SwitchDialog)).componentInstance as SwitchDialog;
-      const open = vi.spyOn(dialog, 'open').mockImplementation(() => undefined);
-      button(rig, 'sc-project-detail', 'Turn off…').click();
-      expect(open).toHaveBeenCalledTimes(1);
-      expect(open.mock.calls[0][0].scope).toBe(A);
-      expect(open.mock.calls[0][0].server.key).toBe(LOCAL.key);
-    });
-
-    it('should test the copy that runs in the chosen project', async () => {
-      const rig = await byProject();
-      rig.engine.testReply = job('running');
-      button(rig, 'sc-project-detail', 'Test connection').click();
-      await rig.fixture.whenStable();
-      expect(rig.engine.tests.map((t) => t['key'])).toEqual([LOCAL.key]);
-    });
-  });
-
-  describe('by status', () => {
-    const RUNS: Server = { ...SERVER, key: 'user:aaa', name: 'aaa', states: { [A]: 'on' } };
-    const OFF: Server = { ...SERVER, key: 'user:bbb', name: 'bbb', states: { [A]: 'off' } };
-    const WAITS: Server = {
-      ...SERVER,
-      key: `project:${A}:zzz`,
-      name: 'zzz',
-      scope: 'project',
-      project: A,
-      states: { [A]: 'pending' },
-    };
-    const MIXED: ServersList = {
-      servers: [RUNS, OFF, WAITS],
-      projects: [{ path: A, name: 'alpha' }],
-      everywhere: 'everywhere',
-      summaries: false,
-    };
-
-    function el(rig: Rig): HTMLElement {
-      rig.fixture.detectChanges();
-      return rig.fixture.nativeElement as HTMLElement;
-    }
-
-    async function byStatus(list: ServersList = MIXED): Promise<Rig> {
-      const rig = await setup(list);
-      [...el(rig).querySelectorAll<HTMLButtonElement>('.views button')]
-        .find((b) => b.textContent?.trim() === 'By status')!
-        .click();
-      return rig;
-    }
-
-    /** Headings and server names, top to bottom. */
-    function lines(rig: Rig): string[] {
-      return [...el(rig).querySelectorAll('.group-head .title, tbody .row')].map((e) => e.textContent!.trim());
-    }
-
-    it('should put each server under Needs you, Running or Not running, in that order', async () => {
-      const rig = await byStatus();
-      expect(lines(rig)).toEqual(['Needs you', 'zzz', 'Running', 'aaa', 'Not running', 'bbb']);
-    });
-
-    it('should leave out a heading with no servers under it', async () => {
-      const rig = await byStatus({ ...MIXED, servers: [RUNS] });
-      expect(lines(rig)).toEqual(['Running', 'aaa']);
-    });
-
-    it('should move the selection down through the headings in the order shown', async () => {
-      const rig = await byStatus();
-      const first = el(rig).querySelector<HTMLButtonElement>('tbody .row[aria-current="true"]')!;
-      expect(first.textContent?.trim()).toBe('zzz');
-      first.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
-      expect(el(rig).querySelector('tbody .row[aria-current="true"]')?.textContent?.trim()).toBe('aaa');
     });
   });
 });

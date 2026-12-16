@@ -4,6 +4,7 @@ import {
   RuleInfo,
   RuleList,
 } from '../../core/permission-models';
+import { GridColumn, GridGrouper, GridSort } from '../../shared/data-grid/grid-model';
 
 export const LISTS: readonly RuleList[] = ['allow', 'ask', 'deny'];
 
@@ -84,22 +85,78 @@ export function matchesSearch(f: PermissionFileSummary, text: string): boolean {
   );
 }
 
-export interface Section {
-  readonly scope: PermissionScope;
-  readonly title: string;
-  readonly text: string;
-  readonly items: readonly PermissionFileSummary[];
+/** The rows A to Z by the name they show, the order the table keeps for ties in any sort. */
+export function inNameOrder(files: readonly PermissionFileSummary[]): PermissionFileSummary[] {
+  return [...files].sort(
+    (a, b) => fileName(a).localeCompare(fileName(b)) || a.file.localeCompare(b.file),
+  );
 }
 
-export function sections(files: readonly PermissionFileSummary[]): Section[] {
-  return GROUP_ORDER.map((scope) => ({
-    scope,
-    ...GROUPS[scope],
-    items: files
-      .filter((f) => f.scope === scope)
-      .sort((a, b) => fileName(a).localeCompare(fileName(b))),
-  })).filter((s) => s.items.length);
+/** The table opens sorted by name, A to Z. */
+export const PERMISSION_SORT: GridSort = { id: 'name', desc: false };
+
+function countColumn(list: RuleList, header: string): GridColumn<PermissionFileSummary> {
+  return {
+    id: list,
+    header,
+    value: (f) => f.counts[list],
+    text: (f) => f.counts[list].toLocaleString('en-US'),
+    align: 'end',
+    firstDir: 'desc',
+    fold: 'wide',
+    size: 90,
+  };
 }
+
+/** The table's columns: whose file it is, then how many rules each list holds. */
+export function permissionColumns(): GridColumn<PermissionFileSummary>[] {
+  return [
+    {
+      id: 'name',
+      header: 'Settings file',
+      value: fileName,
+      size: 260,
+      minSize: 140,
+      hideable: false,
+      groupable: false,
+    },
+    {
+      id: 'whose',
+      header: 'Whose',
+      value: (f) => GROUP_ORDER.indexOf(f.scope),
+      text: (f) => GROUPS[f.scope].title,
+      filter: 'choice',
+      fold: 'wide',
+      size: 180,
+    },
+    countColumn('allow', 'Allowed'),
+    countColumn('ask', 'Asks'),
+    countColumn('deny', 'Never'),
+  ];
+}
+
+const TONES: Readonly<Record<PermissionScope, string>> = {
+  managed: 'orange',
+  user: 'blue',
+  project: 'green',
+  local: 'violet',
+};
+
+/**
+ * The page's own grouping: a band per whose file it is, organization first. A project has at most one file in each
+ * band, so there is no group per project inside them.
+ */
+export const PERMISSION_GROUPERS: readonly GridGrouper<PermissionFileSummary>[] = [
+  {
+    id: 'scope',
+    label: 'Whose it is',
+    key: (f) => f.scope,
+    order: GROUP_ORDER,
+    title: (k) => GROUPS[k as PermissionScope]?.title ?? k,
+    text: (k) => GROUPS[k as PermissionScope]?.text ?? '',
+    tone: (k) => TONES[k as PermissionScope] ?? '',
+  },
+];
 
 export function headline(files: readonly PermissionFileSummary[]): string {
   const sum = (list: RuleList) => files.reduce((n, f) => n + f.counts[list], 0);

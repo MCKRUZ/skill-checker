@@ -54,7 +54,8 @@ class FakeEngine {
   }
   call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
     this.calls.push({ method, params });
-    if (method === 'permissions.list') return Promise.resolve(this.reply as T);
+    // A fresh copy each time, as the real engine's JSON is: a read after a change brings new rows.
+    if (method === 'permissions.list') return Promise.resolve(structuredClone(this.reply) as T);
     if (method === 'permissions.get') return Promise.resolve(FILES[params['file'] as string] as T);
     if (method === this.fail)
       return Promise.reject(new Error('The allow list already has that rule.'));
@@ -92,7 +93,10 @@ async function setup(engine = new FakeEngine()) {
 }
 
 describe('PermissionsPage', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
 
   it('should group files, organization first, and open the first one’s rules', async () => {
     const { el, detail, engine } = await setup();
@@ -131,7 +135,7 @@ describe('PermissionsPage', () => {
     await settle();
     expect(el().querySelector('[role="alert"]')!.textContent).toContain('Tool or Tool(…)');
     expect(engine.calls.some((c) => c.method === 'permissions.add')).toBe(false);
-    const select = el().querySelector<HTMLSelectElement>('select')!;
+    const select = el().querySelector<HTMLSelectElement>('select[aria-label="Which list"]')!;
     select.value = 'deny';
     select.dispatchEvent(new Event('change'));
     type('#new-rule', ' Bash(rm -rf /) ');
@@ -144,6 +148,11 @@ describe('PermissionsPage', () => {
       rule: 'Bash(rm -rf /)',
     });
     expect(el().querySelector<HTMLInputElement>('#new-rule')!.value).toBe('');
+    const reads = engine.calls.filter((c) => c.method === 'permissions.get');
+    expect(reads.at(-1)!.params, 'the file is read again after the change').toEqual({
+      file: USER.file,
+    });
+    expect(reads.length).toBe(3);
   });
 
   it('should show the engine’s refusal next to the form', async () => {
@@ -168,9 +177,88 @@ describe('PermissionsPage', () => {
     button('Show all 150 rules')!.click();
     await settle();
     expect(shown()).toBe(150);
-    type('.filter', 'tool-14');
+    type('.detail .filter', 'tool-14');
     await settle();
     expect(shown(), 'tool-14 and tool-140 … tool-149').toBe(11);
+  });
+
+  it('should sort by every column, either way', async () => {
+    const { el, settle } = await setup();
+    const heads = [...el().querySelectorAll<HTMLButtonElement>('thead button.sort')];
+    expect(heads.map((b) => b.textContent!.trim())).toEqual([
+      'Settings file',
+      'Whose',
+      'Allowed',
+      'Asks',
+      'Never',
+    ]);
+    expect(el().querySelectorAll('thead th[aria-sort]').length).toBe(5);
+    const groupBy = el().querySelector<HTMLSelectElement>('.bar select')!;
+    groupBy.value = 'none';
+    groupBy.dispatchEvent(new Event('change'));
+    heads[4].click();
+    await settle();
+    const names = () => [...el().querySelectorAll('button.row')].map((b) => b.textContent!.trim());
+    expect(names(), 'most "never" rules first').toEqual([
+      'big-project',
+      'Your organization’s settings',
+      'Your settings',
+    ]);
+    heads[4].click();
+    await settle();
+    expect(names()[0]).not.toBe('big-project');
+  });
+
+  it('should move the selection with the arrow keys', async () => {
+    const { el, settle, detail } = await setup();
+    el()
+      .querySelector('button.row[aria-current="true"]')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    await settle();
+    expect(el().querySelector('.detail h2')!.textContent!.trim()).toBe('Your settings');
+    expect(document.activeElement?.textContent?.trim()).toBe('Your settings');
+    expect(detail()).toContain('Bash(npm test)');
+  });
+
+  it('should say when no settings file matches the search, and clear it', async () => {
+    const { el, settle, button, type } = await setup();
+    type('input.search', 'nothing like it');
+    await settle();
+    expect(el().textContent).toContain('No settings file matches “nothing like it”.');
+    expect(el().querySelector('.detail')).toBeNull();
+    button('Clear search')!.click();
+    await settle();
+    expect(el().querySelectorAll('button.row').length).toBe(3);
+  });
+
+  it('should open the first file the search keeps', async () => {
+    const { el, settle, type, detail } = await setup();
+    type('input.search', 'big');
+    await settle();
+    expect(el().querySelector('.detail h2')!.textContent!.trim()).toBe('big-project');
+    expect(detail()).toContain('Bash(tool-0)');
+  });
+
+  // Measured in jsdom: about 0.5 s to first show 1,250 files (the old hand-built table took about 0.13 s).
+  it('should list every one of 1,250 settings files, with no cap', async () => {
+    const many = Array.from({ length: 1249 }, (_, i) =>
+      summary({
+        scope: i % 2 ? 'local' : 'project',
+        project_name: `project-${String(Math.floor(i / 2)).padStart(4, '0')}`,
+        file: `C:/repos/p${i}/.claude/settings${i % 2 ? '.local' : ''}.json`,
+        counts: { allow: i % 40, ask: i % 3, deny: i % 7 },
+      }),
+    );
+    const engine = new FakeEngine();
+    engine.reply = permissionList({ files: [USER, ...many] });
+    const start = performance.now();
+    const { el, detail } = await setup(engine);
+    expect(performance.now() - start, 'a hang, not a slow machine').toBeLessThan(5000);
+    expect(el().querySelectorAll('button.row[data-ref]').length).toBe(1250);
+    expect(el().querySelector('button.row[aria-current="true"]')!.textContent!.trim()).toBe(
+      'Your settings',
+    );
+    expect(detail()).toContain('Bash(npm test)');
   });
 
   it('should undo a change listed as made here', async () => {

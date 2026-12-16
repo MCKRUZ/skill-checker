@@ -1,8 +1,8 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  ElementRef,
   computed,
+  effect,
   inject,
   signal,
 } from '@angular/core';
@@ -16,23 +16,27 @@ import {
   RuleList,
 } from '../../core/permission-models';
 import { Notifier } from '../../core/notifier';
+import { DataGrid } from '../../shared/data-grid/data-grid';
+import { GridCell } from '../../shared/data-grid/grid-templates';
 import { AgoPipe } from '../../shared/format';
 import {
+  GROUPS,
   LISTS,
   LIST_WORDS,
+  PERMISSION_GROUPERS,
+  PERMISSION_SORT,
   SHOWN,
   count,
   fileName,
   filterRules,
   headline,
+  inNameOrder,
   matchesSearch,
   modeText,
+  permissionColumns,
   ruleProblem,
-  sections,
   stateOf,
 } from './permission-words';
-
-const MOVES: Readonly<Record<string, number>> = { ArrowUp: -1, ArrowDown: 1 };
 
 /** Last change made here, for the Undo bar. */
 interface Done {
@@ -48,7 +52,7 @@ interface Done {
  */
 @Component({
   selector: 'sc-permissions-page',
-  imports: [AgoPipe],
+  imports: [AgoPipe, DataGrid, GridCell],
   templateUrl: './permissions-page.html',
   styleUrls: ['../parts/parts-page.scss', './permissions-page.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -56,7 +60,6 @@ interface Done {
 export class PermissionsPage {
   private readonly engine = inject(Engine);
   private readonly notify = inject(Notifier);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly list = signal<PermissionList | null>(null);
   protected readonly text = signal('');
@@ -69,6 +72,8 @@ export class PermissionsPage {
   protected readonly addError = signal('');
   protected readonly busy = signal(false);
   protected readonly done = signal<Done | null>(null);
+  /** The rows' files in the order the table shows them, so the first can be opened. */
+  protected readonly order = signal<readonly string[]>([]);
 
   protected readonly LISTS = LISTS;
   protected readonly LIST_WORDS = LIST_WORDS;
@@ -77,15 +82,26 @@ export class PermissionsPage {
   protected readonly modeText = modeText;
   protected readonly stateOf = stateOf;
   protected readonly count = count;
+  protected readonly GROUPS = GROUPS;
+  protected readonly fileOf = (f: PermissionFileSummary) => f.file;
+  protected readonly columns = permissionColumns();
+  protected readonly groupers = PERMISSION_GROUPERS;
+  protected readonly defaultSort = PERMISSION_SORT;
 
-  protected readonly sections = computed(() =>
-    sections((this.list()?.files ?? []).filter((f) => matchesSearch(f, this.text()))),
+  protected readonly rows = computed(() =>
+    inNameOrder((this.list()?.files ?? []).filter((f) => matchesSearch(f, this.text()))),
   );
-  private readonly order = computed(() => this.sections().flatMap((s) => s.items));
+  /** The chosen file while the table shows it; otherwise the first one shown. */
   protected readonly selected = computed<PermissionFileSummary | null>(() => {
-    const rows = this.order();
-    return rows.find((f) => f.file === this.chosen()) ?? rows[0] ?? null;
+    const order = this.order();
+    const file = order.includes(this.chosen() ?? '') ? this.chosen() : (order[0] ?? null);
+    return this.rows().find((f) => f.file === file) ?? null;
   });
+  protected readonly emptyText = computed(() =>
+    this.text().trim()
+      ? `No settings file matches “${this.text().trim()}”.`
+      : 'No settings file matches.',
+  );
   protected readonly headline = computed(() => headline(this.list()?.files ?? []));
   /** The detail shown: only once it belongs to the selected file. */
   protected readonly shown = computed(() => {
@@ -95,6 +111,10 @@ export class PermissionsPage {
 
   constructor() {
     void this.load();
+    effect(() => {
+      const f = this.selected();
+      if (f) void this.open(f.file);
+    });
   }
 
   protected rules(d: PermissionFile, list: RuleList): readonly RuleInfo[] {
@@ -115,17 +135,13 @@ export class PermissionsPage {
       this.list.set(await this.engine.call<PermissionList>('permissions.list'));
     } catch (e) {
       this.notify.error('Could not read your permission rules', e);
-      return;
     }
-    await this.open();
   }
 
-  /** Read the selected file's rules. */
-  private async open(): Promise<void> {
-    const f = this.selected();
-    if (!f) return;
+  /** Read a file's rules: whenever the selection changes, and again after the list is read anew. */
+  private async open(file: string): Promise<void> {
     try {
-      const got = await this.engine.call<PermissionFile>('permissions.get', { file: f.file });
+      const got = await this.engine.call<PermissionFile>('permissions.get', { file });
       if (got.file === this.selected()?.file) this.detail.set(got);
     } catch (e) {
       this.notify.error('Could not read that file’s rules', e);
@@ -138,7 +154,6 @@ export class PermissionsPage {
     this.filter.set('');
     this.showAll.set(new Set());
     this.addError.set('');
-    void this.open();
   }
 
   protected async add(d: PermissionFile): Promise<void> {
@@ -201,26 +216,5 @@ export class PermissionsPage {
     }
     await this.load();
     return true;
-  }
-
-  /** Up, down, Home and End move the selection and the focus together. */
-  protected step(event: KeyboardEvent): void {
-    const files = this.order().map((f) => f.file);
-    const at = files.indexOf(this.selected()?.file ?? '');
-    const target =
-      event.key === 'Home'
-        ? 0
-        : event.key === 'End'
-          ? files.length - 1
-          : MOVES[event.key] !== undefined
-            ? Math.min(files.length - 1, Math.max(0, at + MOVES[event.key]))
-            : -1;
-    if (target < 0 || !files[target]) return;
-    event.preventDefault();
-    this.choose(files[target]);
-    const row = this.host.nativeElement.querySelector<HTMLElement>(
-      `[data-ref="${CSS.escape(files[target])}"]`,
-    );
-    row?.focus();
   }
 }

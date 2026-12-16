@@ -57,10 +57,14 @@
 }
 
 .table-pane {
-  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
   min-height: 0;
-  overflow: auto;
   border-right: 1px solid var(--grid);
+}
+
+sc-data-grid {
+  flex: 1;
 }
 
 .detail-pane {
@@ -68,77 +72,7 @@
   overflow-y: auto;
 }
 
-table.data thead th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: var(--surface);
-}
-
-/* Whose it is: a band across the table with a coloured edge, so colour isn't the only cue. */
-.group-head th {
-  padding: 14px 10px 6px 13px;
-  background: color-mix(in srgb, var(--bar) 10%, var(--surface-2));
-  box-shadow: inset 3px 0 0 var(--bar);
-  white-space: normal;
-}
-
-.group-head[data-scope='user'] {
-  --bar: var(--accent);
-  --tone: var(--accent);
-}
-
-.group-head[data-scope='project'] {
-  --bar: var(--good);
-  --tone: var(--good-ink);
-}
-
-.group-head[data-scope='plugin'] {
-  --bar: var(--axis);
-  --tone: var(--ink-2);
-}
-
-tbody:first-of-type .group-head th {
-  padding-top: 8px;
-}
-
-.group-head .title,
-.group-head .count {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--tone);
-}
-
-.count {
-  margin-left: 6px;
-  font-variant-numeric: tabular-nums;
-}
-
-.group-head .what {
-  display: block;
-  margin-top: 2px;
-  font-weight: 400;
-  color: var(--ink-2);
-}
-
-tr.selected td {
-  background: var(--accent-soft);
-  /* Faint text inside the blue tint uses the secondary grey: the faint one is under 4.5:1 on it. */
-  --ink-3: var(--ink-2);
-}
-
-.row {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-  overflow-wrap: anywhere;
-}
-
+/* What it does, under its name: two lines at most; the detail pane has the rest. */
 .about,
 .folded {
   display: block;
@@ -155,10 +89,6 @@ tr.selected td {
   overflow: hidden;
 }
 
-.folded {
-  display: none;
-}
-
 [data-tone='good'] {
   color: var(--good-ink);
 }
@@ -173,25 +103,18 @@ tr.selected td {
   color: var(--ink-2);
 }
 
-.none {
-  padding: 16px;
-  color: var(--ink-2);
-}
-
-/* A table pane under 520px keeps two columns: where it comes from folds under the name. */
-@container (max-width: 520px) {
-  .wide {
-    display: none;
-  }
-  .folded {
-    display: block;
-  }
+.count {
+  margin-left: 6px;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ------------------------------------------------------------------ set aside */
 .aside {
+  flex: none;
   display: grid;
   gap: 6px;
+  max-height: 40%;
+  overflow-y: auto;
   padding: 16px 14px 18px;
   border-top: 1px solid var(--grid);
 }

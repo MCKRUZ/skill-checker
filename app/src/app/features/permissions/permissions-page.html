@@ -44,58 +44,42 @@
     } @else {
       <div class="split">
         <div class="table-pane">
-          <table class="data">
-            <thead>
-              <tr>
-                <th scope="col">Settings file</th>
-                <th scope="col" class="num wide">Allowed</th>
-                <th scope="col" class="num wide">Asks</th>
-                <th scope="col" class="num wide">Never</th>
-              </tr>
-            </thead>
-            @for (sec of sections(); track sec.scope) {
-              <tbody (keydown)="step($event)">
-                <tr class="group-head" [attr.data-scope]="sec.scope">
-                  <th colspan="4" scope="rowgroup">
-                    <span class="title">{{ sec.title }}</span>
-                    <span class="count">{{ sec.items.length }}</span>
-                    <span class="what">{{ sec.text }}</span>
-                  </th>
-                </tr>
-                @for (f of sec.items; track f.file) {
-                  @let isSelected = f.file === selected()?.file;
-                  @let s = stateOf(f);
-                  <tr [class.selected]="isSelected">
-                    <td>
-                      <button
-                        type="button"
-                        class="row"
-                        [attr.data-ref]="f.file"
-                        [attr.tabindex]="isSelected ? 0 : -1"
-                        [attr.aria-current]="isSelected ? 'true' : null"
-                        (click)="choose(f.file)"
-                      >
-                        {{ fileName(f) }}
-                      </button>
-                      @if (s.text) {
-                        <span class="about" [attr.data-tone]="s.tone">{{ s.text }}</span>
-                      }
-                      <span class="folded">
-                        {{ f.counts.allow }} allowed · {{ f.counts.ask }} ask ·
-                        {{ f.counts.deny }} never
-                      </span>
-                    </td>
-                    <td class="num wide">{{ f.counts.allow.toLocaleString('en-US') }}</td>
-                    <td class="num wide">{{ f.counts.ask.toLocaleString('en-US') }}</td>
-                    <td class="num wide">{{ f.counts.deny.toLocaleString('en-US') }}</td>
-                  </tr>
-                }
-              </tbody>
+          <sc-data-grid
+            tableId="permissions"
+            label="Settings files"
+            groupLabel="Whose it is"
+            lead="name"
+            exportName="permissions"
+            [emptyText]="emptyText()"
+            [rows]="rows()"
+            [columns]="columns"
+            [rowKey]="fileOf"
+            [groupers]="groupers"
+            [defaultSort]="defaultSort"
+            [selected]="selected()?.file ?? null"
+            (pick)="choose($event)"
+            (order)="order.set($event)"
+          >
+            <ng-template scGridCell="name" [scGridCellOf]="rows()" let-f let-folded="folded">
+              @let s = stateOf(f);
+              @if (s.text) {
+                <span class="about" [attr.data-tone]="s.tone">{{ s.text }}</span>
+              }
+              @if (folded) {
+                <span class="folded">
+                  {{ GROUPS[f.scope].title }} · {{ f.counts.allow.toLocaleString('en-US') }} allowed
+                  · {{ f.counts.ask.toLocaleString('en-US') }} ask ·
+                  {{ f.counts.deny.toLocaleString('en-US') }} never
+                </span>
+              }
+            </ng-template>
+
+            @if (text()) {
+              <button gridEmpty class="btn small ghost" type="button" (click)="text.set('')">
+                Clear search
+              </button>
             }
-          </table>
-          @if (!sections().length) {
-            <p class="none">No settings file matches “{{ text() }}”.</p>
-          }
+          </sc-data-grid>
           @if (l.recent.length) {
             <section class="aside" aria-labelledby="recent-title">
               <h2 id="recent-title">
@@ -169,7 +153,7 @@
                       </select>
                       <input
                         type="text"
-                  id="new-rule"
+                        id="new-rule"
                         class="mono"
                         placeholder="Bash(npm test)"
                         spellcheck="false"

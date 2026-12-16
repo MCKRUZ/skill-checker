@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { Server, ServerState, ServerTest } from '../../core/server-models';
+import { cellText } from '../../shared/data-grid/grid-model';
 import {
+  STATUS_GROUPERS,
   copyLabel,
   groupCost,
   groupNotes,
   groupServers,
   needsYou,
   runsIn,
+  serverColumns,
+  serverRow,
   statusOf,
 } from './server-groups';
 
@@ -165,7 +169,9 @@ describe('needsYou', () => {
       { text: 'Approve or reject in gamma', urgent: true },
     ]);
     const [two] = groupServers([shared(A, 'pending'), shared(B, 'pending')]);
-    expect(needsYou(two, NAMES)).toEqual([{ text: 'Approve or reject in 2 projects', urgent: true }]);
+    expect(needsYou(two, NAMES)).toEqual([
+      { text: 'Approve or reject in 2 projects', urgent: true },
+    ]);
   });
 
   it('should ask gently where your own copy runs in the meantime', () => {
@@ -213,7 +219,9 @@ describe('statusOf', () => {
   });
 
   it('should need you when it waits in one project even though it runs in the others', () => {
-    expect(statusOfOnly(user({ states: all('on', [A, 'off']) }), shared(A, 'pending'))).toBe('needs');
+    expect(statusOfOnly(user({ states: all('on', [A, 'off']) }), shared(A, 'pending'))).toBe(
+      'needs',
+    );
   });
 
   it('should need you when a copy has a problem or its last test failed', () => {
@@ -225,9 +233,9 @@ describe('statusOf', () => {
 
   it('should be running, not needing you, when only optional approvals wait beside your copy', () => {
     expect(statusOfOnly(user(), shared(C, 'pending'))).toBe('running');
-    expect(statusOfOnly(user({ notes: [{ level: 'review', code: 'unpinned_package', text: '' }] }))).toBe(
-      'running',
-    );
+    expect(
+      statusOfOnly(user({ notes: [{ level: 'review', code: 'unpinned_package', text: '' }] })),
+    ).toBe('running');
   });
 
   it('should be not running when it starts in no project and nothing waits on you', () => {
@@ -240,26 +248,33 @@ describe('statusOf', () => {
 describe('groupCost', () => {
   it('should show the measured cost of a copy whose test worked', () => {
     const [group] = groupServers([user(), local(A, 'on', { test: tested({ loaded: 850 }) })]);
-    expect(groupCost(group)).toEqual({ text: '~850 tokens', failed: false });
+    expect(groupCost(group)).toEqual({ text: '~850 tokens', failed: false, tokens: 850 });
   });
 
   it('should say the test failed when no copy has a working test', () => {
     const [group] = groupServers([user({ test: tested({ status: 'failed' }) })]);
-    expect(groupCost(group)).toEqual({ text: 'Test failed', failed: true });
+    expect(groupCost(group)).toEqual({ text: 'Test failed', failed: true, tokens: null });
   });
 
   it('should not show the cost of a copy that runs nowhere while another copy runs', () => {
-    const [group] = groupServers([user(), shared(B, 'pending', { test: tested({ loaded: 1795 }) })]);
-    expect(groupCost(group)).toEqual({ text: 'Not tested yet', failed: false });
+    const [group] = groupServers([
+      user(),
+      shared(B, 'pending', { test: tested({ loaded: 1795 }) }),
+    ]);
+    expect(groupCost(group)).toEqual({ text: 'Not tested yet', failed: false, tokens: null });
   });
 
   it('should show a tested copy’s cost when no copy runs anywhere yet', () => {
     const [group] = groupServers([shared(A, 'pending', { test: tested({ loaded: 900 }) })]);
-    expect(groupCost(group)).toEqual({ text: '~900 tokens', failed: false });
+    expect(groupCost(group)).toEqual({ text: '~900 tokens', failed: false, tokens: 900 });
   });
 
   it('should say it is not tested yet when no copy was tested', () => {
-    expect(groupCost(groupServers([user()])[0])).toEqual({ text: 'Not tested yet', failed: false });
+    expect(groupCost(groupServers([user()])[0])).toEqual({
+      text: 'Not tested yet',
+      failed: false,
+      tokens: null,
+    });
   });
 });
 
@@ -271,5 +286,79 @@ describe('copyLabel', () => {
     expect(copyLabel(server({ scope: 'plugin', plugin: 'desktop-commander' }), NAMES)).toBe(
       'From the desktop-commander plugin',
     );
+  });
+});
+
+describe('serverColumns', () => {
+  const columns = serverColumns();
+  const col = (id: string) => columns.find((c) => c.id === id)!;
+  const row = (...copies: Server[]) => serverRow(groupServers(copies)[0], NAMES);
+
+  it('should have the server table’s columns, the name first and never hidden', () => {
+    expect(columns.map((c) => c.header)).toEqual([
+      'Server',
+      'Runs in',
+      'Needs you',
+      'Context at start',
+    ]);
+    expect(col('name').hideable).toBe(false);
+  });
+
+  it('should sort Runs in by how many projects it starts in, most first', () => {
+    const everywhere = row(user());
+    const two = row(user({ states: all('off', [A, 'on'], [B, 'on']) }));
+    expect(col('runs').firstDir).toBe('desc');
+    expect([col('runs').value(everywhere), col('runs').value(two)]).toEqual([4, 2]);
+    expect(cellText(col('runs'), two)).toBe('alpha and beta');
+  });
+
+  it('should sort Needs you by what is most urgent, with nothing to do last', () => {
+    const waits = row(shared(C, 'pending'));
+    const optional = row(user(), shared(C, 'pending'));
+    const review = row(user({ notes: [{ level: 'review', code: 'unpinned_package', text: '' }] }));
+    const nothing = row(user());
+    expect([waits, optional, review, nothing].map((r) => col('needs').value(r))).toEqual([
+      0,
+      1,
+      2,
+      null,
+    ]);
+    expect(cellText(col('needs'), review)).toBe('1 to review');
+    expect(cellText(col('needs'), nothing)).toBe('');
+  });
+
+  it('should join every question and note in Needs you, so a filter or export reads them all', () => {
+    const r = row(
+      user({ states: all('on', [A, 'off']), test: tested({ status: 'failed' }) }),
+      shared(A, 'pending'),
+    );
+    expect(cellText(col('needs'), r)).toBe('Approve or reject in alpha; 1 problem');
+  });
+
+  it('should sort Context at start by the measured tokens, most first, unmeasured last', () => {
+    const measured = row(user({ test: tested({ loaded: 850 }) }));
+    const untested = row(user());
+    expect(col('cost').firstDir).toBe('desc');
+    expect([col('cost').value(measured), col('cost').value(untested)]).toEqual([850, null]);
+    expect(cellText(col('cost'), untested)).toBe('Not tested yet');
+  });
+});
+
+describe('STATUS_GROUPERS', () => {
+  const [status] = STATUS_GROUPERS;
+
+  it('should head the rows Needs you, Running and Not running, in that order', () => {
+    expect(status.key(serverRow(groupServers([shared(C, 'pending')])[0], NAMES))).toBe('needs');
+    expect(status.order).toEqual(['needs', 'running', 'idle']);
+    expect(status.order!.map((k) => status.title!(k))).toEqual([
+      'Needs you',
+      'Running',
+      'Not running',
+    ]);
+    expect(status.text!('running')).toBe('Starts in at least one project.');
+  });
+
+  it('should colour a decision waiting orange, running green and not running grey', () => {
+    expect(status.order!.map((k) => status.tone!(k))).toEqual(['orange', 'green', '']);
   });
 });

@@ -1,19 +1,13 @@
-import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Engine } from '../../core/engine';
 import { isDesktop } from '../../core/engine-transport';
 import { Notifier } from '../../core/notifier';
 import { SkillsStore } from '../../core/skills.store';
+import { DataGrid } from '../../shared/data-grid/data-grid';
+import { GridCell } from '../../shared/data-grid/grid-templates';
+import { SearchHit, hitColumns, hitKey, withImported } from './discover-words';
 import { MakeForm } from './make-form';
-
-interface SearchHit {
-  readonly source: string;
-  readonly skill: string;
-  readonly name: string;
-  readonly installs: number;
-  readonly url: string;
-}
 
 interface QuickSource {
   readonly label: string;
@@ -41,7 +35,7 @@ const QUICK: readonly QuickSource[] = [
 
 @Component({
   selector: 'sc-discover-page',
-  imports: [DecimalPipe, MakeForm],
+  imports: [DataGrid, GridCell, MakeForm],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './discover-page.html',
   styleUrl: './discover-page.scss',
@@ -64,6 +58,17 @@ export class DiscoverPage {
   protected readonly importing = signal<ReadonlySet<string>>(new Set());
   protected readonly imported = computed(
     () => new Set(this.store.skills().map((s) => String(s.origin['url'] ?? '') + '#' + s.name)),
+  );
+  /** skills.sh's own ranking; the table keeps it until the person sorts by a column. */
+  protected readonly rows = computed(() => withImported(this.hits(), this.imported()));
+  protected readonly columns = hitColumns();
+  protected readonly keyOf = hitKey;
+  private readonly chosen = signal<string | null>(null);
+  /** The rows' keys in the order the table shows them. */
+  protected readonly order = signal<readonly string[]>([]);
+  /** The row last clicked or reached with the arrow keys while the table shows it; otherwise the first shown. */
+  protected readonly selected = computed(() =>
+    this.order().includes(this.chosen() ?? '') ? this.chosen() : (this.order()[0] ?? null),
   );
 
   protected async importSource(source = this.source().trim(), names?: string[]): Promise<void> {
@@ -90,8 +95,8 @@ export class DiscoverPage {
     return this.importing().has(source + (name ?? ''));
   }
 
-  protected isImported(hit: SearchHit): boolean {
-    return this.imported().has(`https://github.com/${hit.source}#${hit.name}`);
+  protected choose(key: string): void {
+    this.chosen.set(key);
   }
 
   protected async search(): Promise<void> {

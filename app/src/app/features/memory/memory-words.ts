@@ -1,4 +1,5 @@
 import { MemoryItem, MemoryScope } from '../../core/memory-models';
+import { GridColumn, GridGrouper } from '../../shared/data-grid/grid-model';
 
 export type GroupScope = 'user' | 'project' | 'auto' | 'managed';
 
@@ -89,29 +90,77 @@ export function matchesSearch(m: MemoryItem, text: string): boolean {
   return [m.name, m.project_name, m.file, ...m.paths].some((s) => s.toLowerCase().includes(q));
 }
 
-export interface Section {
-  readonly scope: GroupScope;
-  readonly title: string;
-  readonly text: string;
-  readonly items: readonly MemoryItem[];
-}
-
 function byPlace(a: MemoryItem, b: MemoryItem): number {
   return (
+    GROUP_ORDER.indexOf(groupOf(a)) - GROUP_ORDER.indexOf(groupOf(b)) ||
     a.project_name.localeCompare(b.project_name) ||
     KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
-    a.name.localeCompare(b.name)
+    a.name.localeCompare(b.name) ||
+    a.file.localeCompare(b.file)
   );
 }
 
-/** Groups by whose file it is: each project's instructions before its rules; empty groups are left out. */
-export function sections(items: readonly MemoryItem[]): Section[] {
-  return GROUP_ORDER.map((scope) => ({
-    scope,
-    ...GROUPS[scope],
-    items: items.filter((m) => groupOf(m) === scope).sort(byPlace),
-  })).filter((s) => s.items.length);
+/**
+ * The rows in the page's own order: whose file it is, then project, then each project's instructions before
+ * its rules, then name. The table keeps this order until the person sorts by a column.
+ */
+export function inPlaceOrder(items: readonly MemoryItem[]): MemoryItem[] {
+  return [...items].sort(byPlace);
 }
+
+const TONE_RANK: Readonly<Record<Tone, number>> = { warn: 0, quiet: 1, good: 2 };
+
+/** The table's columns. "Loads" puts the ones with a problem first, then the ones that don't load. */
+export function memoryColumns(): GridColumn<MemoryItem>[] {
+  return [
+    {
+      id: 'name',
+      header: 'File',
+      value: (m) => m.name,
+      size: 300,
+      minSize: 140,
+      hideable: false,
+      groupable: false,
+    },
+    { id: 'where', header: 'Where', value: whereText, filter: 'choice', fold: 'wide', size: 220 },
+    {
+      id: 'state',
+      header: 'Loads',
+      value: (m) => TONE_RANK[stateOf(m).tone],
+      text: (m) => stateOf(m).text,
+      filter: 'choice',
+      size: 180,
+    },
+  ];
+}
+
+const TONES: Readonly<Record<GroupScope, string>> = {
+  user: 'blue',
+  project: 'green',
+  auto: 'violet',
+  managed: 'orange',
+};
+
+/** The page's own grouping: whose file it is, then one group per project inside projects' files and notes. */
+export const MEMORY_GROUPERS: readonly GridGrouper<MemoryItem>[] = [
+  {
+    id: 'scope',
+    label: 'Whose it is',
+    key: groupOf,
+    order: GROUP_ORDER,
+    title: (k) => GROUPS[k as GroupScope]?.title ?? k,
+    text: (k) => GROUPS[k as GroupScope]?.text ?? '',
+    tone: (k) => TONES[k as GroupScope] ?? '',
+  },
+  {
+    id: 'inside',
+    label: 'Project',
+    key: (m) => {
+      const band = groupOf(m);
+      return band === 'project' || band === 'auto' ? m.project_name || null : null;
+    },
+  },
+];
 
 export function headline(items: readonly MemoryItem[]): string {
   const n = (scope: GroupScope) => items.filter((m) => groupOf(m) === scope).length;

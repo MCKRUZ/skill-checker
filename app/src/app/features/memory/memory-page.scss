@@ -1,15 +1,5 @@
 /* The Memory & rules page: the Agents page's layout (parts-page.scss) plus what memory files need. */
 
-.group-head[data-scope='auto'] {
-  --bar: var(--axis);
-  --tone: var(--ink-2);
-}
-
-.group-head[data-scope='managed'] {
-  --bar: var(--warning);
-  --tone: var(--warning-ink);
-}
-
 .globs {
   display: grid;
   gap: 2px;
@@ -25,6 +15,7 @@
 }
 
 .footnote {
+  flex: none;
   margin: 0;
   padding: 12px 14px 16px;
   font-size: 12.5px;

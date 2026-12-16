@@ -1,21 +1,5 @@
 /* The Permissions page: the Agents page's layout (parts-page.scss) plus what rule lists need. */
 
-.group-head[data-scope='managed'] {
-  --bar: var(--warning);
-  --tone: var(--warning-ink);
-}
-
-.group-head[data-scope='local'] {
-  --bar: var(--axis);
-  --tone: var(--ink-2);
-}
-
-.num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
 .clip {
   overflow: hidden;
   white-space: nowrap;

@@ -1,4 +1,5 @@
 import { Server, ServerAction, ServerProject, ServerState } from '../../core/server-models';
+import { GridColumn } from '../../shared/data-grid/grid-model';
 import { Ask, ServerGroup } from './server-groups';
 import { ProjectNames, projectCost, projectName, tokenText } from './server-words';
 
@@ -131,4 +132,51 @@ export function costText(c: ProjectCost): string {
   return c.unmeasured
     ? `${tokenText(c.tokens)} · ${c.measured} of ${all} measured`
     : tokenText(c.tokens);
+}
+
+/** Servers waiting on Matt first, then project copies waiting beside his own, then nothing to do. */
+function asksRank(p: ProjectRow): number | null {
+  if (p.asks.some((a) => a.urgent)) return 0;
+  return p.asks.length ? 1 : null;
+}
+
+/** The project table's columns. Under 720px wide, Needs you and the context fold under the name. */
+export function projectColumns(): GridColumn<ProjectRow>[] {
+  return [
+    {
+      id: 'name',
+      header: 'Project',
+      value: (p) => p.name,
+      size: 240,
+      minSize: 140,
+      hideable: false,
+      groupable: false,
+    },
+    {
+      id: 'starts',
+      header: 'Servers that start',
+      value: (p) => p.starts,
+      align: 'end',
+      firstDir: 'desc',
+      size: 150,
+    },
+    {
+      id: 'needs',
+      header: 'Needs you',
+      value: asksRank,
+      text: (p) => p.asks.map((a) => a.text).join('; '),
+      fold: 'wide',
+      size: 240,
+    },
+    {
+      id: 'cost',
+      header: 'Context at start',
+      value: (p) => (p.cost.measured ? p.cost.tokens : null),
+      text: (p) => costText(p.cost),
+      align: 'end',
+      firstDir: 'desc',
+      fold: 'wide',
+      size: 200,
+    },
+  ];
 }

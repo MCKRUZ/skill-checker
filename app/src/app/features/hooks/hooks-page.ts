@@ -1,23 +1,21 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  ElementRef,
-  computed,
-  inject,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { Engine } from '../../core/engine';
 import { HookChange, HookInfo, HookList } from '../../core/hook-models';
 import { Notifier } from '../../core/notifier';
+import { DataGrid } from '../../shared/data-grid/data-grid';
+import { GridCell } from '../../shared/data-grid/grid-templates';
 import { AgoPipe } from '../../shared/format';
 import {
+  HOOK_GROUPERS,
+  HOOK_SORT,
   eventWords,
   forText,
   headline,
+  hookColumns,
+  inMomentOrder,
   matchesSearch,
   offBecause,
   parseTimeout,
-  sections,
   stateOf,
   timeoutText,
   typeWords,
@@ -25,7 +23,7 @@ import {
   whereText,
 } from './hook-words';
 
-const MOVES: Readonly<Record<string, number>> = { ArrowUp: -1, ArrowDown: 1 };
+const NO_HOOKS: HookList = { hooks: [], disabled_by: [], managed_only: false, aside: [] };
 
 /** The text and timeout being edited. */
 interface Draft {
@@ -46,7 +44,7 @@ interface Done {
  */
 @Component({
   selector: 'sc-hooks-page',
-  imports: [AgoPipe],
+  imports: [AgoPipe, DataGrid, GridCell],
   templateUrl: './hooks-page.html',
   styleUrls: ['../parts/parts-page.scss', './hooks-page.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -54,7 +52,6 @@ interface Done {
 export class HooksPage {
   private readonly engine = inject(Engine);
   private readonly notify = inject(Notifier);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly list = signal<HookList | null>(null);
   protected readonly text = signal('');
@@ -63,6 +60,8 @@ export class HooksPage {
   protected readonly busy = signal(false);
   protected readonly saveError = signal('');
   protected readonly done = signal<Done | null>(null);
+  /** The rows' ids in the order the table shows them, so the first can be opened. */
+  protected readonly order = signal<readonly string[]>([]);
 
   protected readonly eventWords = eventWords;
   protected readonly forText = forText;
@@ -70,14 +69,26 @@ export class HooksPage {
   protected readonly whereText = whereText;
   protected readonly typeWords = typeWords;
   protected readonly timeoutText = timeoutText;
+  protected readonly idOf = (h: HookInfo) => h.id;
+  protected readonly groupers = HOOK_GROUPERS;
+  protected readonly defaultSort = HOOK_SORT;
 
-  protected readonly sections = computed(() =>
-    sections((this.list()?.hooks ?? []).filter((h) => matchesSearch(h, this.text()))),
+  protected readonly columns = computed(() => hookColumns(this.list() ?? NO_HOOKS));
+  protected readonly shown = computed(() =>
+    inMomentOrder((this.list()?.hooks ?? []).filter((h) => matchesSearch(h, this.text()))),
   );
-  private readonly order = computed(() => this.sections().flatMap((s) => s.items));
+  /** The chosen hook while the table shows it; otherwise the first one shown. */
   protected readonly selected = computed<HookInfo | null>(() => {
-    const rows = this.order();
-    return rows.find((h) => h.id === this.chosen()) ?? rows[0] ?? null;
+    const order = this.order();
+    const id = order.includes(this.chosen() ?? '') ? this.chosen() : (order[0] ?? null);
+    return this.shown().find((h) => h.id === id) ?? null;
+  });
+  protected readonly emptyText = computed(() => {
+    const t = this.text().trim();
+    if (t) return `No hook matches “${t}”.`;
+    return this.list()?.hooks.length
+      ? 'No hook matches.'
+      : 'No hook runs now. The ones you turned off are below.';
   });
   protected readonly headline = computed(() => headline(this.list()?.hooks ?? []));
   protected readonly banners = computed(() => {
@@ -104,10 +115,7 @@ export class HooksPage {
   }
 
   protected state(h: HookInfo) {
-    return stateOf(
-      h,
-      this.list() ?? { hooks: [], disabled_by: [], managed_only: false, aside: [] },
-    );
+    return stateOf(h, this.list() ?? NO_HOOKS);
   }
 
   protected off(h: HookInfo): string {
@@ -135,6 +143,8 @@ export class HooksPage {
   }
 
   protected edit(h: HookInfo): void {
+    // Pin the hook, so a sort or search that shows another one first can't drop the draft.
+    this.chosen.set(h.id);
     this.saveError.set('');
     this.draft.set({ text: whatText(h), timeout: h.timeout === null ? '' : String(h.timeout) });
   }
@@ -217,28 +227,5 @@ export class HooksPage {
     }
     await this.load();
     return true;
-  }
-
-  /** Up, down, Home and End move the selection and the focus together. */
-  protected step(event: KeyboardEvent): void {
-    const ids = this.order().map((h) => h.id);
-    const at = ids.indexOf(this.selected()?.id ?? '');
-    const target =
-      event.key === 'Home'
-        ? 0
-        : event.key === 'End'
-          ? ids.length - 1
-          : MOVES[event.key] !== undefined
-            ? Math.min(ids.length - 1, Math.max(0, at + MOVES[event.key]))
-            : -1;
-    if (target < 0 || !ids[target] || !this.leaveDraft()) return;
-    event.preventDefault();
-    this.draft.set(null);
-    this.chosen.set(ids[target]);
-    const row = this.host.nativeElement.querySelector<HTMLElement>(
-      `[data-ref="${CSS.escape(ids[target])}"]`,
-    );
-    row?.focus();
-    row?.scrollIntoView({ block: 'nearest' });
   }
 }

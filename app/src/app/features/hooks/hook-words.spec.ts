@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { HookInfo, HookList } from '../../core/hook-models';
+import { cellText, columnGrouper, displayed } from '../../shared/data-grid/grid-model';
+import { arranged } from '../../shared/data-grid/grid-table.spec';
 import {
+  HOOK_GROUPERS,
+  HOOK_SORT,
   eventWords,
   forText,
   headline,
+  hookColumns,
+  inMomentOrder,
   matchesSearch,
   offBecause,
   parseTimeout,
-  sections,
   stateOf,
   timeoutText,
   whereText,
@@ -93,15 +98,103 @@ describe('hook words', () => {
   });
 
   it('should group by whose hook it is, local with projects, in the order moments come', () => {
-    const got = sections([
+    const got = bands([
       hook({ id: 'a', event: 'Stop' }),
       hook({ id: 'b', event: 'SessionStart' }),
       hook({ id: 'c', scope: 'local', project_name: 'api' }),
       hook({ id: 'd', scope: 'plugin', plugin: 'p@m' }),
+      hook({ id: 'e', scope: 'managed' }),
     ]);
-    expect(got.map((s) => s.scope)).toEqual(['user', 'project', 'plugin']);
-    expect(got[0].items.map((h) => h.id)).toEqual(['b', 'a']);
-    expect(got[1].items.map((h) => h.id)).toEqual(['c']);
+    expect(got).toEqual([
+      ['Yours 2', 'b', 'a'],
+      ['In projects 1', 'c'],
+      ['From plugins 1', 'd'],
+      ['From your organization 1', 'e'],
+    ]);
+  });
+
+  it('should say what each group is and give it its own colour', () => {
+    const [whose] = HOOK_GROUPERS;
+    expect(HOOK_GROUPERS.length).toBe(1);
+    expect(whose.text!('plugin')).toBe(
+      'They run while their plugin is on and are only shown here.',
+    );
+    expect(['user', 'project', 'plugin', 'managed'].map((k) => whose.tone!(k))).toEqual([
+      'blue',
+      'green',
+      'violet',
+      'orange',
+    ]);
+  });
+
+  it('should sort by any column either way, moments in the order they come in a session', () => {
+    const list = hookList();
+    const problem = { level: 'problem' as const, code: 'missing_script', text: 'x' };
+    const rows = [
+      hook({ id: 'stop', event: 'Stop', matcher: '' }),
+      hook({ id: 'start', event: 'SessionStart', matcher: '', project_name: 'web' }),
+      hook({ id: 'pre', matcher: 'Edit', notes: [problem] }),
+      hook({ id: 'post', event: 'PostToolUse', matcher: 'Bash', plugin_on: false }),
+    ];
+    const order = (id: string, desc: boolean) =>
+      arranged(hookColumns(list), inMomentOrder(rows), [{ id, desc }]).map((h) => h.id);
+    expect(order('moment', false), 'not A to Z: Stop comes late').toEqual([
+      'start',
+      'pre',
+      'post',
+      'stop',
+    ]);
+    expect(order('moment', true)).toEqual(['stop', 'post', 'pre', 'start']);
+    expect(order('for', false), 'no tool limit sorts last').toEqual([
+      'post',
+      'pre',
+      'start',
+      'stop',
+    ]);
+    expect(order('for', true), 'and last the other way too').toEqual([
+      'pre',
+      'post',
+      'start',
+      'stop',
+    ]);
+    expect(order('state', true), 'problems first, then the quiet ones').toEqual([
+      'pre',
+      'post',
+      'start',
+      'stop',
+    ]);
+  });
+
+  it('should show, filter and export each column in the page’s own words', () => {
+    const list = hookList();
+    const words = (h: HookInfo) =>
+      Object.fromEntries(hookColumns(list).map((c) => [c.id, cellText(c, h)]));
+    expect(words(hook())).toEqual({
+      moment: 'Before Claude uses a tool',
+      for: 'Bash',
+      where: 'Yours, in every project',
+      state: 'Runs',
+    });
+    const stop = hook({ event: 'Stop', matcher: '' });
+    expect(words(stop)['for'], 'a hook with no tool limit says so').toBe('Every time');
+    const byFor = columnGrouper(
+      hookColumns(list).find((c) => c.id === 'for')!,
+      [hook(), stop],
+    );
+    expect(byFor.order, 'grouping by it gives no nameless group').toEqual(['Bash', 'Every time']);
+  });
+
+  it('should open in session order and start each column in its most useful direction', () => {
+    expect(HOOK_SORT).toEqual({ id: 'moment', desc: false });
+    const columns = hookColumns(hookList());
+    expect(Object.fromEntries(columns.map((c) => [c.id, c.firstDir ?? 'asc']))).toEqual({
+      moment: 'asc',
+      for: 'asc',
+      where: 'asc',
+      state: 'desc',
+    });
+    expect(columns.find((c) => c.id === 'moment')!.hideable).toBe(false);
+    expect(columns.find((c) => c.id === 'state')!.filter).toBe('choice');
   });
 
   it('should sum up whose hooks there are', () => {
@@ -128,3 +221,14 @@ describe('hook words', () => {
     expect(timeoutText(hook())).toBe('Claude Code’s default');
   });
 });
+
+/** The table's groups as shown: each group's heading ("title count") and the ids under it. */
+function bands(hooks: HookInfo[]): string[][] {
+  return displayed(inMomentOrder(hooks), HOOK_GROUPERS, new Set(), (h) => h.id).reduce<string[][]>(
+    (out, i) =>
+      i.kind === 'group'
+        ? [...out, [`${i.title} ${i.count}`]]
+        : [...out.slice(0, -1), [...out[out.length - 1], i.row.id]],
+    [],
+  );
+}

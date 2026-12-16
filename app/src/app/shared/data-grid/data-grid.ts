@@ -4,6 +4,7 @@ import {
   DestroyRef,
   ElementRef,
   InjectionToken,
+  Injector,
   OnInit,
   afterNextRender,
   computed,
@@ -68,6 +69,7 @@ export class DataGrid<T extends RowData> implements OnInit {
   private readonly notify = inject(Notifier);
   private readonly storage = inject(GRID_STORAGE);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   /** Names the remembered layout; one per table. */
   readonly tableId = input.required<string>();
@@ -326,7 +328,7 @@ export class DataGrid<T extends RowData> implements OnInit {
     this.dropAt.set(null);
   }
 
-  /** Up, Down, Home and End move the selection and the focus together. */
+  /** Up, Down, Home and End ask the page to move the selection; the focus follows what the page chose. */
   protected step(event: KeyboardEvent): void {
     if (!(event.target as HTMLElement).closest('button.row')) return;
     const keys = this.keys();
@@ -342,11 +344,16 @@ export class DataGrid<T extends RowData> implements OnInit {
     if (target < 0 || !keys[target]) return;
     event.preventDefault();
     this.pick.emit(keys[target]);
-    const row = this.host.nativeElement.querySelector<HTMLElement>(
-      `[data-ref="${CSS.escape(keys[target])}"]`,
+    afterNextRender(
+      () => {
+        const row = this.host.nativeElement.querySelector<HTMLElement>(
+          `[data-ref="${CSS.escape(this.focusKey() ?? '')}"]`,
+        );
+        row?.focus();
+        row?.scrollIntoView({ block: 'nearest' });
+      },
+      { injector: this.injector },
     );
-    row?.focus();
-    row?.scrollIntoView({ block: 'nearest' });
   }
 
   /** Saves what is shown (the filters' rows, the visible columns, in their groups, folded ones too) as CSV. */
