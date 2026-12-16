@@ -9,6 +9,7 @@ so other local pages and processes can't drive it.
 """
 from __future__ import annotations
 
+import gzip
 import json
 import os
 import queue
@@ -22,6 +23,21 @@ from .api import Service
 from .protocol import Channel, invoke
 
 ALLOWED_ORIGINS = {"http://localhost:4200", "http://127.0.0.1:4200"}
+
+
+def accepts_gzip(header: str) -> bool:
+    """Whether an Accept-Encoding header allows gzip (a "gzip;q=0" entry refuses it)."""
+    for part in header.split(","):
+        name, _, params = part.strip().partition(";")
+        if name.strip().lower() == "gzip":
+            q = params.strip().lower().replace(" ", "")
+            if not q.startswith("q="):
+                return True
+            try:
+                return float(q[2:]) > 0
+            except ValueError:
+                return False
+    return False
 
 
 class BroadcastChannel(Channel):
@@ -67,9 +83,16 @@ def make_handler(service: Service, channel: BroadcastChannel, token: str):
 
         def _json(self, code: int, body: dict) -> None:
             data = json.dumps(body, default=str).encode("utf-8")
+            # Compressed when the client allows it: Avast's Web Shield resets local replies past about 255 KB,
+            # and the biggest (the skills inventory, 311 KB) is 49 KB compressed.
+            packed = accepts_gzip(self.headers.get("Accept-Encoding", ""))
+            if packed:
+                data = gzip.compress(data, 6)
             self.send_response(code)
             self._cors()
             self.send_header("Content-Type", "application/json")
+            if packed:
+                self.send_header("Content-Encoding", "gzip")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)

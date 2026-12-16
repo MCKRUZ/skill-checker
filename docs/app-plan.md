@@ -426,4 +426,7 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   Avast's Web Shield paused: 40 of 40 whole (311 KB bridge and bare replies, 1 MB bare transfers). A URL exception
   for http://127.0.0.1/* did not help (still about 5 in 10 cut, as for "localhost"), as an Avast community thread
   from 2026-11-30 also reports. No code change: the desktop app talks to the engine over stdin/stdout, which Web
-  Shield doesn't see. When a page check on the bridge comes back empty or cut, pause Web Shield and retry.
+  Shield doesn't see. Matt chose to have the bridge
+  compress its replies instead (gzip, for any client that accepts it; browsers always do): the skills inventory
+  goes from 311 KB to 49 KB. With Web Shield on: compressed 20 of 20 whole and valid against 5 of 10 cut plain;
+  the Skills page in the browser 10 of 10. A reply that compresses past about 255 KB would still be cut.
