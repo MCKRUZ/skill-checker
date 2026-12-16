@@ -32,19 +32,19 @@ class SwitchLog:
         self.backups = backups
 
     def record(self, section: str, name: str, file: Path, project: Path | None, before, after,
-               texts: list[str]) -> dict:
+               texts: list[str], batch: str | None = None) -> dict:
         return self.store.insert("switch_changes", {
             "id": new_id("sw"), "section": section, "name": name, "file": str(file),
             "project": str(project or ""), "before": before, "after": after, "source": MINE, "texts": texts,
-            "at": utc_now()})
+            "at": utc_now(), "batch": batch})
 
     def write(self, section: str, name: str, file: Path, project: Path | None, value, expect,
-              texts: list[str]) -> dict:
+              texts: list[str], batch: str | None = None) -> dict:
         try:
             switches.write(file, section, name, value, expect, self.backups / new_id("bak"))
         except (switches.SettingsError, OSError) as e:
             raise ApiError(str(e)) from e
-        return self.record(section, name, file, project, expect, value, texts)
+        return self.record(section, name, file, project, expect, value, texts, batch)
 
     def set_members(self, edits: list[dict], batch: str) -> list[dict]:
         """Tool-server switches: each edit puts `name` into the list at `keys` in `file`, or takes it out
@@ -91,12 +91,14 @@ class SwitchLog:
                 raise ApiError("Undo the later change to the same switch first.")
         for file, rows in _by_file(group):
             try:
-                if rows[0].get("keys"):
-                    switches.set_members(file, [(c["keys"], c["name"], c["before"], c["after"]) for c in rows],
+                listed = [c for c in rows if c.get("keys")]
+                if listed:
+                    switches.set_members(file, [(c["keys"], c["name"], c["before"], c["after"]) for c in listed],
                                          self.backups / new_id("bak"))
-                else:
-                    switches.write(file, rows[0]["section"], rows[0]["name"], rows[0]["before"], rows[0]["after"],
-                                   self.backups / new_id("bak"))
+                for c in rows:
+                    if not c.get("keys"):
+                        switches.write(file, c["section"], c["name"], c["before"], c["after"],
+                                       self.backups / new_id("bak"))
             except (switches.SettingsError, OSError) as e:
                 raise ApiError(str(e)) from e
             for c in rows:

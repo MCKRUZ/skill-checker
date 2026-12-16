@@ -43,9 +43,12 @@ class FakeClaude:
     def __init__(self, home: Path) -> None:
         self.home = home
         self.calls: list[tuple[list[str], Path]] = []
+        self.fail = False
 
     def __call__(self, args: list[str], cwd: Path) -> tuple[int, dict]:
         self.calls.append((args, cwd))
+        if self.fail:
+            return 1, {"outcome": "error", "message": "the stand-in was told to fail"}
         verb, plugin_id, scope = args[1], args[2], args[args.index("--scope") + 1]
         file = switches.user_file(self.home) if scope == "user" else cwd / ".claude" / switches.LOCAL
         data = json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
@@ -364,3 +367,26 @@ class SameSecondUndoTest(unittest.TestCase):
         log.undo(second["id"])
         log.undo(first["id"])
         self.assertEqual(switches.read(file), {})
+
+
+class BatchUndoTest(unittest.TestCase):
+    """A batch can hold several switches in one settings file (a profile turning two skills off); Undo puts every
+    one of them back, not only the first."""
+
+    def test_undo_puts_back_every_switch_of_a_batch_in_one_file(self) -> None:
+        from skillcheck.service.store import Store
+        from skillcheck.service.switch_log import SwitchLog
+        tmp = Path(tempfile.mkdtemp(prefix="skillcheck-batch-"))
+        self.addCleanup(remove_tree, tmp)
+        store = Store(tmp / "app.db")
+        self.addCleanup(store.close)
+        log = SwitchLog(store, tmp / "backups")
+        file = tmp / "settings.json"
+        write_json(file, {"enabledPlugins": {"p@m": True}})
+        log.write("skillOverrides", "a", file, None, "off", None, [], batch="batch_1")
+        log.write("skillOverrides", "b", file, None, "off", None, [], batch="batch_1")
+        last = log.record("enabledPlugins", "p@m", file, None, True, False, [], batch="batch_1")
+        switches.write(file, "enabledPlugins", "p@m", False, True, tmp / "bak")
+        log.undo(last["id"])
+        self.assertEqual(switches.read(file), {"enabledPlugins": {"p@m": True}})
+        self.assertEqual(store.one("SELECT COUNT(*) AS n FROM switch_changes WHERE undone_at IS NULL")["n"], 0)
