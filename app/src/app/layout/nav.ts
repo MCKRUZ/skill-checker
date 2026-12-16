@@ -26,6 +26,8 @@ export const ICONS = {
   fold: 'M15 6l-6 6 6 6M5 4v16',
   unfold: 'M9 6l6 6-6 6M19 4v16',
   chevron: 'M8 10l4 4 4-4',
+  projects: 'M3 7h6l2 2h10v10H3zM3 7V5h6l2 2',
+  overview: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
 } as const;
 
 export const NAV_GROUPS: readonly NavGroup[] = [
@@ -33,6 +35,8 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     id: 'core',
     label: 'Core',
     items: [
+      { path: '/overview', label: 'Overview', icon: ICONS.overview },
+      { path: '/projects', label: 'Projects', icon: ICONS.projects },
       { path: '/workflow', label: 'Workflow', icon: ICONS.flow },
       { path: '/discover', label: 'Find & import', icon: ICONS.find },
     ],

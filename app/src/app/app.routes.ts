@@ -1,7 +1,12 @@
 import { Routes } from '@angular/router';
 
 export const routes: Routes = [
-  { path: '', pathMatch: 'full', redirectTo: 'workflow' },
+  { path: '', pathMatch: 'full', redirectTo: 'overview' },
+  {
+    path: 'overview',
+    title: 'Overview · skillcheck',
+    loadComponent: () => import('./features/overview/overview-page').then((m) => m.OverviewPage),
+  },
   {
     path: 'workflow',
     title: 'Workflow · skillcheck',
@@ -24,6 +29,11 @@ export const routes: Routes = [
     loadComponent: () => import('./features/skills/skills-page').then((m) => m.SkillsPage),
   },
   { path: 'installed', redirectTo: 'skills' },
+  {
+    path: 'projects',
+    title: 'Projects · skillcheck',
+    loadComponent: () => import('./features/projects/projects-page').then((m) => m.ProjectsPage),
+  },
   {
     path: 'plugins',
     title: 'Plugins · skillcheck',
@@ -49,5 +59,5 @@ export const routes: Routes = [
     title: 'Settings · skillcheck',
     loadComponent: () => import('./features/settings/settings-page').then((m) => m.SettingsPage),
   },
-  { path: '**', redirectTo: 'workflow' },
+  { path: '**', redirectTo: 'overview' },
 ];

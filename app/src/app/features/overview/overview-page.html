@@ -1,0 +1,39 @@
+<div class="page">
+  <div class="page-head">
+    <div class="grow">
+      <h1>Overview</h1>
+      <p>
+        What Claude Code loads on this computer, and what skillcheck has checked.
+        @if (looks()) {
+          {{ looks() }} {{ looks() === 1 ? 'thing wants' : 'things want' }} a look.
+        }
+      </p>
+    </div>
+  </div>
+
+  <ul class="tiles">
+    @for (t of tiles(); track t.id) {
+      <li class="tile" [attr.data-area]="t.id">
+        <h2 class="title">
+          <a [routerLink]="t.path">{{ t.title }}</a>
+        </h2>
+        @if (t.slot.card; as c) {
+          <p class="figure">
+            <span class="count">{{ c.count }}</span>&ngsp;<span class="unit">{{ c.unit }}</span>
+          </p>
+          @if (c.lines.length) {
+            <ul class="lines">
+              @for (l of c.lines; track l.text) {
+                <li [class.look]="l.look">{{ l.text }}</li>
+              }
+            </ul>
+          }
+        } @else if (t.slot.error) {
+          <p class="error">Couldn’t read this: {{ t.slot.error }}</p>
+        } @else {
+          <p class="reading">Reading…</p>
+        }
+      </li>
+    }
+  </ul>
+</div>

@@ -13,6 +13,7 @@ from .diffs import diff_folders
 from .discover import search_skills_sh
 from .improve import Improver
 from .installs import Installs
+from .projects import Projects
 from .skill_inventory import SkillInventory
 from .jobs import Jobs
 from ..recipes import recipe_adapters
@@ -67,6 +68,7 @@ class Service:
         self.usage = Usage(self.store, user_home / ".claude" / "projects",
                            loaded=lambda: claude_code.find_skills(user_home), switch_source=self.switches.events)
         self.inventory = SkillInventory(self.store, self.switches, self.usage, self._latest_check, user_home)
+        self.projects = Projects(user_home, self.switches.plugins.state)
 
     def handlers(self) -> dict[str, Callable[[dict], Any]]:
         return {
@@ -77,6 +79,7 @@ class Service:
             "tools.install": self.tools_install,
             "skills.list": self.skills_list,
             "skills.inventory": lambda p: self.inventory.list(),
+            "projects.list": lambda p: self.projects.list(),
             "skills.get": self.skills_get,
             "skills.import": self.skills_import,
             "discover.search": lambda p: search_skills_sh(need(p, "query")),

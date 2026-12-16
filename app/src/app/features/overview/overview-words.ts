@@ -1,0 +1,109 @@
+import { SkillSummary } from '../../core/models';
+import { PluginInfo } from '../../core/plugin-models';
+import { ProjectList } from '../../core/project-models';
+import { ServersList } from '../../core/server-models';
+import { SkillInventory } from '../../core/skill-inventory-models';
+import { differsLine, recency } from '../projects/project-words';
+import { problems, reviewCount, tokenText } from '../servers/server-words';
+import { loadsEverywhere, offSomewhere } from '../skills/skill-words';
+
+/** One line on a card; 'look' lines are the ones that ask for attention. */
+export interface CardLine {
+  readonly text: string;
+  readonly look: boolean;
+}
+
+export interface Card {
+  readonly count: number;
+  readonly unit: string;
+  readonly lines: readonly CardLine[];
+}
+
+function plural(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+function line(text: string, look = false): CardLine {
+  return { text, look };
+}
+
+/** Lines whose count is zero are left out. */
+function some(n: number, text: string, look = false): CardLine[] {
+  return n ? [line(text, look)] : [];
+}
+
+export function skillsCard(inv: SkillInventory): Card {
+  const all = inv.skills;
+  const missing = all.filter((s) => !s.board_id).length;
+  const off = all.filter(offSomewhere).length;
+  const tokens = all.filter(loadsEverywhere).reduce((n, s) => n + s.tokens, 0);
+  return {
+    count: all.length,
+    unit: all.length === 1 ? 'skill Claude Code loads' : 'skills Claude Code loads',
+    lines: [
+      ...some(missing, `${plural(missing, 'isn’t', 'aren’t')} on the Workflow board yet`, true),
+      ...some(off, `${plural(off, 'is', 'are')} switched off somewhere`),
+      line(`About ${tokenText(tokens)} of every session`),
+    ],
+  };
+}
+
+export function boardCard(rows: readonly SkillSummary[]): Card {
+  const at = (stage: string) => rows.filter((r) => r.stage === stage).length;
+  const review = at('needs_review');
+  const blocked = at('blocked');
+  const busy = at('checking') + at('improving');
+  const unchecked = at('imported');
+  return {
+    count: rows.length,
+    unit: rows.length === 1 ? 'skill on the Workflow board' : 'skills on the Workflow board',
+    lines: [
+      ...some(review, `${plural(review, 'needs', 'need')} your review`, true),
+      ...some(blocked, `${plural(blocked, 'is', 'are')} blocked`, true),
+      ...some(busy, `${plural(busy, 'is', 'are')} being checked or improved`),
+      ...some(unchecked, `${plural(unchecked, 'hasn’t', 'haven’t')} been checked`),
+    ],
+  };
+}
+
+export function pluginsCard(plugins: readonly PluginInfo[]): Card {
+  const on = plugins.filter((p) => p.on).length;
+  const differ = plugins.filter((p) => p.differs_in.length).length;
+  return {
+    count: plugins.length,
+    unit: plugins.length === 1 ? 'plugin installed' : 'plugins installed',
+    lines: [
+      line(`${on} on, ${plugins.length - on} off`),
+      ...some(differ, `${plural(differ, 'is', 'are')} switched the other way in some projects`),
+    ],
+  };
+}
+
+export function serversCard(list: ServersList): Card {
+  const broken = new Set(problems(list.servers).map((p) => p.key)).size;
+  const review = reviewCount(list.servers);
+  return {
+    count: list.servers.length,
+    unit: list.servers.length === 1 ? 'MCP server' : 'MCP servers',
+    lines: [
+      ...some(broken, `${plural(broken, 'has', 'have')} a problem`, true),
+      ...some(review, `${plural(review, 'note', 'notes')} to review`, true),
+    ],
+  };
+}
+
+export function projectsCard(list: ProjectList, now = Date.now()): Card {
+  const recent = list.projects.filter((p) => recency(p, now) === 'recent').length;
+  const differ = list.projects.filter((p) => differsLine(p)).length;
+  return {
+    count: list.projects.length,
+    unit:
+      list.projects.length === 1
+        ? 'project Claude Code has opened'
+        : 'projects Claude Code has opened',
+    lines: [
+      line(`${recent} used in the last 30 days`),
+      ...some(differ, `${plural(differ, 'is', 'are')} set up differently from everywhere else`),
+    ],
+  };
+}

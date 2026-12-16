@@ -16,7 +16,7 @@ from .usage import Usage
 DESCRIPTION_CAP = 300   # the list stays small; the skill's own page has the whole text
 
 
-def _meta(folder: Path) -> tuple[str, str]:
+def skill_meta(folder: Path) -> tuple[str, str]:
     """The skill's name and description, as the board's import reads them (targets.load_skill)."""
     try:
         fm, _ = parse_frontmatter((folder / "SKILL.md").read_text(encoding="utf-8", errors="replace"))
@@ -51,7 +51,7 @@ class SkillInventory:
         skills = []
         for f in found:
             row = board.get(f.ref)
-            name, description = (row["name"], row["description"]) if row else _meta(f.path)
+            name, description = (row["name"], row["description"]) if row else skill_meta(f.path)
             o = f.origin
             project = Path(o["project"]) if o.get("project") else None
             plugin = plugin_states.get(o.get("plugin", "")) if o.get("via") == "plugin" else None

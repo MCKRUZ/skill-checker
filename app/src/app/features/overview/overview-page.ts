@@ -1,0 +1,106 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+  WritableSignal,
+} from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { Engine } from '../../core/engine';
+import { PluginInfo } from '../../core/plugin-models';
+import { ProjectList } from '../../core/project-models';
+import { ServersList } from '../../core/server-models';
+import { SkillInventory } from '../../core/skill-inventory-models';
+import { SkillsStore } from '../../core/skills.store';
+import {
+  Card,
+  boardCard,
+  pluginsCard,
+  projectsCard,
+  serversCard,
+  skillsCard,
+} from './overview-words';
+
+/** A card's state: still reading, read, or couldn't be read (with why). */
+type Slot = { readonly card: Card | null; readonly error: string };
+
+interface Tile {
+  readonly id: string;
+  readonly title: string;
+  readonly path: string;
+  readonly slot: Slot;
+}
+
+const READING: Slot = { card: null, error: '' };
+
+function why(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+/** The home page: one card per area, each with its count and what wants a look. Nothing is changed here. */
+@Component({
+  selector: 'sc-overview-page',
+  imports: [RouterLink],
+  templateUrl: './overview-page.html',
+  styleUrl: './overview-page.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class OverviewPage {
+  private readonly engine = inject(Engine);
+  private readonly store = inject(SkillsStore);
+
+  private readonly skills = signal<Slot>(READING);
+  private readonly plugins = signal<Slot>(READING);
+  private readonly servers = signal<Slot>(READING);
+  private readonly projects = signal<Slot>(READING);
+
+  protected readonly tiles = computed<Tile[]>(() => [
+    { id: 'skills', title: 'Skills', path: '/skills', slot: this.skills() },
+    {
+      id: 'board',
+      title: 'Workflow',
+      path: '/workflow',
+      slot: { card: boardCard(this.store.skills()), error: '' },
+    },
+    { id: 'plugins', title: 'Plugins', path: '/plugins', slot: this.plugins() },
+    { id: 'servers', title: 'MCP servers', path: '/servers', slot: this.servers() },
+    { id: 'projects', title: 'Projects', path: '/projects', slot: this.projects() },
+  ]);
+  protected readonly looks = computed(() =>
+    this.tiles().reduce((n, t) => n + (t.slot.card?.lines.filter((l) => l.look).length ?? 0), 0),
+  );
+
+  constructor() {
+    effect(() => {
+      this.store.changed();
+      void this.load();
+    });
+  }
+
+  private async load(): Promise<void> {
+    await Promise.all([
+      this.fill(this.skills, () =>
+        this.engine.call<SkillInventory>('skills.inventory').then(skillsCard),
+      ),
+      this.fill(this.plugins, () =>
+        this.engine.call<PluginInfo[]>('plugins.list').then(pluginsCard),
+      ),
+      this.fill(this.servers, () =>
+        this.engine.call<ServersList>('servers.list').then(serversCard),
+      ),
+      this.fill(this.projects, () =>
+        this.engine.call<ProjectList>('projects.list').then((l) => projectsCard(l)),
+      ),
+    ]);
+  }
+
+  private async fill(slot: WritableSignal<Slot>, read: () => Promise<Card>): Promise<void> {
+    try {
+      slot.set({ card: await read(), error: '' });
+    } catch (e) {
+      slot.set({ card: null, error: why(e) });
+    }
+  }
+}

@@ -1,0 +1,68 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { describe, expect, it } from 'vitest';
+import { Engine } from '../../core/engine';
+import { EngineEvent } from '../../core/models';
+import { project } from '../projects/project-words.spec';
+import { skill } from '../skills/skill-words.spec';
+import { OverviewPage } from './overview-page';
+import { plugin, row, server, servers } from './overview-words.spec';
+
+class FakeEngine {
+  constructor(private readonly broken = '') {}
+  on(_handler: (e: EngineEvent) => void): () => void {
+    return () => undefined;
+  }
+  call<T>(method: string): Promise<T> {
+    if (method === this.broken) return Promise.reject(new Error('the engine stopped'));
+    const replies: Record<string, unknown> = {
+      'skills.list': [row('a', 'needs_review'), row('b', 'approved')],
+      'skills.inventory': {
+        skills: [skill('a'), skill('b', { board_id: null })],
+        folder: '',
+        projects: 1,
+      },
+      'plugins.list': [plugin('a@m')],
+      'servers.list': servers([server('a')]),
+      'projects.list': { projects: [project('a', { last_used: null })], user_memory: [] },
+    };
+    return Promise.resolve((replies[method] ?? null) as T);
+  }
+}
+
+async function setup(broken = '') {
+  TestBed.configureTestingModule({
+    providers: [provideRouter([]), { provide: Engine, useValue: new FakeEngine(broken) }],
+  });
+  const fixture = TestBed.createComponent(OverviewPage);
+  await fixture.whenStable();
+  await new Promise((r) => setTimeout(r));
+  await fixture.whenStable();
+  fixture.detectChanges();
+  const el = fixture.nativeElement as HTMLElement;
+  const tile = (area: string) =>
+    el.querySelector(`[data-area="${area}"]`)!.textContent!.replace(/\s+/g, ' ').trim();
+  return { el, tile };
+}
+
+describe('OverviewPage', () => {
+  it('should show one card per area, each linking to its page', async () => {
+    const { el } = await setup();
+    const links = [...el.querySelectorAll('.tile a')].map((a) => a.getAttribute('href'));
+    expect(links).toEqual(['/skills', '/workflow', '/plugins', '/servers', '/projects']);
+  });
+
+  it('should mark what wants a look and count it in the header', async () => {
+    const { el, tile } = await setup();
+    expect(tile('skills')).toContain('1 isn’t on the Workflow board yet');
+    expect(tile('board')).toContain('1 needs your review');
+    expect(el.querySelectorAll('.lines .look').length).toBe(2);
+    expect(el.querySelector('.page-head')!.textContent).toContain('2 things want a look.');
+  });
+
+  it('should still show the other cards when one area cannot be read', async () => {
+    const { tile } = await setup('plugins.list');
+    expect(tile('plugins')).toContain('Couldn’t read this: the engine stopped');
+    expect(tile('servers')).toContain('1 MCP server');
+  });
+});

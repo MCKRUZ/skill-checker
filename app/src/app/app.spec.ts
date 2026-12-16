@@ -65,6 +65,8 @@ describe('the sidebar', () => {
     const heads = [...el().querySelectorAll('.group-head')].map((h) => h.textContent!.trim());
     expect(heads).toEqual(['Core', 'Claude Code', 'Checking']);
     expect(links()).toEqual([
+      'Overview',
+      'Projects',
       'Workflow',
       'Find & import',
       'Skills',
@@ -79,9 +81,17 @@ describe('the sidebar', () => {
     const { links, head, click } = await setup('/skills');
     await click(head('Claude Code'));
     expect(head('Claude Code').getAttribute('aria-expanded')).toBe('false');
-    expect(links()).toEqual(['Workflow', 'Find & import', 'Skills', 'Tools', 'Tool recipes']);
+    expect(links()).toEqual([
+      'Overview',
+      'Projects',
+      'Workflow',
+      'Find & import',
+      'Skills',
+      'Tools',
+      'Tool recipes',
+    ]);
     await click(head('Checking'));
-    expect(links()).toEqual(['Workflow', 'Find & import', 'Skills']);
+    expect(links()).toEqual(['Overview', 'Projects', 'Workflow', 'Find & import', 'Skills']);
   });
 
   it('should fold to icons with their names kept for screen readers, and remember it', async () => {
@@ -99,7 +109,15 @@ describe('the sidebar', () => {
   it('should open with the same groups closed as last time', async () => {
     saveNav(localStorage, { folded: false, closed: ['checking'] });
     const { links } = await setup('/skills');
-    expect(links()).toEqual(['Workflow', 'Find & import', 'Skills', 'Plugins', 'MCP servers']);
+    expect(links()).toEqual([
+      'Overview',
+      'Projects',
+      'Workflow',
+      'Find & import',
+      'Skills',
+      'Plugins',
+      'MCP servers',
+    ]);
   });
 });
 

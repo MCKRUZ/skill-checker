@@ -1,0 +1,245 @@
+/* The Skills page's layout: the page never scrolls; the table and detail panes scroll on their own. */
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  max-width: none;
+  padding-bottom: 22px;
+  box-sizing: border-box;
+}
+
+.page-head {
+  flex: none;
+  align-items: center;
+}
+
+.search {
+  width: 260px;
+}
+
+/* ------------------------------------------------------------------ split */
+.split {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 40%);
+  background: var(--surface);
+  border: 1px solid var(--ring);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.table-pane {
+  container-type: inline-size;
+  min-height: 0;
+  overflow: auto;
+  border-right: 1px solid var(--grid);
+}
+
+.detail-pane {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+table.data thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+}
+
+/* How recently each was used: a band across the table with a coloured edge, so colour isn't the only cue. */
+.group-head th {
+  padding: 14px 10px 6px 13px;
+  background: color-mix(in srgb, var(--bar) 10%, var(--surface-2));
+  box-shadow: inset 3px 0 0 var(--bar);
+  white-space: normal;
+}
+
+.group-head[data-recency='recent'] {
+  --bar: var(--good);
+  --tone: var(--good-ink);
+}
+
+.group-head[data-recency='older'] {
+  --bar: var(--accent);
+  --tone: var(--accent);
+}
+
+.group-head[data-recency='none'] {
+  --bar: var(--axis);
+  --tone: var(--ink-2);
+}
+
+tbody:first-of-type .group-head th {
+  padding-top: 8px;
+}
+
+.group-head .title,
+.group-head .count {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tone);
+}
+
+.count {
+  margin-left: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.group-head .what {
+  display: block;
+  margin-top: 2px;
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+tr.selected td {
+  background: var(--accent-soft);
+  /* Faint text inside the blue tint uses the secondary grey: the faint one is under 4.5:1 on it. */
+  --ink-3: var(--ink-2);
+}
+
+.row {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.loads,
+.folded {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.folded {
+  display: none;
+}
+
+td.quiet,
+.quiet {
+  color: var(--ink-2);
+}
+
+.none {
+  padding: 16px;
+  color: var(--ink-2);
+}
+
+/* A table pane under 520px keeps two columns: the last-used date folds under the name. */
+@container (max-width: 520px) {
+  .wide {
+    display: none;
+  }
+  .folded {
+    display: block;
+  }
+}
+
+/* ------------------------------------------------------------------ detail */
+.detail {
+  display: grid;
+  gap: 20px;
+  padding: 20px 22px 28px;
+}
+
+h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.path {
+  margin: -12px 0 0;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.when {
+  margin: -12px 0 0;
+  color: var(--ink-2);
+}
+
+section {
+  display: grid;
+  gap: 8px;
+}
+
+h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+section p {
+  margin: 0;
+}
+
+.names {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.names.columns {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  column-gap: 22px;
+}
+
+.tag {
+  margin-left: 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  padding: 0 7px;
+  border-radius: var(--radius-sm);
+  background: var(--hover);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.more {
+  font-size: 13px;
+}
+
+.facts {
+  display: grid;
+  gap: 4px 0;
+  margin: 0;
+}
+
+dt {
+  color: var(--ink-2);
+  font-size: 12px;
+  margin-top: 6px;
+}
+
+dd {
+  margin: 0;
+  display: grid;
+  gap: 2px;
+  color: var(--ink);
+}
+
+.mono {
+  font-family: var(--mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}

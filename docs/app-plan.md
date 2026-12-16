@@ -440,3 +440,16 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   remembers both between runs; a closed group still shows the page you're on. The guarded Markdown writer moved to
   wave 3, with the first page that edits such files. Checks: Angular 187 pass; build clean; browser light 1280 and
   dark 1024, open and folded: no overflow, no text under 12 px, contrast at least 4.5.
+
+- **2026-12-16: wave 2 of 8: Overview and Projects.** Projects: every project Claude Code has opened, found from its
+  own records (`~/.claude.json`, folders that still exist; home and worktrees left out), each with its own skills,
+  the skills and plugins switched differently there, the MCP servers that start there, its CLAUDE.md and settings
+  files, and when Claude Code last used it (newest session log; Claude Code deletes old logs, so 53 of 79 projects
+  read "No session logs kept", not "never used"). Skill switches match the name in a skill's own file, not its
+  folder; a plugin's skills show under the plugin. Engine `projects.list` (service/projects.py, 9 tests on FakeHome).
+  Overview is now the home page: one card each for Skills, the Workflow board, Plugins, MCP servers and Projects,
+  each with its count and what wants a look, read independently (one area failing leaves the others), the whole
+  card a link to its page. The test setup now gives jsdom a no-op scrollIntoView; before, the Skills and MCP
+  servers page tests passed but the run exited 1 on two unhandled errors. Checks: Python suite OK; Angular 25
+  files pass, exit 0; build clean; browser on the real-data copy, light 1280 and dark 1024, both pages: no
+  overflow, no text under 12 px, contrast at least 5.5.
