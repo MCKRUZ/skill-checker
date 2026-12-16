@@ -18,13 +18,13 @@ from pathlib import Path
 
 from .. import claude_code, hook_risks, plugin_details, switches
 from .protocol import ApiError
+from .settings_files import MANAGED, MANAGED_FILE, YOURS, settings_files, yours
+from .settings_files import read as _read
 from .store import Store, new_id, now
 from .switch_log import SwitchLog
 
-USER, PROJECT, LOCAL, MANAGED, PLUGIN = "user", "project", "local", "managed", "plugin"
-YOURS = (USER, PROJECT, LOCAL)
+PLUGIN = "plugin"
 SECTION = "hooks"
-MANAGED_FILE = Path(r"C:\Program Files\ClaudeCode\managed-settings.json")
 DETAIL = {"http": "url", "prompt": "prompt", "agent": "prompt"}
 EDITABLE_TYPES = {"command": "command", "prompt": "prompt"}
 MAX_TIMEOUT = 3600
@@ -45,26 +45,11 @@ class Hooks:
         self.managed_file = managed_file
 
     # ------------------------------------------------------------------ reading
-    def _settings_files(self, projects: list[Path], labels: dict) -> list[tuple[Path, str, Path | None, str]]:
-        """(file, scope, project, project name) for every settings file that can hold hooks, each file once."""
-        found: list[tuple[Path, str, Path | None, str]] = [(self.managed_file, MANAGED, None, ""),
-                                                           (switches.user_file(self.home), USER, None, "")]
-        for p in projects:
-            shared, local = switches.project_files(p)
-            found += [(shared, PROJECT, p, labels[p]), (local, LOCAL, p, labels[p])]
-        seen: set[str] = set()
-        out = []
-        for entry in found:
-            if _key(entry[0]) not in seen:
-                seen.add(_key(entry[0]))
-                out.append(entry)
-        return out
-
     def list(self) -> dict:
         projects = claude_code.projects(self.home)
         labels = claude_code.project_labels(projects)
         rows, disabled, managed_only = [], [], False
-        for file, scope, project, name in self._settings_files(projects, labels):
+        for file, scope, project, name in settings_files(self.home, self.managed_file):
             data = _read(file)
             if data.get("disableAllHooks") is True:
                 disabled.append({"file": str(file), "scope": scope, "project_name": name})
@@ -84,12 +69,8 @@ class Hooks:
 
     def _yours(self, file: str) -> tuple[Path, Path | None]:
         """The settings file a change names, if it is yours or a project's: never managed or a plugin's."""
-        projects = claude_code.projects(self.home)
-        files = self._settings_files(projects, claude_code.project_labels(projects))
-        match = next(((f, p) for f, scope, p, _ in files if scope in YOURS and _key(f) == _key(file)), None)
-        if not match:
-            raise ApiError("That isn't your settings file or one of your projects', so skillcheck won't change it.")
-        return match
+        found = yours(self.home, file, self.managed_file)
+        return found.file, found.project
 
     def _locate(self, file: str, event: str, group: int, index: int, version: str) -> tuple:
         """The settings file, its project, the event's list and the hook a change names, checked against now."""
@@ -155,17 +136,6 @@ class Hooks:
         for a in self.store.all("SELECT id FROM hooks_aside WHERE restore_change_id = ?", change_id):
             self.store.update("hooks_aside", a["id"], {"restored_at": None, "restore_change_id": None})
         return {"change_id": change_id, "text": "Undone"}
-
-
-def _key(path: str | Path) -> str:
-    return str(Path(path).resolve()).casefold()
-
-
-def _read(file: Path) -> dict:
-    try:
-        return switches.read(file)
-    except switches.SettingsError:
-        return {}
 
 
 def _event(path: Path, event: str) -> list:

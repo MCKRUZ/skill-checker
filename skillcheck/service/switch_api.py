@@ -125,8 +125,9 @@ class SwitchApi:
         change = self.store.one("SELECT * FROM switch_changes WHERE id = ?", need(p, "change_id"))
         if not change:
             raise ApiError("There is no such change to undo.")
-        if change["section"] == "hooks":    # its values may hold a secret; the Hooks page undoes its own changes
-            raise ApiError("Undo this from the Hooks page.")
+        page = {"hooks": "Hooks", "permissions": "Permissions"}.get(change["section"])
+        if page:    # its values may hold a secret; that page undoes its own changes
+            raise ApiError(f"Undo this from the {page} page.")
 
         def work(job):
             job.step(f"Putting {change['name']} back as it was in {change['file']}")

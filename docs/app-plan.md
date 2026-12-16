@@ -520,3 +520,24 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   and aren't shown. Checks: Python suite OK; Angular 31 files, 368 tests; build clean; browser light 1280 and
   dark 1024: no overflow, no text under 12 px, contrast at least 4.9; the editor was opened on a real rule and
   cancelled, nothing saved to real files.
+
+- **2026-12-16, midday: Permissions page (wave 6 of the Tool Manager features).** Every settings file with a
+  permissions section (your organization's, yours, each project's shared and local file), read live. Rules from
+  code.claude.com/docs/en/permissions, read through a summary on 2026-12-16: all files' lists apply together;
+  deny beats ask and ask beats allow wherever each is written; `mcp__server__*` is valid but other `*` allow
+  globs are skipped; an `mcp__` rule with brackets is skipped; `Agent(model:…)` works only in ask and deny;
+  `auto` and `bypassPermissions` modes don't take effect from a project's file. Each rule gets notes: any
+  command / any edit / any website without asking, commands that delete, force-push or run fetched code, a key
+  written in the rule (masked), a rule Claude Code skips, a duplicate, and an allow that a deny (or ask) at the
+  same place repeats, so it never applies. The list sends counts and only the noted rules (15 KB on real data);
+  one file's full lists come on request, the first 100 of each shown until "Show all" (the full reply was
+  858 KB, over the size Avast lets through on loopback). Rules can be added to and removed from your file and
+  your projects' through the guarded settings writer; each change can be undone here; the generic switch Undo
+  refuses these, so raw values never reach the page. Adding refuses a rule Claude Code would skip. Settings-file
+  listing moved to `service/settings_files.py`, shared with the Hooks page. Found on the way: the rule reader
+  called `mcp__github__*` "not a rule" (8 real false alarms); fixed with a test first. Overview gained a
+  Permissions card, and tile counts now show thousands commas. Real data (read only): 34 files, 1,111 allow,
+  42 ask, 5,915 deny rules; 2 `*` allow rules that do nothing, 3 allows a deny repeats, 2 risky commands.
+  Checks: Python 400 tests OK; Angular 33 files, 408 tests; build clean; browser light 1280 and dark 1024: no
+  overflow, no text under 12 px, contrast at least 4.9 once colours settle; showing all 1,246 rules of the
+  biggest file works. Nothing was added or removed in real files.

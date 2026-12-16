@@ -6,6 +6,7 @@ import { EngineEvent } from '../../core/models';
 import { hook, hookList } from '../hooks/hook-words.spec';
 import { memory } from '../memory/memory-words.spec';
 import { part } from '../parts/part-words.spec';
+import { permissionList } from '../permissions/permission-words.spec';
 import { project } from '../projects/project-words.spec';
 import { skill } from '../skills/skill-words.spec';
 import { OverviewPage } from './overview-page';
@@ -29,6 +30,7 @@ class FakeEngine {
       'servers.list': servers([server('a')]),
       'hooks.list': hookList({ hooks: [hook()] }),
       'memory.list': { items: [memory()], aside: [], folder: '' },
+      'permissions.list': permissionList(),
       'projects.list': { projects: [project('a', { last_used: null })], user_memory: [] },
       'parts.list': { items: [part('planner'), part('', { problems: ['It has no name'] })], aside: [], folder: '' },
     };
@@ -62,6 +64,7 @@ describe('OverviewPage', () => {
       '/commands',
       '/hooks',
       '/memory',
+      '/permissions',
       '/plugins',
       '/servers',
       '/projects',

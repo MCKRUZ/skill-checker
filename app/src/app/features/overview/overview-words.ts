@@ -1,5 +1,6 @@
 import { HookList } from '../../core/hook-models';
 import { MemoryList } from '../../core/memory-models';
+import { PermissionList } from '../../core/permission-models';
 import { SkillSummary } from '../../core/models';
 import { PartList } from '../../core/part-models';
 import { PluginInfo } from '../../core/plugin-models';
@@ -143,6 +144,26 @@ export function hooksCard(list: HookList): Card {
       ...some(broken, `${plural(broken, 'has', 'have')} a problem`, true),
       ...some(review, `${plural(review, 'is', 'are')} worth a look`),
       ...some(list.aside.length, `${list.aside.length} turned off by skillcheck`),
+    ],
+  };
+}
+
+/** Permission rules: how many, which do nothing (looks), which are worth a look. */
+export function permissionsCard(list: PermissionList): Card {
+  const notes = list.files.flatMap((f) => [...f.flagged.flatMap((r) => r.notes), ...f.mode_notes]);
+  const broken = list.files.reduce(
+    (n, f) => n + f.flagged.filter((r) => r.notes.some((x) => x.level === 'problem')).length,
+    0,
+  );
+  const review = notes.filter((x) => x.level === 'review').length;
+  const rules = list.files.reduce((n, f) => n + f.counts.allow + f.counts.ask + f.counts.deny, 0);
+  return {
+    count: rules,
+    unit: rules === 1 ? 'permission rule' : 'permission rules',
+    lines: [
+      ...some(broken, `${plural(broken, 'rule does', 'rules do')} nothing`, true),
+      ...some(review, `${review} worth a look`),
+      line(`In ${list.files.length} settings ${list.files.length === 1 ? 'file' : 'files'}`),
     ],
   };
 }

@@ -1,0 +1,253 @@
+<div class="page">
+  <div class="page-head">
+    <div class="grow">
+      <h1>Permissions</h1>
+      <p>
+        What Claude may do without asking, what it must ask about, and what it may never do.
+        @if (list()) {
+          {{ headline() }}
+        } @else {
+          Reading them…
+        }
+      </p>
+    </div>
+    <input
+      type="search"
+      class="search"
+      placeholder="Search settings files"
+      aria-label="Search settings files by project, mode or a rule worth a look"
+      [value]="text()"
+      (input)="text.set($any($event.target).value)"
+    />
+  </div>
+
+  <div class="undo-bar" role="status">
+    @if (done(); as d) {
+      <span>{{ d.text }}</span>
+      <button
+        class="btn small"
+        type="button"
+        [attr.aria-disabled]="busy() || null"
+        (click)="undo(d.changeId)"
+      >
+        Undo
+      </button>
+    }
+  </div>
+
+  @if (list(); as l) {
+    @if (!l.files.length) {
+      <div class="card empty">
+        No permission rules yet. Claude Code reads them from your settings and each project’s
+        settings.
+      </div>
+    } @else {
+      <div class="split">
+        <div class="table-pane">
+          <table class="data">
+            <thead>
+              <tr>
+                <th scope="col">Settings file</th>
+                <th scope="col" class="num wide">Allowed</th>
+                <th scope="col" class="num wide">Asks</th>
+                <th scope="col" class="num wide">Never</th>
+              </tr>
+            </thead>
+            @for (sec of sections(); track sec.scope) {
+              <tbody (keydown)="step($event)">
+                <tr class="group-head" [attr.data-scope]="sec.scope">
+                  <th colspan="4" scope="rowgroup">
+                    <span class="title">{{ sec.title }}</span>
+                    <span class="count">{{ sec.items.length }}</span>
+                    <span class="what">{{ sec.text }}</span>
+                  </th>
+                </tr>
+                @for (f of sec.items; track f.file) {
+                  @let isSelected = f.file === selected()?.file;
+                  @let s = stateOf(f);
+                  <tr [class.selected]="isSelected">
+                    <td>
+                      <button
+                        type="button"
+                        class="row"
+                        [attr.data-ref]="f.file"
+                        [attr.tabindex]="isSelected ? 0 : -1"
+                        [attr.aria-current]="isSelected ? 'true' : null"
+                        (click)="choose(f.file)"
+                      >
+                        {{ fileName(f) }}
+                      </button>
+                      @if (s.text) {
+                        <span class="about" [attr.data-tone]="s.tone">{{ s.text }}</span>
+                      }
+                      <span class="folded">
+                        {{ f.counts.allow }} allowed · {{ f.counts.ask }} ask ·
+                        {{ f.counts.deny }} never
+                      </span>
+                    </td>
+                    <td class="num wide">{{ f.counts.allow.toLocaleString('en-US') }}</td>
+                    <td class="num wide">{{ f.counts.ask.toLocaleString('en-US') }}</td>
+                    <td class="num wide">{{ f.counts.deny.toLocaleString('en-US') }}</td>
+                  </tr>
+                }
+              </tbody>
+            }
+          </table>
+          @if (!sections().length) {
+            <p class="none">No settings file matches “{{ text() }}”.</p>
+          }
+          @if (l.recent.length) {
+            <section class="aside" aria-labelledby="recent-title">
+              <h2 id="recent-title">
+                Changed here <span class="count">{{ l.recent.length }}</span>
+              </h2>
+              <ul>
+                @for (c of l.recent; track c.change_id) {
+                  <li>
+                    <span class="mono clip">{{ c.text }}</span>
+                    <time class="quiet small" [attr.datetime]="c.at">{{ c.at | ago }}</time>
+                    <button
+                      class="btn small"
+                      type="button"
+                      [attr.aria-disabled]="busy() || null"
+                      (click)="undo(c.change_id)"
+                    >
+                      Undo
+                    </button>
+                  </li>
+                }
+              </ul>
+            </section>
+          }
+          <p class="quiet footnote">
+            Claude Code uses every file’s rules together. A “never” rule wins over the others, and
+            “asks first” wins over “allowed”, wherever each is written.
+          </p>
+        </div>
+
+        <aside class="detail-pane" aria-label="The selected settings file">
+          @if (selected(); as f) {
+            <div class="detail">
+              <h2>{{ fileName(f) }}</h2>
+              <p class="where mono">{{ f.file }}</p>
+              @if (f.default_mode) {
+                <p>
+                  Starts in <span class="mono">{{ f.default_mode }}</span> mode:
+                  {{ modeText(f.default_mode) }}.
+                </p>
+              }
+              @for (n of f.mode_notes; track n.code) {
+                <p class="note">{{ n.text }}</p>
+              }
+              @if (f.directories.length) {
+                <dl class="facts">
+                  <dt>Folders it may also use</dt>
+                  @for (d of f.directories; track d) {
+                    <dd class="mono">{{ d }}</dd>
+                  }
+                </dl>
+              }
+              @if (f.other.length) {
+                <p class="quiet">
+                  Also sets: <span class="mono">{{ f.other.join(', ') }}</span>
+                </p>
+              }
+
+              @if (shown(); as d) {
+                @if (d.editable) {
+                  <form class="add" (submit)="$event.preventDefault(); add(d)">
+                    <label class="editor-label" for="new-rule">Add a rule</label>
+                    <div class="add-row">
+                      <select
+                        aria-label="Which list"
+                        [value]="newList()"
+                        (change)="newList.set($any($event.target).value)"
+                      >
+                        @for (k of LISTS; track k) {
+                          <option [value]="k">{{ LIST_WORDS[k].title }}</option>
+                        }
+                      </select>
+                      <input
+                        id="new-rule"
+                        class="mono"
+                        placeholder="Bash(npm test)"
+                        spellcheck="false"
+                        aria-describedby="new-rule-hint"
+                        [value]="newRule()"
+                        (input)="newRule.set($any($event.target).value)"
+                      />
+                      <button class="btn" type="submit" [disabled]="busy()">Add</button>
+                    </div>
+                    <p id="new-rule-hint" class="quiet hint">
+                      A tool, or a tool and what it applies to: Bash(git status:*), Read(src/**),
+                      WebFetch(domain:example.com), mcp__github.
+                    </p>
+                    @if (addError()) {
+                      <p class="problem" role="alert">{{ addError() }}</p>
+                    }
+                  </form>
+                } @else {
+                  <p class="quiet">Set by your organization, so it’s only shown here.</p>
+                }
+
+                <input
+                  type="search"
+                  class="filter"
+                  placeholder="Filter rules"
+                  aria-label="Filter this file’s rules"
+                  [value]="filter()"
+                  (input)="filter.set($any($event.target).value)"
+                />
+
+                @for (k of LISTS; track k) {
+                  @let n = matching(d, k);
+                  <section class="rules" [attr.data-list]="k" [attr.aria-labelledby]="'list-' + k">
+                    <h3 [id]="'list-' + k">
+                      {{ LIST_WORDS[k].title }}
+                      <span class="count">{{ n.toLocaleString('en-US') }}</span>
+                    </h3>
+                    <p class="quiet">{{ LIST_WORDS[k].text }}</p>
+                    @if (n) {
+                      <ul>
+                        @for (r of rules(d, k); track r.index) {
+                          <li>
+                            <span class="mono rule">{{ r.rule }}</span>
+                            @if (d.editable) {
+                              <button
+                                class="btn small"
+                                type="button"
+                                [attr.aria-label]="'Remove ' + r.rule"
+                                [attr.aria-disabled]="busy() || null"
+                                (click)="remove(d, k, r)"
+                              >
+                                Remove
+                              </button>
+                            }
+                            @for (note of r.notes; track note.code) {
+                              <span class="rule-note" [class.problem]="note.level === 'problem'">{{
+                                note.text
+                              }}</span>
+                            }
+                          </li>
+                        }
+                      </ul>
+                      @if (n > rules(d, k).length) {
+                        <button class="btn small more" type="button" (click)="expand(k)">
+                          Show all {{ count(n, 'rule', 'rules') }}
+                        </button>
+                      }
+                    } @else if (filter()) {
+                      <p class="quiet">None match “{{ filter() }}”.</p>
+                    }
+                  </section>
+                }
+              } @else {
+                <p class="quiet">Reading its rules…</p>
+              }
+            </div>
+          }
+        </aside>
+      </div>
+    }
+  }
+</div>

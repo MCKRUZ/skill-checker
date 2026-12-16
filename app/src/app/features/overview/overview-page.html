@@ -19,7 +19,7 @@
         </h2>
         @if (t.slot.card; as c) {
           <p class="figure">
-            <span class="count">{{ c.count }}</span>&ngsp;<span class="unit">{{ c.unit }}</span>
+            <span class="count">{{ c.count.toLocaleString('en-US') }}</span>&ngsp;<span class="unit">{{ c.unit }}</span>
           </p>
           @if (c.lines.length) {
             <ul class="lines">

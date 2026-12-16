@@ -17,6 +17,7 @@ from .file_changes import FileChanges
 from .hooks import Hooks
 from .memory import Memory
 from .parts import Parts
+from .permissions import Permissions
 from .projects import Projects
 from .skill_inventory import SkillInventory
 from .jobs import Jobs
@@ -82,6 +83,7 @@ class Service:
         self.parts = Parts(user_home, self.switches.plugins.state, files)
         self.memory = Memory(user_home, files)
         self.hooks = Hooks(self.store, user_home, self.switches.plugins.state, self.switches.log)
+        self.permissions = Permissions(self.store, user_home, self.switches.log)
 
     def handlers(self) -> dict[str, Callable[[dict], Any]]:
         return {
@@ -109,6 +111,12 @@ class Service:
             "hooks.put_back": lambda p: self.hooks.put_back(need(p, "aside_id")),
             "hooks.edit": lambda p: self.hooks.edit(*_hook_ref(p), need(p, "changes", dict)),
             "hooks.undo": lambda p: self.hooks.undo(need(p, "change_id")),
+            "permissions.list": lambda p: self.permissions.list(),
+            "permissions.get": lambda p: self.permissions.get(need(p, "file")),
+            "permissions.add": lambda p: self.permissions.add(need(p, "file"), need(p, "list"), need(p, "rule")),
+            "permissions.remove": lambda p: self.permissions.remove(need(p, "file"), need(p, "list"),
+                                                                    need(p, "index", int), need(p, "version")),
+            "permissions.undo": lambda p: self.permissions.undo(need(p, "change_id")),
             "skills.get": self.skills_get,
             "skills.import": self.skills_import,
             "discover.search": lambda p: search_skills_sh(need(p, "query")),

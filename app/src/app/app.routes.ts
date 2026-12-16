@@ -52,6 +52,12 @@ export const routes: Routes = [
     loadComponent: () => import('./features/memory/memory-page').then((m) => m.MemoryPage),
   },
   {
+    path: 'permissions',
+    title: 'Permissions · skillcheck',
+    loadComponent: () =>
+      import('./features/permissions/permissions-page').then((m) => m.PermissionsPage),
+  },
+  {
     path: 'projects',
     title: 'Projects · skillcheck',
     loadComponent: () => import('./features/projects/projects-page').then((m) => m.ProjectsPage),

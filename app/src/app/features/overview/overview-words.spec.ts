@@ -4,11 +4,12 @@ import { PluginInfo } from '../../core/plugin-models';
 import { Server, ServersList } from '../../core/server-models';
 import { hook, hookList } from '../hooks/hook-words.spec';
 import { memory } from '../memory/memory-words.spec';
+import { permissionList, rule, summary } from '../permissions/permission-words.spec';
 import { KIND_WORDS } from '../parts/part-words';
 import { part } from '../parts/part-words.spec';
 import { project } from '../projects/project-words.spec';
 import { skill } from '../skills/skill-words.spec';
-import { boardCard, hooksCard, memoryCard, partsCard, pluginsCard, projectsCard, serversCard, skillsCard } from './overview-words';
+import { boardCard, hooksCard, memoryCard, partsCard, permissionsCard, pluginsCard, projectsCard, serversCard, skillsCard } from './overview-words';
 
 export function row(id: string, stage: Stage): SkillSummary {
   return {
@@ -273,6 +274,33 @@ describe('memoryCard', () => {
     expect(card.lines).toEqual([
       { text: '1 has a problem', look: true },
       { text: '1 is left out by a setting', look: false },
+    ]);
+  });
+});
+
+describe('permissionsCard', () => {
+  it('should count every rule, ask a look at rules that do nothing and mention the rest', () => {
+    const note = (level: 'problem' | 'review') => ({ level, code: 'x', text: 'x' });
+    const card = permissionsCard(
+      permissionList({
+        files: [
+          summary({
+            counts: { allow: 1000, ask: 1, deny: 10 },
+            flagged: [
+              { ...rule(), list: 'allow', notes: [note('problem')] },
+              { ...rule(), list: 'allow', notes: [note('review')] },
+            ],
+          }),
+          summary({ scope: 'local', counts: { allow: 0, ask: 0, deny: 3 }, mode_notes: [note('review')] }),
+        ],
+      }),
+    );
+    expect(card.count).toBe(1014);
+    expect(card.unit).toBe('permission rules');
+    expect(card.lines).toEqual([
+      { text: '1 rule does nothing', look: true },
+      { text: '2 worth a look', look: false },
+      { text: 'In 2 settings files', look: false },
     ]);
   });
 });

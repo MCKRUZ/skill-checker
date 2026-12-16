@@ -32,6 +32,7 @@ export const ICONS = {
   commands: 'M4 5h16v14H4zM8 10l2.5 2L8 14M13 14h3',
   hooks: 'M13 3L5 14h6l-1 7 8-11h-6z',
   memory: 'M6 4h10a2 2 0 0 1 2 2v14H8a2 2 0 0 1-2-2zM6 18a2 2 0 0 1 2-2h10M10 8h5',
+  permissions: 'M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6zM9 12l2 2 4-4',
 } as const;
 
 export const NAV_GROUPS: readonly NavGroup[] = [
@@ -54,6 +55,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { path: '/commands', label: 'Commands', icon: ICONS.commands },
       { path: '/hooks', label: 'Hooks', icon: ICONS.hooks },
       { path: '/memory', label: 'Memory & rules', icon: ICONS.memory },
+      { path: '/permissions', label: 'Permissions', icon: ICONS.permissions },
       { path: '/plugins', label: 'Plugins', icon: ICONS.plugins },
       { path: '/servers', label: 'MCP servers', icon: ICONS.servers },
     ],
