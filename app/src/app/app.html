@@ -1,4 +1,4 @@
-<div class="shell" [class.with-activity]="showActivity()">
+<div class="shell" [class.with-activity]="showActivity()" [class.folded]="folded()">
   <nav class="side" aria-label="Main">
     <div class="brand">
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
@@ -12,27 +12,55 @@
           stroke-linejoin="round"
         />
       </svg>
-      <span>skillcheck</span>
+      @if (!folded()) {
+        <span>skillcheck</span>
+      }
     </div>
-    @for (item of nav; track item.path) {
-      <a [routerLink]="item.path" routerLinkActive="on" class="nav">
-        <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
-          <path
-            [attr.d]="item.icon"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.7"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-        <span>{{ item.label }}</span>
-        @if (item.path === '/workflow' && skills.skills().length) {
-          <span class="count">{{ skills.skills().length }}</span>
-        }
-      </a>
-    }
+    <div class="groups">
+      @for (group of groups; track group.id) {
+        <div class="group">
+          @if (!folded()) {
+            <button
+              class="group-head"
+              (click)="toggleGroup(group.id)"
+              [attr.aria-expanded]="isOpen(group.id)"
+            >
+              <span>{{ group.label }}</span>
+              <svg class="chevron" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                <path [attr.d]="icons.chevron" fill="none" stroke="currentColor" stroke-width="2" />
+              </svg>
+            </button>
+          }
+          @for (item of group.items; track item.path) {
+            @if (shows(group.id, item.path)) {
+              <ng-container *ngTemplateOutlet="link; context: { $implicit: item }" />
+            }
+          }
+        </div>
+      }
+    </div>
     <div class="spacer"></div>
+    <ng-container *ngTemplateOutlet="link; context: { $implicit: settingsItem }" />
+    <button
+      class="nav"
+      (click)="toggleFolded()"
+      [attr.aria-label]="folded() ? 'Show the menu labels' : 'Fold the menu to icons'"
+      [attr.title]="folded() ? 'Show the menu labels' : 'Fold the menu to icons'"
+    >
+      <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+        <path
+          [attr.d]="folded() ? icons.unfold : icons.fold"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+      @if (!folded()) {
+        <span>Fold menu</span>
+      }
+    </button>
     <button
       class="nav activity-toggle"
       (click)="showActivity.set(!showActivity())"
@@ -40,28 +68,57 @@
     >
       @if (runningCount()) {
         <span class="spinner" aria-hidden="true"></span>
-        <span>{{ runningCount() }} running</span>
+        <span [class.sr-only]="folded()">{{ runningCount() }} running</span>
       } @else {
         <span class="dot idle" aria-hidden="true"></span>
-        <span>Activity</span>
+        <span [class.sr-only]="folded()">Activity</span>
       }
     </button>
     <div class="engine" [class]="engine.state()">
       <span class="dot" aria-hidden="true"></span>
       @switch (engine.state()) {
         @case ('up') {
-          <span>Engine ready</span>
+          <span [class.sr-only]="folded()">Engine ready</span>
         }
         @case ('connecting') {
-          <span>Starting engine…</span>
+          <span [class.sr-only]="folded()">Starting engine…</span>
         }
         @case ('down') {
-          <span>Engine stopped</span>
-          <button class="btn small" (click)="restart()">Restart</button>
+          <span [class.sr-only]="folded()">Engine stopped</span>
+          @if (!folded()) {
+            <button class="btn small" (click)="restart()">Restart</button>
+          }
         }
       }
     </div>
   </nav>
+
+  <ng-template #link let-item>
+    <a
+      [routerLink]="item.path"
+      routerLinkActive="on"
+      class="nav"
+      [attr.aria-label]="folded() ? item.label : null"
+      [attr.title]="folded() ? item.label : null"
+    >
+      <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+        <path
+          [attr.d]="item.icon"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+      @if (!folded()) {
+        <span>{{ item.label }}</span>
+        @if (item.path === '/workflow' && skills.skills().length) {
+          <span class="count">{{ skills.skills().length }}</span>
+        }
+      }
+    </a>
+  </ng-template>
 
   <main>
     @if (engine.state() === 'down') {

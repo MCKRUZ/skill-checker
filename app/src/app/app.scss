@@ -13,6 +13,14 @@
   grid-template-columns: 216px minmax(0, 1fr) auto;
 }
 
+.shell.folded {
+  grid-template-columns: 58px minmax(0, 1fr);
+}
+
+.shell.folded.with-activity {
+  grid-template-columns: 58px minmax(0, 1fr) auto;
+}
+
 .side {
   display: flex;
   flex-direction: column;
@@ -21,6 +29,68 @@
   background: var(--surface-2);
   border-right: 1px solid var(--ring);
   min-height: 0;
+  overflow-y: auto;
+}
+
+.folded .side {
+  padding: 14px 8px;
+}
+
+.folded .brand {
+  padding: 4px 6px 16px;
+}
+
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Folded to icons, the groups are told apart by a thin rule instead of their names. */
+.folded .group + .group {
+  padding-top: 10px;
+  border-top: 1px solid var(--grid);
+}
+
+.group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+}
+
+.group-head:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+
+.chevron {
+  transition: transform 0.15s ease;
+}
+
+.group-head[aria-expanded='false'] .chevron {
+  transform: rotate(-90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron {
+    transition: none;
+  }
 }
 
 .brand {
@@ -49,6 +119,11 @@
   width: 100%;
 }
 
+.folded .nav {
+  justify-content: center;
+  padding: 8px 0;
+}
+
 .nav:hover {
   background: var(--hover);
   color: var(--ink);
@@ -71,6 +146,11 @@
 
 .spacer {
   flex: 1;
+}
+
+.folded .engine {
+  justify-content: center;
+  padding: 8px 0 2px;
 }
 
 .engine {

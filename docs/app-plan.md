@@ -430,3 +430,13 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   compress its replies instead (gzip, for any client that accepts it; browsers always do): the skills inventory
   goes from 311 KB to 49 KB. With Web Shield on: compressed 20 of 20 whole and valid against 5 of 10 cut plain;
   the Skills page in the browser 10 of 10. A reply that compresses past about 255 KB would still be cut.
+
+- **2026-12-16: the tool manager's sections, wave 1 of 8: a grouped sidebar.** Matt sent Claude Code Tool Manager's
+  sidebar (the repo reviewed on 2026-12-14) and asked for its functionality. Plan, approved: Overview, Projects,
+  Agents, Commands, Hooks, Memory & rules, Permissions, Profiles and a Usage area (sessions, activity, project
+  comparison, cost at API prices), built in eight waves on skillcheck's own rules (live files, guarded writes, Undo).
+  Left out by Matt's choice: Containers (Docker) and Status Line. Wave 1: the sidebar is in named groups (Core,
+  Claude Code, Checking) that open and close, folds to icons (names kept for screen readers and as tooltips), and
+  remembers both between runs; a closed group still shows the page you're on. The guarded Markdown writer moved to
+  wave 3, with the first page that edits such files. Checks: Angular 187 pass; build clean; browser light 1280 and
+  dark 1024, open and folded: no overflow, no text under 12 px, contrast at least 4.5.

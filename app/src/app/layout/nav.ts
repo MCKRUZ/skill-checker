@@ -1,0 +1,100 @@
+/** The sidebar's pages, in groups, and how its folded state is remembered between runs. */
+
+export interface NavItem {
+  readonly path: string;
+  readonly label: string;
+  readonly icon: string;
+}
+
+export interface NavGroup {
+  readonly id: string;
+  readonly label: string;
+  readonly items: readonly NavItem[];
+}
+
+/** Icon paths (24x24, stroke). */
+export const ICONS = {
+  flow: 'M4 6h5v5H4zM15 13h5v5h-5zM9 8.5h3.5a2 2 0 0 1 2 2V13',
+  find: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
+  tools: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17v3h3l5.3-5.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z',
+  skills: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+  settings:
+    'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM4 12h2M18 12h2M12 4v2M12 18v2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4',
+  recipes: 'M6 4h9l3 3v13H6zM9 10h6M9 14h6M9 18h3',
+  plugins: 'M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3',
+  servers: 'M4 4h16v7H4zM4 13h16v7H4zM8 7.5h1M8 16.5h1',
+  fold: 'M15 6l-6 6 6 6M5 4v16',
+  unfold: 'M9 6l6 6-6 6M19 4v16',
+  chevron: 'M8 10l4 4 4-4',
+} as const;
+
+export const NAV_GROUPS: readonly NavGroup[] = [
+  {
+    id: 'core',
+    label: 'Core',
+    items: [
+      { path: '/workflow', label: 'Workflow', icon: ICONS.flow },
+      { path: '/discover', label: 'Find & import', icon: ICONS.find },
+    ],
+  },
+  {
+    id: 'claude',
+    label: 'Claude Code',
+    items: [
+      { path: '/skills', label: 'Skills', icon: ICONS.skills },
+      { path: '/plugins', label: 'Plugins', icon: ICONS.plugins },
+      { path: '/servers', label: 'MCP servers', icon: ICONS.servers },
+    ],
+  },
+  {
+    id: 'checking',
+    label: 'Checking',
+    items: [
+      { path: '/tools', label: 'Tools', icon: ICONS.tools },
+      { path: '/recipes', label: 'Tool recipes', icon: ICONS.recipes },
+    ],
+  },
+];
+
+export const SETTINGS_ITEM: NavItem = {
+  path: '/settings',
+  label: 'Settings',
+  icon: ICONS.settings,
+};
+
+/** What the sidebar remembers: whether it is folded to icons, and which groups are closed. */
+export interface NavMemory {
+  readonly folded: boolean;
+  readonly closed: readonly string[];
+}
+
+const KEY = 'skillcheck.nav';
+
+/** The remembered state; a missing or unreadable record means everything open. */
+export function loadNav(storage: Pick<Storage, 'getItem'> | null): NavMemory {
+  const none: NavMemory = { folded: false, closed: [] };
+  try {
+    const raw = storage?.getItem(KEY);
+    if (!raw) return none;
+    const data = JSON.parse(raw) as Partial<NavMemory>;
+    return {
+      folded: data.folded === true,
+      closed: Array.isArray(data.closed) ? data.closed.filter((c) => typeof c === 'string') : [],
+    };
+  } catch {
+    return none;
+  }
+}
+
+export function saveNav(storage: Pick<Storage, 'setItem'> | null, memory: NavMemory): void {
+  try {
+    storage?.setItem(KEY, JSON.stringify(memory));
+  } catch {
+    // Storage full or blocked: the sidebar still works, it just won't remember.
+  }
+}
+
+/** The closed groups after opening or closing one. */
+export function toggled(closed: readonly string[], id: string): readonly string[] {
+  return closed.includes(id) ? closed.filter((c) => c !== id) : [...closed, id];
+}
