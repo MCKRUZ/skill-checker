@@ -14,6 +14,7 @@ from .discover import search_skills_sh
 from .improve import Improver
 from .installs import Installs
 from .file_changes import FileChanges
+from .hooks import Hooks
 from .parts import Parts
 from .projects import Projects
 from .skill_inventory import SkillInventory
@@ -41,6 +42,11 @@ def need(params: dict, key: str, kind: type = str) -> Any:
     if not isinstance(value, kind) or (kind is str and not value.strip()):
         raise ApiError(f"Missing or invalid '{key}'")
     return value
+
+
+def _hook_ref(p: dict) -> tuple[str, str, int, int, str]:
+    """Which hook a change is about: its file, event, place in the event's list, and the version the page saw."""
+    return need(p, "file"), need(p, "event"), need(p, "group", int), need(p, "index", int), need(p, "version")
 
 
 class Service:
@@ -72,6 +78,7 @@ class Service:
         self.inventory = SkillInventory(self.store, self.switches, self.usage, self._latest_check, user_home)
         self.projects = Projects(user_home, self.switches.plugins.state)
         self.parts = Parts(user_home, self.switches.plugins.state, FileChanges(self.store, self.home))
+        self.hooks = Hooks(self.store, user_home, self.switches.plugins.state, self.switches.log)
 
     def handlers(self) -> dict[str, Callable[[dict], Any]]:
         return {
@@ -89,6 +96,11 @@ class Service:
                                                     need(p, "version")),
             "parts.aside": lambda p: self.parts.set_aside(p.get("kind"), need(p, "file"), need(p, "version")),
             "parts.undo": lambda p: self.parts.changes.undo(need(p, "change_id")),
+            "hooks.list": lambda p: self.hooks.list(),
+            "hooks.turn_off": lambda p: self.hooks.turn_off(*_hook_ref(p)),
+            "hooks.put_back": lambda p: self.hooks.put_back(need(p, "aside_id")),
+            "hooks.edit": lambda p: self.hooks.edit(*_hook_ref(p), need(p, "changes", dict)),
+            "hooks.undo": lambda p: self.hooks.undo(need(p, "change_id")),
             "skills.get": self.skills_get,
             "skills.import": self.skills_import,
             "discover.search": lambda p: search_skills_sh(need(p, "query")),

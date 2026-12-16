@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { SkillSummary, Stage } from '../../core/models';
 import { PluginInfo } from '../../core/plugin-models';
 import { Server, ServersList } from '../../core/server-models';
+import { hook, hookList } from '../hooks/hook-words.spec';
 import { KIND_WORDS } from '../parts/part-words';
 import { part } from '../parts/part-words.spec';
 import { project } from '../projects/project-words.spec';
 import { skill } from '../skills/skill-words.spec';
-import { boardCard, partsCard, pluginsCard, projectsCard, serversCard, skillsCard } from './overview-words';
+import { boardCard, hooksCard, partsCard, pluginsCard, projectsCard, serversCard, skillsCard } from './overview-words';
 
 export function row(id: string, stage: Stage): SkillSummary {
   return {
@@ -232,5 +233,29 @@ describe('partsCard', () => {
       '1 is replaced by another with its name',
       '1 set aside',
     ]);
+  });
+});
+
+describe('hooksCard', () => {
+  const problem = { level: 'problem' as const, code: 'missing_script', text: 'x' };
+  const review = { level: 'review' as const, code: 'every_tool', text: 'y' };
+
+  it('should count hooks, ask a look at problems and only mention notes worth a look', () => {
+    const card = hooksCard(
+      hookList({ hooks: [hook(), hook({ notes: [problem, review] }), hook({ notes: [review] })] }),
+    );
+    expect(card.count).toBe(3);
+    expect(card.unit).toBe('hooks');
+    expect(card.lines).toEqual([
+      { text: '1 has a problem', look: true },
+      { text: '1 is worth a look', look: false },
+    ]);
+  });
+
+  it('should say when a setting switches every hook off', () => {
+    const off = hookList({ hooks: [hook()], disabled_by: [{ file: 'f', scope: 'user', project_name: '' }] });
+    expect(hooksCard(off).lines[0]).toEqual({ text: 'None run: a setting switches every hook off', look: true });
+    const oneProject = hookList({ disabled_by: [{ file: 'f', scope: 'local', project_name: 'api' }] });
+    expect(hooksCard(oneProject).lines).toEqual([]);
   });
 });

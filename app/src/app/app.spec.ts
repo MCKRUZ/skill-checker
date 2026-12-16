@@ -72,6 +72,7 @@ describe('the sidebar', () => {
       'Skills',
       'Agents',
       'Commands',
+      'Hooks',
       'Plugins',
       'MCP servers',
       'Tools',
@@ -119,6 +120,7 @@ describe('the sidebar', () => {
       'Skills',
       'Agents',
       'Commands',
+      'Hooks',
       'Plugins',
       'MCP servers',
     ]);

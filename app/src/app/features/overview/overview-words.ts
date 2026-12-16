@@ -1,3 +1,4 @@
+import { HookList } from '../../core/hook-models';
 import { SkillSummary } from '../../core/models';
 import { PartList } from '../../core/part-models';
 import { PluginInfo } from '../../core/plugin-models';
@@ -122,6 +123,25 @@ export function partsCard(list: PartList, words: KindWords): Card {
       ...some(broken, `${plural(broken, 'has', 'have')} a problem`, true),
       ...some(replaced, `${plural(replaced, 'is', 'are')} replaced by another with its name`),
       ...some(list.aside.length, `${list.aside.length} set aside`),
+    ],
+  };
+}
+
+/** Hooks: how many there are, which have a problem (looks), which are worth a look, and whether all are off. */
+export function hooksCard(list: HookList): Card {
+  const broken = list.hooks.filter((h) => h.notes.some((n) => n.level === 'problem')).length;
+  const review = list.hooks.filter(
+    (h) => h.notes.length && !h.notes.some((n) => n.level === 'problem'),
+  ).length;
+  const allOff = list.managed_only || list.disabled_by.some((d) => d.scope === 'user');
+  return {
+    count: list.hooks.length,
+    unit: list.hooks.length === 1 ? 'hook' : 'hooks',
+    lines: [
+      ...(allOff ? [line('None run: a setting switches every hook off', true)] : []),
+      ...some(broken, `${plural(broken, 'has', 'have')} a problem`, true),
+      ...some(review, `${plural(review, 'is', 'are')} worth a look`),
+      ...some(list.aside.length, `${list.aside.length} turned off by skillcheck`),
     ],
   };
 }

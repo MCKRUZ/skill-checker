@@ -66,6 +66,11 @@ CREATE TABLE IF NOT EXISTS file_changes (
     moved_to TEXT NOT NULL DEFAULT '', before_sha TEXT NOT NULL, after_sha TEXT NOT NULL,
     backup TEXT NOT NULL DEFAULT '', at TEXT NOT NULL, undone_at TEXT
 );
+CREATE TABLE IF NOT EXISTS hooks_aside (
+    id TEXT PRIMARY KEY, file TEXT NOT NULL, project TEXT NOT NULL DEFAULT '', event TEXT NOT NULL,
+    matcher TEXT NOT NULL DEFAULT '', hook_text TEXT NOT NULL, change_id TEXT NOT NULL, at TEXT NOT NULL,
+    restored_at TEXT, restore_change_id TEXT
+);
 CREATE TABLE IF NOT EXISTS server_tests (
     id TEXT PRIMARY KEY, at TEXT NOT NULL, result_json TEXT NOT NULL
 );

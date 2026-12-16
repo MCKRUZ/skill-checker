@@ -1,0 +1,249 @@
+<div class="page">
+  <div class="page-head">
+    <div class="grow">
+      <h1>Hooks</h1>
+      <p>
+        Commands and checks Claude Code runs by itself at set moments, such as before a tool runs.
+        @if (list()) {
+          {{ headline() }}
+        } @else {
+          Reading them…
+        }
+      </p>
+    </div>
+    <input
+      type="search"
+      class="search"
+      placeholder="Search hooks"
+      aria-label="Search hooks by moment, command, project or plugin"
+      [value]="text()"
+      (input)="text.set($any($event.target).value)"
+    />
+  </div>
+
+  @for (b of banners(); track b) {
+    <p class="banner" role="note">{{ b }}</p>
+  }
+
+  <div class="undo-bar" role="status">
+    @if (done(); as d) {
+      <span>{{ d.text }}</span>
+      <button
+        class="btn small"
+        type="button"
+        [attr.aria-disabled]="busy() || null"
+        (click)="undo(d.changeId)"
+      >
+        Undo
+      </button>
+    }
+  </div>
+
+  @if (list(); as l) {
+    @if (!l.hooks.length && !l.aside.length) {
+      <div class="card empty">
+        No hooks yet. Claude Code reads them from your settings, each project’s settings, and
+        plugins.
+      </div>
+    } @else {
+      <div class="split">
+        <div class="table-pane">
+          <table class="data">
+            <thead>
+              <tr>
+                <th scope="col">When it runs</th>
+                <th scope="col" class="wide">Where</th>
+                <th scope="col">Runs</th>
+              </tr>
+            </thead>
+            @for (sec of sections(); track sec.scope) {
+              <tbody (keydown)="step($event)">
+                <tr class="group-head" [attr.data-scope]="sec.scope">
+                  <th colspan="3" scope="rowgroup">
+                    <span class="title">{{ sec.title }}</span>
+                    <span class="count">{{ sec.items.length }}</span>
+                    <span class="what">{{ sec.text }}</span>
+                  </th>
+                </tr>
+                @for (h of sec.items; track h.id) {
+                  @let isSelected = h.id === selected()?.id;
+                  @let s = state(h);
+                  <tr [class.selected]="isSelected">
+                    <td>
+                      <button
+                        type="button"
+                        class="row"
+                        [attr.data-ref]="h.id"
+                        [attr.tabindex]="isSelected ? 0 : -1"
+                        [attr.aria-current]="isSelected ? 'true' : null"
+                        (click)="choose(h.id)"
+                      >
+                        {{ eventWords(h.event) }}
+                        @if (forText(h); as f) {
+                          <span class="for">· {{ f }}</span>
+                        }
+                      </button>
+                      <span class="about mono">{{ whatText(h) }}</span>
+                      <span class="folded">{{ whereText(h) }}</span>
+                    </td>
+                    <td class="wide">{{ whereText(h) }}</td>
+                    <td [attr.data-tone]="s.tone">{{ s.text }}</td>
+                  </tr>
+                }
+              </tbody>
+            }
+          </table>
+          @if (!sections().length && l.hooks.length) {
+            <p class="none">No hook matches “{{ text() }}”.</p>
+          }
+          @if (l.aside.length) {
+            <section class="aside" aria-labelledby="aside-title">
+              <h2 id="aside-title">
+                Turned off <span class="count">{{ l.aside.length }}</span>
+              </h2>
+              <p class="quiet">skillcheck keeps these. Put one back to run it again.</p>
+              <ul>
+                @for (a of l.aside; track a.id) {
+                  <li>
+                    <span class="name">{{ eventWords(a.event) }}</span>
+                    <span class="mono quiet clip">{{ a.text }}</span>
+                    <button
+                      class="btn small"
+                      type="button"
+                      [attr.aria-disabled]="busy() || null"
+                      (click)="putBack(a.id)"
+                    >
+                      Put back
+                    </button>
+                    <span class="quiet small-print">
+                      From <span class="mono">{{ a.file }}</span
+                      >,
+                      <time [attr.datetime]="a.at">{{ a.at | ago }}</time>
+                    </span>
+                  </li>
+                }
+              </ul>
+            </section>
+          }
+          <p class="quiet footnote">
+            Agents and skills can carry hooks of their own, which run only while that agent or skill
+            is working. They are part of its file and aren’t listed here.
+          </p>
+        </div>
+
+        <aside class="detail-pane" aria-label="The selected hook">
+          @if (selected(); as h) {
+            @let s = state(h);
+            <div class="detail">
+              <h2>{{ eventWords(h.event) }}</h2>
+              <p class="where">{{ whereText(h) }}</p>
+              <p class="state" [attr.data-tone]="s.tone">{{ s.text }}</p>
+              @if (off(h); as why) {
+                <p class="note">{{ why }}</p>
+              }
+              @for (n of h.notes; track n.code) {
+                <p [class.problem]="n.level === 'problem'" [class.note]="n.level === 'review'">
+                  {{ n.text }}
+                </p>
+              }
+
+              <dl class="facts">
+                <dt>{{ typeWords(h.type) }}</dt>
+                <dd>
+                  <pre class="code mono">{{ whatText(h) || '(empty)' }}</pre>
+                </dd>
+                <dt>Moment</dt>
+                <dd class="mono">{{ h.event }}</dd>
+                @if (forText(h); as f) {
+                  <dt>Runs for</dt>
+                  <dd [class.mono]="f === h.matcher">{{ f }}</dd>
+                }
+                @if (h.condition) {
+                  <dt>Only when</dt>
+                  <dd class="mono">{{ h.condition }}</dd>
+                }
+                <dt>Time limit</dt>
+                <dd>{{ timeoutText(h) }}</dd>
+                @if (h.async) {
+                  <dt>Waits for it</dt>
+                  <dd>No: it runs in the background</dd>
+                }
+                @if (h.status_message) {
+                  <dt>Shows while it runs</dt>
+                  <dd>{{ h.status_message }}</dd>
+                }
+                <dt>File</dt>
+                <dd class="mono">{{ h.file }}</dd>
+              </dl>
+
+              @if (h.scope === 'plugin') {
+                <p class="quiet">
+                  A plugin’s hook: change it in the plugin, since its next update would put it back.
+                  Switch the plugin on or off on the Plugins page.
+                </p>
+              } @else if (h.scope === 'managed') {
+                <p class="quiet">Set by your organization, so it’s only shown here.</p>
+              } @else if (draft(); as d) {
+                <label class="editor-label" for="hook-text">
+                  {{ h.type === 'command' ? 'Command' : 'Prompt' }}
+                </label>
+                <textarea
+                  id="hook-text"
+                  class="editor mono short"
+                  spellcheck="false"
+                  [value]="d.text"
+                  (input)="setDraft({ text: $any($event.target).value })"
+                ></textarea>
+                <label class="editor-label" for="hook-timeout">Time limit in seconds</label>
+                <input
+                  id="hook-timeout"
+                  class="timeout"
+                  inputmode="numeric"
+                  placeholder="Default"
+                  aria-describedby="hook-timeout-hint"
+                  [value]="d.timeout"
+                  (input)="setDraft({ timeout: $any($event.target).value })"
+                />
+                <p id="hook-timeout-hint" class="quiet hint">
+                  1 to 3600, or empty for Claude Code’s default.
+                </p>
+                @if (saveError()) {
+                  <p class="problem" role="alert">{{ saveError() }}</p>
+                }
+                <div class="actions">
+                  <button
+                    class="btn primary"
+                    type="button"
+                    [disabled]="!dirty() || busy()"
+                    (click)="save(h)"
+                  >
+                    Save
+                  </button>
+                  <button class="btn" type="button" (click)="cancel()">Cancel</button>
+                </div>
+              } @else {
+                @if (!h.editable) {
+                  <p class="quiet">
+                    @if (h.type === 'command' || h.type === 'prompt') {
+                      Its command holds a key, so it isn’t edited here.
+                    } @else {
+                      Only command and prompt hooks are edited here.
+                    }
+                  </p>
+                }
+                <div class="actions">
+                  @if (h.editable) {
+                    <button class="btn" type="button" (click)="edit(h)">Edit</button>
+                  }
+                  <button class="btn" type="button" [disabled]="busy()" (click)="turnOff(h)">
+                    Turn off
+                  </button>
+                </div>
+              }
+            </div>
+          }
+        </aside>
+      </div>
+    }
+  }
+</div>

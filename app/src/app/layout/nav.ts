@@ -30,6 +30,7 @@ export const ICONS = {
   overview: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
   agents: 'M12 4a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM5 20a7 7 0 0 1 14 0',
   commands: 'M4 5h16v14H4zM8 10l2.5 2L8 14M13 14h3',
+  hooks: 'M13 3L5 14h6l-1 7 8-11h-6z',
 } as const;
 
 export const NAV_GROUPS: readonly NavGroup[] = [
@@ -50,6 +51,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { path: '/skills', label: 'Skills', icon: ICONS.skills },
       { path: '/agents', label: 'Agents', icon: ICONS.agents },
       { path: '/commands', label: 'Commands', icon: ICONS.commands },
+      { path: '/hooks', label: 'Hooks', icon: ICONS.hooks },
       { path: '/plugins', label: 'Plugins', icon: ICONS.plugins },
       { path: '/servers', label: 'MCP servers', icon: ICONS.servers },
     ],

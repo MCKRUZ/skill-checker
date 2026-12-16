@@ -341,3 +341,26 @@ class UsageFollowsSwitchesTest(SwitchBase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SameSecondUndoTest(unittest.TestCase):
+    """The log's times are whole seconds, so two changes to one entry often share a time; which came later is
+    the order they were written in."""
+
+    def test_undo_knows_which_of_two_same_second_changes_came_later(self) -> None:
+        from skillcheck.service.store import Store
+        from skillcheck.service.switch_log import SwitchLog
+        tmp = Path(tempfile.mkdtemp(prefix="skillcheck-samesec-"))
+        self.addCleanup(remove_tree, tmp)
+        store = Store(tmp / "app.db")
+        self.addCleanup(store.close)
+        log = SwitchLog(store, tmp / "backups")
+        file = tmp / "settings.json"
+        with mock.patch("skillcheck.service.switch_log.utc_now", return_value="2026-12-16T10:00:00Z"):
+            first = log.write("skillOverrides", "a", file, None, "off", None, [])
+            second = log.write("skillOverrides", "a", file, None, "on", "off", [])
+        with self.assertRaises(ApiError, msg="the first can't be undone while the second stands"):
+            log.undo(first["id"])
+        log.undo(second["id"])
+        log.undo(first["id"])
+        self.assertEqual(switches.read(file), {})

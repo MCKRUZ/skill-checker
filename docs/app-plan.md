@@ -475,3 +475,26 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   Python 360 OK; Angular 27 files, 286 tests; build clean; browser light 1280 (Agents) and dark 1024
   (Commands): no overflow, no text under 12 px, contrast at least 4.9; editor opened on a real file and
   cancelled, nothing saved to real files (saves are tested on a fake home only).
+
+- **2026-12-16: wave 4 of 8: Hooks.** A Hooks page lists every hook Claude Code runs, read live: yours
+  (~/.claude/settings.json), each project's shared and local settings, managed settings, and each plugin's
+  (hooks/hooks.json or the manifest's "hooks"); each settings file is read once even when home is also a
+  project. Rules from code.claude.com/docs (hooks reference, settings), read through a summary on 2026-12-16:
+  all sources run and none overrides another; disableAllHooks switches them off (not managed ones); there is no
+  switch for one hook. So "Turn off" takes the hook out of its settings file and skillcheck keeps it
+  (hooks_aside table) to put back into the group with the same matcher. Each hook shows when it runs in plain
+  words, what it is limited to, its command or prompt, time limit and file, plus notes from a new
+  skillcheck/hook_risks.py: a key written in the command (masked, and the hook isn't edited here), a script that
+  isn't there (Git Bash /c/ paths and ${CLAUDE_PLUGIN_ROOT}, ${CLAUDE_PROJECT_DIR}, ~ and $HOME are followed;
+  a relative path is read from the project folder, and outside a project isn't checked), code downloaded and
+  run, recursive deletes, and a before/after-tool hook that runs at every tool ("", "*" or ".*"). Yours and your
+  projects' command and prompt hooks can be edited (text and time limit); every change goes through the
+  guarded settings writer, names the hook's version so a hand edit in between is never overwritten, and can be
+  undone. Changes and the list never send raw settings back to the page; the generic switch.undo refuses a hook
+  change for the same reason. Found on the way: undo in the switch log took two changes made in the same second
+  as if the earlier were later (times are whole seconds); it now breaks ties by write order (test added). The
+  other two undo logs already did. Overview gained a Hooks card. Real data (read only): 113 hooks over 14
+  events (35 yours, 32 in projects, 46 from 13 plugins; 112 commands, 1 prompt); 3 worth a look (every tool),
+  no problems; 9 from plugins that are off. Checks: Python suite OK; Angular 29 files, 333 tests; build clean;
+  browser light 1280 and dark 1024: no overflow, no text under 12 px, contrast at least 4.9; the editor was
+  opened on a real hook and cancelled, nothing saved to real files.

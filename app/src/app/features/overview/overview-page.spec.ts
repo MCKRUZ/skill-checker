@@ -3,6 +3,7 @@ import { provideRouter } from '@angular/router';
 import { describe, expect, it } from 'vitest';
 import { Engine } from '../../core/engine';
 import { EngineEvent } from '../../core/models';
+import { hook, hookList } from '../hooks/hook-words.spec';
 import { part } from '../parts/part-words.spec';
 import { project } from '../projects/project-words.spec';
 import { skill } from '../skills/skill-words.spec';
@@ -25,6 +26,7 @@ class FakeEngine {
       },
       'plugins.list': [plugin('a@m')],
       'servers.list': servers([server('a')]),
+      'hooks.list': hookList({ hooks: [hook()] }),
       'projects.list': { projects: [project('a', { last_used: null })], user_memory: [] },
       'parts.list': { items: [part('planner'), part('', { problems: ['It has no name'] })], aside: [], folder: '' },
     };
@@ -56,6 +58,7 @@ describe('OverviewPage', () => {
       '/workflow',
       '/agents',
       '/commands',
+      '/hooks',
       '/plugins',
       '/servers',
       '/projects',

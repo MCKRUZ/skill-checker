@@ -81,10 +81,12 @@ class SwitchLog:
                                "ORDER BY at DESC, rowid DESC", change["batch"]) if change.get("batch") else [change]
         ids = {c["id"] for c in group}
         for c in group:
+            # Times are whole seconds; within one second, the order the rows were written says which is later.
             later = self.store.all("SELECT id FROM switch_changes WHERE file = ? AND section = ? AND name = ? "
-                                   "AND COALESCE(keys_json, '') = ? AND undone_at IS NULL AND at >= ? AND source = ?",
+                                   "AND COALESCE(keys_json, '') = ? AND undone_at IS NULL AND source = ? AND "
+                                   "(at > ? OR (at = ? AND rowid > (SELECT rowid FROM switch_changes WHERE id = ?)))",
                                    c["file"], c["section"], c["name"], json.dumps(c["keys"]) if c.get("keys") else "",
-                                   c["at"], MINE)
+                                   MINE, c["at"], c["at"], c["id"])
             if any(r["id"] not in ids for r in later):
                 raise ApiError("Undo the later change to the same switch first.")
         for file, rows in _by_file(group):

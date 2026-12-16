@@ -44,19 +44,21 @@ def _markdown(install: Path, manifest: dict, kind: str) -> list[dict]:
     return sorted(out, key=lambda x: x["name"])
 
 
-def _hook_files(install: Path, manifest: dict) -> list[dict]:
+def hook_files(install: Path, manifest: dict) -> list[tuple[Path, dict]]:
+    """Each file of the plugin's hooks and what it holds: the manifest's inline "hooks", or hooks/hooks.json plus
+    the manifest's path(s)."""
     value = manifest.get("hooks")
     if isinstance(value, dict):
-        return [value]
+        return [(install / ".claude-plugin" / "plugin.json", value)]
     files = _paths(install, value, "hooks/hooks.json")
-    return [_read_json(f) for f in dict.fromkeys(files) if f.is_file()]
+    return [(f, _read_json(f)) for f in dict.fromkeys(files) if f.is_file()]
 
 
 def _hooks(install: Path, manifest: dict) -> tuple[list[dict], bool]:
     """Each event the plugin hooks, the tools or patterns it matches, and how many handlers; and whether it is a mod."""
     events: dict[str, dict] = {}
     mod = False
-    for data in _hook_files(install, manifest):
+    for _, data in hook_files(install, manifest):
         mod = mod or bool(data.get("modules"))
         for event, groups in (data.get("hooks") or {}).items() if isinstance(data.get("hooks"), dict) else []:
             e = events.setdefault(event, {"event": event, "matchers": [], "count": 0})
