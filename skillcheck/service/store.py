@@ -66,6 +66,10 @@ CREATE TABLE IF NOT EXISTS file_changes (
     moved_to TEXT NOT NULL DEFAULT '', before_sha TEXT NOT NULL, after_sha TEXT NOT NULL,
     backup TEXT NOT NULL DEFAULT '', at TEXT NOT NULL, undone_at TEXT
 );
+CREATE TABLE IF NOT EXISTS profiles (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, scope TEXT NOT NULL, items_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL, applied_at TEXT, last_batch TEXT
+);
 CREATE TABLE IF NOT EXISTS hooks_aside (
     id TEXT PRIMARY KEY, file TEXT NOT NULL, project TEXT NOT NULL DEFAULT '', event TEXT NOT NULL,
     matcher TEXT NOT NULL DEFAULT '', hook_text TEXT NOT NULL, change_id TEXT NOT NULL, at TEXT NOT NULL,
@@ -83,7 +87,7 @@ CREATE TABLE IF NOT EXISTS usage_files (
 """
 
 JSON_COLUMNS = {"origin_json", "scores_json", "reasons_json", "options_json", "policy_json", "steps_json",
-                "texts_json", "before_json", "after_json", "keys_json", "result_json"}
+                "texts_json", "before_json", "after_json", "keys_json", "result_json", "items_json"}
 
 
 def now() -> str:

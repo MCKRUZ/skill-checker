@@ -1,0 +1,297 @@
+<div class="page">
+  <div class="page-head">
+    <div class="grow">
+      <h1>Profiles</h1>
+      <p>
+        Named sets of switches: which skills, plugins and MCP servers are on, everywhere or in one
+        project. Apply one to switch to it in one go; Undo puts everything back.
+      </p>
+    </div>
+  </div>
+
+  <div class="undo-bar" role="status">
+    @if (done(); as d) {
+      <span>{{ d.text }}</span>
+      <button
+        class="btn small"
+        type="button"
+        [attr.aria-disabled]="busy() || null"
+        (click)="undo(d.batch)"
+      >
+        Undo
+      </button>
+    }
+  </div>
+
+  @if (list(); as l) {
+    <div class="split">
+      <div class="table-pane">
+        <form class="new" (submit)="$event.preventDefault(); create()">
+          <h2>Save what’s on now</h2>
+          <label class="editor-label" for="new-name">Name</label>
+          <input
+            type="text"
+                  id="new-name"
+            placeholder="Writing day"
+            [value]="newName()"
+            (input)="newName.set($any($event.target).value)"
+          />
+          <label class="editor-label" for="new-scope">Where</label>
+          <select
+            id="new-scope"
+            [value]="newScope()"
+            (change)="newScope.set($any($event.target).value)"
+          >
+            <option [value]="EVERYWHERE">Everywhere</option>
+            @for (p of l.projects; track p.path) {
+              <option [value]="p.path">{{ p.name }}</option>
+            }
+          </select>
+          <fieldset>
+            <legend class="editor-label">Switches to hold</legend>
+            @for (k of KINDS; track k) {
+              <label class="check">
+                <input type="checkbox" [checked]="newKinds().has(k)" (change)="toggleKind(k)" />
+                {{ KIND_WORDS[k].title }}
+              </label>
+            }
+          </fieldset>
+          @if (newError()) {
+            <p class="problem" role="alert">{{ newError() }}</p>
+          }
+          <button class="btn primary" type="submit" [disabled]="busy()">Save profile</button>
+        </form>
+
+        @if (l.profiles.length) {
+          <table class="data">
+            <thead>
+              <tr>
+                <th scope="col">Profile</th>
+                <th scope="col" class="wide">Where</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (p of l.profiles; track p.id) {
+                @let isSelected = p.id === selected()?.id;
+                <tr [class.selected]="isSelected">
+                  <td>
+                    <button
+                      type="button"
+                      class="row"
+                      [attr.aria-current]="isSelected ? 'true' : null"
+                      (click)="choose(p.id)"
+                    >
+                      {{ p.name }}
+                    </button>
+                    <span class="about">{{ countsText(p) }}</span>
+                    <span class="folded">{{ placeText(p) }}</span>
+                  </td>
+                  <td class="wide">{{ placeText(p) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        } @else {
+          <p class="none">
+            No profiles yet. Save what’s on now, then flip or drop the switches you want different.
+          </p>
+        }
+      </div>
+
+      <aside class="detail-pane" aria-label="The selected profile">
+        @if (selected(); as s) {
+          <div class="detail">
+            @if (renaming() !== null) {
+              <form class="rename" (submit)="$event.preventDefault(); rename()">
+                <label class="editor-label" for="rename">Name</label>
+                <input
+                  type="text"
+                  id="rename"
+                  [value]="renaming()"
+                  (input)="renaming.set($any($event.target).value)"
+                />
+                <div class="actions">
+                  <button class="btn primary" type="submit" [disabled]="busy()">Save name</button>
+                  <button class="btn" type="button" (click)="renaming.set(null)">Cancel</button>
+                </div>
+              </form>
+            } @else {
+              <h2>{{ s.name }}</h2>
+            }
+            <p class="where">
+              {{ placeText(s) }} · {{ countsText(s) }}
+              @if (s.applied_at) {
+                · applied <time [attr.datetime]="s.applied_at">{{ s.applied_at | ago }}</time>
+              }
+            </p>
+            @if (error()) {
+              <p class="problem" role="alert">{{ error() }}</p>
+            }
+
+            @if (shown(); as v) {
+              @if (differs()) {
+                <p class="note">{{ differs() }}</p>
+              } @else if (items().length) {
+                <p class="quiet">Everything is as this profile says.</p>
+              }
+
+              @if (review(); as r) {
+                <section class="review" aria-labelledby="review-title">
+                  <h3 id="review-title">What applying changes</h3>
+                  @if (r.changes.length) {
+                    <ul>
+                      @for (c of r.changes; track c.kind + c.name) {
+                        <li [class.refused]="!c.allowed">
+                          <span>{{ changeText(c) }}</span>
+                          @if (!c.allowed) {
+                            <span class="reason">Left as it is: {{ c.reason }}</span>
+                          }
+                        </li>
+                      }
+                    </ul>
+                  } @else {
+                    <p class="quiet">Nothing: every switch is already as this profile says.</p>
+                  }
+                  @if (r.missing.length) {
+                    <p class="quiet">Not found now, so skipped: {{ r.missing.join(', ') }}</p>
+                  }
+                  <div class="actions">
+                    @if (allowed().length) {
+                      <button class="btn primary" type="button" [disabled]="busy()" (click)="apply()">
+                        @if (applying()) {
+                          Applying…
+                        } @else {
+                          Apply {{ count(allowed().length, 'change', 'changes') }}
+                        }
+                      </button>
+                    }
+                    <button class="btn" type="button" [disabled]="busy()" (click)="review.set(null)">
+                      {{ allowed().length ? 'Cancel' : 'Close' }}
+                    </button>
+                  </div>
+                </section>
+              } @else {
+                <div class="actions">
+                  <button
+                    class="btn primary"
+                    type="button"
+                    [disabled]="busy() || dirty()"
+                    [attr.title]="dirty() ? 'Save your changes first' : null"
+                    (click)="preview()"
+                  >
+                    Apply…
+                  </button>
+                  @if (s.last_batch && !done()) {
+                    <button
+                      class="btn"
+                      type="button"
+                      [disabled]="busy()"
+                      (click)="undo(s.last_batch)"
+                    >
+                      Undo last apply
+                    </button>
+                  }
+                  <button
+                    class="btn"
+                    type="button"
+                    [disabled]="busy()"
+                    (click)="renaming.set(v.name)"
+                  >
+                    Rename
+                  </button>
+                  <button class="btn" type="button" [disabled]="busy()" (click)="remove()">
+                    Delete
+                  </button>
+                </div>
+              }
+
+              @if (dirty()) {
+                <div class="actions unsaved">
+                  <span>Unsaved changes</span>
+                  <button
+                    class="btn primary small"
+                    type="button"
+                    [disabled]="busy()"
+                    (click)="save()"
+                  >
+                    Save changes
+                  </button>
+                  <button class="btn small" type="button" (click)="discard()">Discard</button>
+                </div>
+              }
+
+              @if (items().length > 8) {
+                <input
+                  type="search"
+                  class="filter"
+                  placeholder="Filter switches"
+                  aria-label="Filter this profile’s switches"
+                  [value]="filter()"
+                  (input)="filter.set($any($event.target).value)"
+                />
+              }
+
+              @for (sec of sections(); track sec.kind) {
+                <section class="switches" [attr.aria-labelledby]="'kind-' + sec.kind">
+                  <h3 [id]="'kind-' + sec.kind">
+                    {{ sec.title }} <span class="count">{{ sec.items.length }}</span>
+                  </h3>
+                  <ul>
+                    @for (i of shownItems(sec.kind, sec.items); track i.kind + i.name) {
+                      @let st = itemState(i);
+                      <li>
+                        <span class="label">
+                          {{ i.label }}
+                          @if (st.text) {
+                            <span class="state" [attr.data-tone]="st.tone">{{ st.text }}</span>
+                          }
+                        </span>
+                        <button
+                          type="button"
+                          class="turn"
+                          [class.on]="i.on"
+                          [attr.aria-pressed]="i.on"
+                          [attr.aria-label]="
+                            i.label + ': ' + (i.on ? 'on' : 'off') + ' in this profile'
+                          "
+                          (click)="flip(i)"
+                        >
+                          {{ i.on ? 'On' : 'Off' }}
+                        </button>
+                        <button
+                          type="button"
+                          class="btn small"
+                          [attr.aria-label]="'Drop ' + i.label + ' from this profile'"
+                          (click)="drop(i)"
+                        >
+                          Drop
+                        </button>
+                      </li>
+                    }
+                  </ul>
+                  @if (sec.items.length > shownItems(sec.kind, sec.items).length) {
+                    <button class="btn small more" type="button" (click)="expand(sec.kind)">
+                      Show all
+                      {{
+                        count(sec.items.length, KIND_WORDS[sec.kind].one, KIND_WORDS[sec.kind].many)
+                      }}
+                    </button>
+                  }
+                </section>
+              }
+              @if (!sections().length && filter()) {
+                <p class="quiet">No switch matches “{{ filter() }}”.</p>
+              }
+            } @else {
+              <p class="quiet">Reading it…</p>
+            }
+          </div>
+        } @else {
+          <div class="detail">
+            <p class="quiet">Save a profile to see it here.</p>
+          </div>
+        }
+      </aside>
+    </div>
+  }
+</div>

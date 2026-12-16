@@ -545,3 +545,21 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   outside skillcheck", because the empty list was sent as no list; 3 of the 34 real files have one. Test first,
   then the fix; Undo puts the empty list back. Contrast re-measured over the whole page after colours settled:
   light 1280 lowest 4.90 (282 texts), dark 1024 lowest 5.14 (211 texts).
+
+- **2026-12-16, afternoon: Profiles page (wave 7).** A profile is a name, a place (everywhere or one project) and
+  the on/off state it wants for chosen skills, plugins and MCP servers, kept in skillcheck's own database (table
+  `profiles`); the settings files stay the truth. "Save what's on now" fills one from every switch that can be made
+  at that place; a server that is on in some projects and off in others is left out and named, not guessed. Its
+  switches can be flipped or dropped and saved. Apply first shows what would change, using each switch's own
+  preview, so the usual refusals appear (for example a project's committed settings), and then changes only what
+  differs, as one job, in the order skills, servers, plugins (the plugin command is slowest). Every change shares
+  one batch in the switch log, so one Undo puts all of it back; if one fails part way, the ones already made are
+  put back first. Found on the way: Undo of a batch that held several switches in one settings file put back only
+  the first and marked all undone; no batch did that before Profiles. Test first, then the fix. Also: the
+  text boxes added in waves 4 to 7 lacked `type="text"`, so they missed the app's input style; fixed in all four.
+  Pre-existing, unchanged: taking a server out of a project's off list leaves an empty list, which Claude Code
+  reads as none. Real data (skillcheck records on a throwaway copy, Claude Code files read only): saving
+  "everywhere" took 0.8 s and held 74 skills, 33 MCP servers and 49 plugins, matching what is on now; Apply was
+  only previewed, never run. Checks: Python 407 tests OK; Angular 35 files, 425 tests; build clean; browser light
+  1280 lowest contrast 4.92 (499 texts), dark 1024 lowest 4.92 (497 texts, once colours settled), no overflow, no
+  text under 12 px.

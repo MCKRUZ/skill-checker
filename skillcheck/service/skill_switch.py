@@ -172,7 +172,7 @@ class SkillSwitch:
             return {**base, "allowed": False, "reason": str(e), "steps": [], "notes": []}
         return {**base, "allowed": True, "reason": "", "steps": plan["texts"], "notes": plan["notes"]}
 
-    def apply(self, job, row: dict, turn: str, scope: str, rows: list[dict]) -> dict:
+    def apply(self, job, row: dict, turn: str, scope: str, rows: list[dict], batch: str | None = None) -> dict:
         plan = self.plan(row, turn, scope, rows)
         for text in plan["texts"]:
             job.step(text)
@@ -184,7 +184,7 @@ class SkillSwitch:
                 raise ApiError(f"Couldn't tell git to ignore the local settings file: {e}") from e
             texts += [done] if done else []
         return self.log.write(switches.SKILLS, row["name"], plan["file"], plan["project"], plan["value"],
-                              plan["expect"], texts)
+                              plan["expect"], texts, batch)
 
     def changes(self, row: dict) -> list[dict]:
         return self.log.for_name(switches.SKILLS, row["name"])

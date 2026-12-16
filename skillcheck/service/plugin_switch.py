@@ -138,7 +138,7 @@ class PluginSwitch:
             return {**base, "allowed": False, "reason": str(e), "steps": [], "notes": []}
         return {**base, "allowed": True, "reason": "", "steps": plan["texts"], "notes": plan["notes"]}
 
-    def apply(self, job, plugin_id: str, turn: str, scope: str) -> dict:
+    def apply(self, job, plugin_id: str, turn: str, scope: str, batch: str | None = None) -> dict:
         plan = self.plan(plugin_id, turn, scope)
         for text in plan["texts"]:
             job.step(text)
@@ -153,4 +153,4 @@ class PluginSwitch:
         if code != 0 or out.get("outcome", "ok") != "ok":
             raise ApiError(f"Claude Code didn't switch {plugin_id}: {out.get('message') or 'no reason given'}")
         after = switches.entry(plan["file"], switches.PLUGINS, plugin_id)
-        return self.log.record(switches.PLUGINS, plugin_id, plan["file"], project, plan["before"], after, texts)
+        return self.log.record(switches.PLUGINS, plugin_id, plan["file"], project, plan["before"], after, texts, batch)

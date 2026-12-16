@@ -77,6 +77,7 @@ describe('the sidebar', () => {
       'Permissions',
       'Plugins',
       'MCP servers',
+      'Profiles',
       'Tools',
       'Tool recipes',
     ]);
@@ -127,6 +128,7 @@ describe('the sidebar', () => {
       'Permissions',
       'Plugins',
       'MCP servers',
+      'Profiles',
     ]);
   });
 });

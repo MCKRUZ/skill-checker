@@ -18,6 +18,7 @@ from .hooks import Hooks
 from .memory import Memory
 from .parts import Parts
 from .permissions import Permissions
+from .profiles import Profiles
 from .projects import Projects
 from .skill_inventory import SkillInventory
 from .jobs import Jobs
@@ -84,6 +85,8 @@ class Service:
         self.memory = Memory(user_home, files)
         self.hooks = Hooks(self.store, user_home, self.switches.plugins.state, self.switches.log)
         self.permissions = Permissions(self.store, user_home, self.switches.log)
+        self.profiles = Profiles(self.store, self.jobs, self.switches.log, self.switches.skills, self.switches.plugins,
+                                 self.servers.switch, user_home, self._skill_rows)
 
     def handlers(self) -> dict[str, Callable[[dict], Any]]:
         return {
@@ -117,6 +120,15 @@ class Service:
             "permissions.remove": lambda p: self.permissions.remove(need(p, "file"), need(p, "list"),
                                                                     need(p, "index", int), need(p, "version")),
             "permissions.undo": lambda p: self.permissions.undo(need(p, "change_id")),
+            "profiles.list": lambda p: self.profiles.list(),
+            "profiles.get": lambda p: self.profiles.get(need(p, "profile_id")),
+            "profiles.capture": lambda p: self.profiles.capture(need(p, "name"), need(p, "scope"),
+                                                                need(p, "kinds", list)),
+            "profiles.update": lambda p: self.profiles.update(need(p, "profile_id"), p.get("name"), p.get("items")),
+            "profiles.delete": lambda p: self.profiles.delete(need(p, "profile_id")),
+            "profiles.preview": lambda p: self.profiles.preview(need(p, "profile_id")),
+            "profiles.apply": lambda p: self.profiles.apply(need(p, "profile_id")),
+            "profiles.undo": lambda p: self.profiles.undo(need(p, "batch")),
             "skills.get": self.skills_get,
             "skills.import": self.skills_import,
             "discover.search": lambda p: search_skills_sh(need(p, "query")),

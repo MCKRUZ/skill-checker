@@ -186,11 +186,12 @@ class McpSwitch:
         return {**base, "allowed": True, "reason": "", "steps": plan["steps"], "notes": plan["notes"],
                 "projects": plan["projects"]}
 
-    def apply(self, job, key: str, action: str, scope: str) -> dict:
-        """Write the switch as one batch, each file once; a switch never lands half done."""
+    def apply(self, job, key: str, action: str, scope: str, batch: str | None = None) -> dict:
+        """Write the switch as one batch (the caller's, when it is part of a larger one), each file once; a switch
+        never lands half done."""
         plan = self.plan(key, action, scope)
         name = plan["server"].name
-        batch = new_id("batch")
+        batch = batch or new_id("batch")
         if action in ("approve", "reject"):
             told = switches.keep_out_of_git(plan["edits"][0].project)
             if told:
