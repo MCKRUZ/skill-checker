@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { SkillSummary, Stage } from '../../core/models';
 import { PluginInfo } from '../../core/plugin-models';
 import { Server, ServersList } from '../../core/server-models';
+import { KIND_WORDS } from '../parts/part-words';
+import { part } from '../parts/part-words.spec';
 import { project } from '../projects/project-words.spec';
 import { skill } from '../skills/skill-words.spec';
-import { boardCard, pluginsCard, projectsCard, serversCard, skillsCard } from './overview-words';
+import { boardCard, partsCard, pluginsCard, projectsCard, serversCard, skillsCard } from './overview-words';
 
 export function row(id: string, stage: Stage): SkillSummary {
   return {
@@ -205,6 +207,30 @@ describe('projectsCard', () => {
     expect(texts(card.lines)).toEqual([
       '1 used in the last 30 days',
       '1 is set up differently from everywhere else',
+    ]);
+  });
+});
+
+describe('partsCard', () => {
+  it('should count what loads, flag problems, and note what is replaced or set aside', () => {
+    const card = partsCard(
+      {
+        items: [
+          part('a'),
+          part('b', { replaced_by: 'project', replaced_in: ['x'] }),
+          part('', { problems: ['It has no name'] }),
+        ],
+        aside: [{ id: 'fc_1', name: 'c', file: 'c.md', at: '' }],
+        folder: '',
+      },
+      KIND_WORDS.agents,
+    );
+    expect(card.count).toBe(2);
+    expect(card.unit).toBe('agents');
+    expect(texts(card.lines)).toEqual([
+      '! 1 has a problem',
+      '1 is replaced by another with its name',
+      '1 set aside',
     ]);
   });
 });

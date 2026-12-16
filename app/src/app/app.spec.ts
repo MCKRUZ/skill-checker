@@ -70,6 +70,8 @@ describe('the sidebar', () => {
       'Workflow',
       'Find & import',
       'Skills',
+      'Agents',
+      'Commands',
       'Plugins',
       'MCP servers',
       'Tools',
@@ -115,6 +117,8 @@ describe('the sidebar', () => {
       'Workflow',
       'Find & import',
       'Skills',
+      'Agents',
+      'Commands',
       'Plugins',
       'MCP servers',
     ]);

@@ -9,14 +9,17 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Engine } from '../../core/engine';
+import { PartList } from '../../core/part-models';
 import { PluginInfo } from '../../core/plugin-models';
 import { ProjectList } from '../../core/project-models';
 import { ServersList } from '../../core/server-models';
 import { SkillInventory } from '../../core/skill-inventory-models';
 import { SkillsStore } from '../../core/skills.store';
+import { KIND_WORDS } from '../parts/part-words';
 import {
   Card,
   boardCard,
+  partsCard,
   pluginsCard,
   projectsCard,
   serversCard,
@@ -52,6 +55,8 @@ export class OverviewPage {
   private readonly store = inject(SkillsStore);
 
   private readonly skills = signal<Slot>(READING);
+  private readonly agents = signal<Slot>(READING);
+  private readonly commands = signal<Slot>(READING);
   private readonly plugins = signal<Slot>(READING);
   private readonly servers = signal<Slot>(READING);
   private readonly projects = signal<Slot>(READING);
@@ -64,6 +69,8 @@ export class OverviewPage {
       path: '/workflow',
       slot: { card: boardCard(this.store.skills()), error: '' },
     },
+    { id: 'agents', title: 'Agents', path: '/agents', slot: this.agents() },
+    { id: 'commands', title: 'Commands', path: '/commands', slot: this.commands() },
     { id: 'plugins', title: 'Plugins', path: '/plugins', slot: this.plugins() },
     { id: 'servers', title: 'MCP servers', path: '/servers', slot: this.servers() },
     { id: 'projects', title: 'Projects', path: '/projects', slot: this.projects() },
@@ -84,6 +91,8 @@ export class OverviewPage {
       this.fill(this.skills, () =>
         this.engine.call<SkillInventory>('skills.inventory').then(skillsCard),
       ),
+      this.fill(this.agents, () => this.parts('agents')),
+      this.fill(this.commands, () => this.parts('commands')),
       this.fill(this.plugins, () =>
         this.engine.call<PluginInfo[]>('plugins.list').then(pluginsCard),
       ),
@@ -94,6 +103,12 @@ export class OverviewPage {
         this.engine.call<ProjectList>('projects.list').then((l) => projectsCard(l)),
       ),
     ]);
+  }
+
+  private parts(kind: 'agents' | 'commands'): Promise<Card> {
+    return this.engine
+      .call<PartList>('parts.list', { kind })
+      .then((l) => partsCard(l, KIND_WORDS[kind]));
   }
 
   private async fill(slot: WritableSignal<Slot>, read: () => Promise<Card>): Promise<void> {

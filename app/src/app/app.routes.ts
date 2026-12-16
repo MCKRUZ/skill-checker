@@ -30,6 +30,18 @@ export const routes: Routes = [
   },
   { path: 'installed', redirectTo: 'skills' },
   {
+    path: 'agents',
+    title: 'Agents · skillcheck',
+    data: { kind: 'agents' },
+    loadComponent: () => import('./features/parts/parts-page').then((m) => m.PartsPage),
+  },
+  {
+    path: 'commands',
+    title: 'Commands · skillcheck',
+    data: { kind: 'commands' },
+    loadComponent: () => import('./features/parts/parts-page').then((m) => m.PartsPage),
+  },
+  {
     path: 'projects',
     title: 'Projects · skillcheck',
     loadComponent: () => import('./features/projects/projects-page').then((m) => m.ProjectsPage),

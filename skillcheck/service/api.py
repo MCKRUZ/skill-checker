@@ -13,6 +13,8 @@ from .diffs import diff_folders
 from .discover import search_skills_sh
 from .improve import Improver
 from .installs import Installs
+from .file_changes import FileChanges
+from .parts import Parts
 from .projects import Projects
 from .skill_inventory import SkillInventory
 from .jobs import Jobs
@@ -69,6 +71,7 @@ class Service:
                            loaded=lambda: claude_code.find_skills(user_home), switch_source=self.switches.events)
         self.inventory = SkillInventory(self.store, self.switches, self.usage, self._latest_check, user_home)
         self.projects = Projects(user_home, self.switches.plugins.state)
+        self.parts = Parts(user_home, self.switches.plugins.state, FileChanges(self.store, self.home))
 
     def handlers(self) -> dict[str, Callable[[dict], Any]]:
         return {
@@ -80,6 +83,12 @@ class Service:
             "skills.list": self.skills_list,
             "skills.inventory": lambda p: self.inventory.list(),
             "projects.list": lambda p: self.projects.list(),
+            "parts.list": lambda p: self.parts.list(p.get("kind")),
+            "parts.get": lambda p: self.parts.get(p.get("kind"), need(p, "file")),
+            "parts.save": lambda p: self.parts.save(p.get("kind"), need(p, "file"), need(p, "text"),
+                                                    need(p, "version")),
+            "parts.aside": lambda p: self.parts.set_aside(p.get("kind"), need(p, "file"), need(p, "version")),
+            "parts.undo": lambda p: self.parts.changes.undo(need(p, "change_id")),
             "skills.get": self.skills_get,
             "skills.import": self.skills_import,
             "discover.search": lambda p: search_skills_sh(need(p, "query")),

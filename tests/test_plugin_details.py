@@ -78,6 +78,21 @@ class PluginDetailsTest(unittest.TestCase):
         self.assertFalse(d["mod"])
         self.assertGreater(d["context_tokens"], 0, "skill, command and agent descriptions are listed every session")
 
+    def test_commands_and_agents_in_subfolders_count_and_are_named_as_claude_code_names_them(self) -> None:
+        root = self.fake.plugins / "rich" / "3.1"
+        (root / "commands" / "db").mkdir()
+        (root / "commands" / "db" / "migrate.md").write_text("---\nname: ignored\n---\nMove the schema on.\n",
+                                                            encoding="utf-8")
+        (root / "agents" / "review").mkdir()
+        (root / "agents" / "review" / "security.md").write_text("---\nname: security\ndescription: Checks\n---\n",
+                                                               encoding="utf-8")
+        (root / "agents" / "NOTES.md").write_text("Notes kept beside the agents, not an agent.\n", encoding="utf-8")
+        d = self.details("rich@m")
+        self.assertEqual(d["commands"], [{"name": "db:migrate", "description": "Move the schema on."},
+                                         {"name": "summarize", "description": "Summarize the notes"}])
+        self.assertEqual(d["agents"], [{"name": "review:security", "description": "Checks"},
+                                       {"name": "scribe", "description": "Writes minutes"}])
+
     def test_a_bare_plugin_and_an_interface_mod_are_described_without_errors(self) -> None:
         d = self.details("off@m")
         self.assertEqual(d["display_name"], "off")

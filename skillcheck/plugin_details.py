@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from . import claude_parts
 from .claude_code import Plugin, _plugin_folders, _read_json
 from .targets import parse_frontmatter
 
@@ -32,17 +33,15 @@ def _paths(install: Path, value, default: str) -> list[Path]:
     return [install / default, *(install / p for p in listed)]
 
 
-def _markdown(install: Path, value, default: str) -> list[dict]:
-    """Commands or agents: each .md file's name and description."""
+def _markdown(install: Path, manifest: dict, kind: str) -> list[dict]:
+    """Commands or agents, named as Claude Code names them inside the plugin (without its prefix). An agent file
+    with no name is documentation, not an agent, and isn't listed."""
     out, seen = [], set()
-    for p in _paths(install, value, default):
-        for f in sorted(p.glob("*.md")) if p.is_dir() else [p] if p.suffix == ".md" and p.is_file() else []:
-            fm = _front(f)
-            name = _text(fm.get("name")) or f.stem
-            if name not in seen:
-                seen.add(name)
-                out.append({"name": name, "description": _text(fm.get("description"))})
-    return out
+    for part in claude_parts.in_plugin(install, manifest, kind, ""):
+        if part.name and part.name not in seen:
+            seen.add(part.name)
+            out.append({"name": part.name, "description": part.description})
+    return sorted(out, key=lambda x: x["name"])
 
 
 def _hook_files(install: Path, manifest: dict) -> list[dict]:
@@ -150,8 +149,8 @@ def details(plugin: Plugin, home: Path) -> dict:
     for f in _plugin_folders(plugin.install):
         fm = _front(f / "SKILL.md")
         skills.append({"name": _text(fm.get("name")) or f.name, "description": _text(fm.get("description"))})
-    commands = _markdown(plugin.install, manifest.get("commands"), "commands")
-    agents = _markdown(plugin.install, manifest.get("agents"), "agents")
+    commands = _markdown(plugin.install, manifest, claude_parts.COMMANDS)
+    agents = _markdown(plugin.install, manifest, claude_parts.AGENTS)
     hooks, mod = _hooks(plugin.install, manifest)
     listed = skills + commands + agents
     return {

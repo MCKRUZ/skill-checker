@@ -1,8 +1,10 @@
 import { SkillSummary } from '../../core/models';
+import { PartList } from '../../core/part-models';
 import { PluginInfo } from '../../core/plugin-models';
 import { ProjectList } from '../../core/project-models';
 import { ServersList } from '../../core/server-models';
 import { SkillInventory } from '../../core/skill-inventory-models';
+import { KindWords } from '../parts/part-words';
 import { differsLine, recency } from '../projects/project-words';
 import { problems, reviewCount, tokenText } from '../servers/server-words';
 import { loadsEverywhere, offSomewhere } from '../skills/skill-words';
@@ -104,6 +106,22 @@ export function projectsCard(list: ProjectList, now = Date.now()): Card {
     lines: [
       line(`${recent} used in the last 30 days`),
       ...some(differ, `${plural(differ, 'is', 'are')} set up differently from everywhere else`),
+    ],
+  };
+}
+
+/** Agents or commands: how many load, which have a problem (looks), and which something else replaces. */
+export function partsCard(list: PartList, words: KindWords): Card {
+  const named = list.items.filter((p) => p.name);
+  const broken = list.items.filter((p) => p.problems.length).length;
+  const replaced = named.filter((p) => p.replaced_by).length;
+  return {
+    count: named.length,
+    unit: named.length === 1 ? words.one : words.many,
+    lines: [
+      ...some(broken, `${plural(broken, 'has', 'have')} a problem`, true),
+      ...some(replaced, `${plural(replaced, 'is', 'are')} replaced by another with its name`),
+      ...some(list.aside.length, `${list.aside.length} set aside`),
     ],
   };
 }

@@ -28,6 +28,8 @@ export const ICONS = {
   chevron: 'M8 10l4 4 4-4',
   projects: 'M3 7h6l2 2h10v10H3zM3 7V5h6l2 2',
   overview: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
+  agents: 'M12 4a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM5 20a7 7 0 0 1 14 0',
+  commands: 'M4 5h16v14H4zM8 10l2.5 2L8 14M13 14h3',
 } as const;
 
 export const NAV_GROUPS: readonly NavGroup[] = [
@@ -46,6 +48,8 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     label: 'Claude Code',
     items: [
       { path: '/skills', label: 'Skills', icon: ICONS.skills },
+      { path: '/agents', label: 'Agents', icon: ICONS.agents },
+      { path: '/commands', label: 'Commands', icon: ICONS.commands },
       { path: '/plugins', label: 'Plugins', icon: ICONS.plugins },
       { path: '/servers', label: 'MCP servers', icon: ICONS.servers },
     ],

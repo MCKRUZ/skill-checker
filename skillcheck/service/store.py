@@ -61,6 +61,11 @@ CREATE TABLE IF NOT EXISTS switch_changes (
     project TEXT NOT NULL DEFAULT '', before_json TEXT NOT NULL, after_json TEXT NOT NULL, source TEXT NOT NULL,
     texts_json TEXT NOT NULL DEFAULT '[]', at TEXT NOT NULL, undone_at TEXT
 );
+CREATE TABLE IF NOT EXISTS file_changes (
+    id TEXT PRIMARY KEY, kind TEXT NOT NULL, action TEXT NOT NULL, name TEXT NOT NULL, file TEXT NOT NULL,
+    moved_to TEXT NOT NULL DEFAULT '', before_sha TEXT NOT NULL, after_sha TEXT NOT NULL,
+    backup TEXT NOT NULL DEFAULT '', at TEXT NOT NULL, undone_at TEXT
+);
 CREATE TABLE IF NOT EXISTS server_tests (
     id TEXT PRIMARY KEY, at TEXT NOT NULL, result_json TEXT NOT NULL
 );

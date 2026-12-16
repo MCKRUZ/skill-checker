@@ -3,6 +3,7 @@ import { provideRouter } from '@angular/router';
 import { describe, expect, it } from 'vitest';
 import { Engine } from '../../core/engine';
 import { EngineEvent } from '../../core/models';
+import { part } from '../parts/part-words.spec';
 import { project } from '../projects/project-words.spec';
 import { skill } from '../skills/skill-words.spec';
 import { OverviewPage } from './overview-page';
@@ -13,7 +14,7 @@ class FakeEngine {
   on(_handler: (e: EngineEvent) => void): () => void {
     return () => undefined;
   }
-  call<T>(method: string): Promise<T> {
+  call<T>(method: string, _params?: unknown): Promise<T> {
     if (method === this.broken) return Promise.reject(new Error('the engine stopped'));
     const replies: Record<string, unknown> = {
       'skills.list': [row('a', 'needs_review'), row('b', 'approved')],
@@ -25,6 +26,7 @@ class FakeEngine {
       'plugins.list': [plugin('a@m')],
       'servers.list': servers([server('a')]),
       'projects.list': { projects: [project('a', { last_used: null })], user_memory: [] },
+      'parts.list': { items: [part('planner'), part('', { problems: ['It has no name'] })], aside: [], folder: '' },
     };
     return Promise.resolve((replies[method] ?? null) as T);
   }
@@ -49,15 +51,26 @@ describe('OverviewPage', () => {
   it('should show one card per area, each linking to its page', async () => {
     const { el } = await setup();
     const links = [...el.querySelectorAll('.tile a')].map((a) => a.getAttribute('href'));
-    expect(links).toEqual(['/skills', '/workflow', '/plugins', '/servers', '/projects']);
+    expect(links).toEqual([
+      '/skills',
+      '/workflow',
+      '/agents',
+      '/commands',
+      '/plugins',
+      '/servers',
+      '/projects',
+    ]);
   });
 
   it('should mark what wants a look and count it in the header', async () => {
     const { el, tile } = await setup();
     expect(tile('skills')).toContain('1 isn’t on the Workflow board yet');
     expect(tile('board')).toContain('1 needs your review');
-    expect(el.querySelectorAll('.lines .look').length).toBe(2);
-    expect(el.querySelector('.page-head')!.textContent).toContain('2 things want a look.');
+    expect(tile('agents')).toContain('1 agent');
+    expect(tile('agents')).toContain('1 has a problem');
+    // the skills, board, agents and commands cards each have one line that wants a look
+    expect(el.querySelectorAll('.lines .look').length).toBe(4);
+    expect(el.querySelector('.page-head')!.textContent).toContain('4 things want a look.');
   });
 
   it('should still show the other cards when one area cannot be read', async () => {

@@ -453,3 +453,25 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   servers page tests passed but the run exited 1 on two unhandled errors. Checks: Python suite OK; Angular 25
   files pass, exit 0; build clean; browser on the real-data copy, light 1280 and dark 1024, both pages: no
   overflow, no text under 12 px, contrast at least 5.5.
+
+- **2026-12-16: wave 3 of 8: Agents and Commands.** Two pages (one component, the route says which) list every
+  subagent and custom command Claude Code can load: yours (~/.claude/agents, ~/.claude/commands, subfolders
+  included), each project's, and each plugin's, named as Claude Code names them (an agent by the `name` in its
+  file; a command by its path, frontend/component.md → /frontend:component; a plugin's under the plugin's name).
+  Rules from code.claude.com/docs (sub-agents, skills, plugins reference), read through a summary on 2026-12-16;
+  the personal commands folder isn't in the docs, but this computer's Claude Code loads it (its skill list shows
+  /audit, /e2e, /refresh, /update-docs). Each row says whether it loads: an agent file without a name doesn't
+  (Claude Code takes it for notes), a project's agent replaces yours with its name there, a skill replaces a
+  command with its name. Your files and your projects' can be edited and set aside; a plugin's are only shown.
+  Writes go through a new guarded text writer (skillcheck/text_files.py: version check, structure check, a copy
+  of the replaced bytes, temp file and replace, read back; keeps line endings and BOM; writes through links;
+  refuses non-UTF-8 files) and are logged in a new file_changes table, so each can be undone; Undo never
+  overwrites a later edit. An agent edit that drops its name or description, or leaves the --- block open, isn't
+  saved. Set aside moves the file into ~/.skillcheck/aside; nothing is deleted. The Plugins page's lists of a
+  plugin's commands and agents now use the same scanner (before, it missed subfolders and named commands by
+  their frontmatter; none of the 34 installed plugins has such subfolders, so today's counts were right).
+  Overview gained Agents and Commands cards. Real data (read only): agents 71 files (5 yours, 34 in 8 projects,
+  32 from plugins; 1 without a name; 4 of yours replaced in some projects), commands 78 (4, 27, 47). Checks:
+  Python 360 OK; Angular 27 files, 286 tests; build clean; browser light 1280 (Agents) and dark 1024
+  (Commands): no overflow, no text under 12 px, contrast at least 4.9; editor opened on a real file and
+  cancelled, nothing saved to real files (saves are tested on a fake home only).

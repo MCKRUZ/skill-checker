@@ -1,0 +1,344 @@
+/* The Agents and Commands pages: the page never scrolls; the table and detail panes scroll on their own. */
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  max-width: none;
+  padding-bottom: 22px;
+  box-sizing: border-box;
+}
+
+.page-head {
+  flex: none;
+  align-items: center;
+}
+
+.search {
+  width: 260px;
+}
+
+.undo-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--ring);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.undo-bar:empty {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* ------------------------------------------------------------------ split */
+.split {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 42%);
+  background: var(--surface);
+  border: 1px solid var(--ring);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.table-pane {
+  container-type: inline-size;
+  min-height: 0;
+  overflow: auto;
+  border-right: 1px solid var(--grid);
+}
+
+.detail-pane {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+table.data thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+}
+
+/* Whose it is: a band across the table with a coloured edge, so colour isn't the only cue. */
+.group-head th {
+  padding: 14px 10px 6px 13px;
+  background: color-mix(in srgb, var(--bar) 10%, var(--surface-2));
+  box-shadow: inset 3px 0 0 var(--bar);
+  white-space: normal;
+}
+
+.group-head[data-scope='user'] {
+  --bar: var(--accent);
+  --tone: var(--accent);
+}
+
+.group-head[data-scope='project'] {
+  --bar: var(--good);
+  --tone: var(--good-ink);
+}
+
+.group-head[data-scope='plugin'] {
+  --bar: var(--axis);
+  --tone: var(--ink-2);
+}
+
+tbody:first-of-type .group-head th {
+  padding-top: 8px;
+}
+
+.group-head .title,
+.group-head .count {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tone);
+}
+
+.count {
+  margin-left: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.group-head .what {
+  display: block;
+  margin-top: 2px;
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+tr.selected td {
+  background: var(--accent-soft);
+  /* Faint text inside the blue tint uses the secondary grey: the faint one is under 4.5:1 on it. */
+  --ink-3: var(--ink-2);
+}
+
+.row {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.about,
+.folded {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.about {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.folded {
+  display: none;
+}
+
+[data-tone='good'] {
+  color: var(--good-ink);
+}
+
+[data-tone='warn'] {
+  color: var(--warning-ink);
+  font-weight: 600;
+}
+
+[data-tone='quiet'],
+.quiet {
+  color: var(--ink-2);
+}
+
+.none {
+  padding: 16px;
+  color: var(--ink-2);
+}
+
+/* A table pane under 520px keeps two columns: where it comes from folds under the name. */
+@container (max-width: 520px) {
+  .wide {
+    display: none;
+  }
+  .folded {
+    display: block;
+  }
+}
+
+/* ------------------------------------------------------------------ set aside */
+.aside {
+  display: grid;
+  gap: 6px;
+  padding: 16px 14px 18px;
+  border-top: 1px solid var(--grid);
+}
+
+.aside h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.aside p {
+  margin: 0;
+}
+
+.aside ul {
+  display: grid;
+  gap: 6px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.aside li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.aside .name {
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------------ detail */
+.detail {
+  display: grid;
+  gap: 14px;
+  padding: 20px 22px 28px;
+}
+
+.detail h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.detail p {
+  margin: 0;
+}
+
+.where {
+  margin-top: -8px !important;
+  color: var(--ink-2);
+}
+
+.state {
+  font-size: 13px;
+}
+
+.description {
+  overflow-wrap: anywhere;
+}
+
+.note {
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.problem {
+  color: var(--warning-ink);
+  font-weight: 600;
+}
+
+.facts {
+  display: grid;
+  gap: 4px 0;
+  margin: 0;
+}
+
+dt {
+  color: var(--ink-2);
+  font-size: 12px;
+  margin-top: 6px;
+}
+
+dd {
+  margin: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.mono {
+  font-family: var(--mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+}
+
+.editor-label {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.editor {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 320px;
+  padding: 10px 12px;
+  border: 1px solid var(--ring);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--ink);
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.editor:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.history {
+  display: grid;
+  gap: 6px;
+}
+
+.history h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.history ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
