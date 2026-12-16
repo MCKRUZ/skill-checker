@@ -582,9 +582,13 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   of all 6,009 logs (13.9 GB, measured about 1 GB in 3.5 s) waits for the "Read the logs" button. After that, each
   app start reads only what is new. Left out: Insights from Claude Code's `/insights` report, because no report
   exists on this computer (`~/.claude/usage-data` is missing). Also: if putting a profile back after a failed Apply
-  itself fails, the message now says which switches are stuck and where to undo them. Pre-existing, unchanged: on
-  the browser test bridge, the 458 KB skill list is cut by Avast's loopback limit ("Could not load skills"); the
-  app's own pipe is not affected. Real data (80 newest logs, into a throwaway copy): 48,234 replies read; 30 days
+  itself fails, the message now says which switches are stuck and where to undo them. Seen on the browser test
+  bridge only: when a token read finishes, the Skills list refreshes (it does after every job), and that 458 KB
+  reply was reset 3 times in 3 tries, so "Could not load skills" showed. Likely Avast's loopback cut at about
+  255 KB; this wave changed no code that serves the skill list. The app's own pipe is not affected. Real data (80 newest logs, into a throwaway copy): 48,234 replies read; 30 days
   $2,080, 5.5 B tokens, 33 sessions in 10 projects. Checks: Python 423 tests OK; Angular 37 files, 445 tests;
   build clean; browser light 1280 and dark 1024 on all three views: no text under 4.5:1, no text under 12 px, no
-  overflow. The chart tooltip stays inside the plot beside its column, by mouse and by arrow keys.
+  overflow. The chart tooltip used to rise above the chart over the tile above it; it now sits inside the plot
+  beside its column. Measured by hovering every column of both charts (7 and 30 days, 1024 and 1280 wide): it stays
+  inside its card and never covers its column. Keys End and Home also tested on the Each day chart. The first full
+  read's time (about 2 minutes) is an estimate from 933 MB in 3.5 s plus a pause between logs, not measured.
