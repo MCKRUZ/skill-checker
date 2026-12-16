@@ -498,3 +498,25 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   no problems; 9 from plugins that are off. Checks: Python suite OK; Angular 29 files, 333 tests; build clean;
   browser light 1280 and dark 1024: no overflow, no text under 12 px, contrast at least 4.9; the editor was
   opened on a real hook and cancelled, nothing saved to real files.
+
+- **2026-12-16: wave 5 of 8: Memory & rules.** A Memory & rules page lists every instruction file Claude Code
+  reads into a session, read live: your organization's CLAUDE.md (C:\Program Files\ClaudeCode), yours
+  (~/.claude/CLAUDE.md), your rules (~/.claude/rules, subfolders included, hidden folders skipped), each
+  project's CLAUDE.md, .claude/CLAUDE.md, CLAUDE.local.md and .claude/rules, and Claude's own notes (auto memory,
+  ~/.claude/projects/<project>/memory/MEMORY.md). Rules from code.claude.com/docs/en/memory, read through a
+  summary on 2026-12-16: nothing overrides, all are joined; a rule with `paths` (a list or one comma-separated
+  line) loads only when Claude works with matching files, one without loads every session; of auto memory the
+  first 200 lines or 25 KB load, other notes on demand; `@path` imports resolve from the importing file, are
+  skipped inside code, and with backslashes aren't loaded on Windows; files over 4 MiB are skipped;
+  `claudeMdExcludes` and `autoMemoryEnabled: false` stop files loading. Each row says when it loads; the detail
+  shows the rule's patterns, size (lines, tokens of what loads), imports (missing ones flagged), and a note when a
+  CLAUDE.md is over the 200 lines the docs suggest. Yours and your projects' files can be edited and set aside
+  (same guarded text writer and file_changes log as Agents and Commands); an edit that leaves a rule's --- block
+  open isn't saved. Your organization's file is only shown. Found on the way: an inline code span that wraps a
+  line hid an @ from the import check (a false "missing import" in one real CLAUDE.md); fixed with a test.
+  Overview gained a Memory & rules card. Real data (read only): 125 files (1 CLAUDE.md and 11 rules of yours,
+  3 with paths; 33 project CLAUDE.md, 3 local, 40 project rules; Claude's notes in 37 projects, one over 200
+  lines); no problems; nothing excluded. 22 of the 59 auto-memory files sit in folders that match no project Claude Code lists
+  and aren't shown. Checks: Python suite OK; Angular 31 files, 368 tests; build clean; browser light 1280 and
+  dark 1024: no overflow, no text under 12 px, contrast at least 4.9; the editor was opened on a real rule and
+  cancelled, nothing saved to real files.

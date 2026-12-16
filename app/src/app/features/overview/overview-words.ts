@@ -1,4 +1,5 @@
 import { HookList } from '../../core/hook-models';
+import { MemoryList } from '../../core/memory-models';
 import { SkillSummary } from '../../core/models';
 import { PartList } from '../../core/part-models';
 import { PluginInfo } from '../../core/plugin-models';
@@ -142,6 +143,21 @@ export function hooksCard(list: HookList): Card {
       ...some(broken, `${plural(broken, 'has', 'have')} a problem`, true),
       ...some(review, `${plural(review, 'is', 'are')} worth a look`),
       ...some(list.aside.length, `${list.aside.length} turned off by skillcheck`),
+    ],
+  };
+}
+
+/** Memory files: how many Claude Code reads, which have a problem (looks), which a setting leaves out. */
+export function memoryCard(list: MemoryList): Card {
+  const broken = list.items.filter((m) => m.problems.length).length;
+  const off = list.items.filter((m) => m.off).length;
+  return {
+    count: list.items.length,
+    unit: list.items.length === 1 ? 'memory file' : 'memory files',
+    lines: [
+      ...some(broken, `${plural(broken, 'has', 'have')} a problem`, true),
+      ...some(off, `${plural(off, 'is', 'are')} left out by a setting`),
+      ...some(list.aside.length, `${list.aside.length} set aside`),
     ],
   };
 }

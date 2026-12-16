@@ -3,11 +3,12 @@ import { SkillSummary, Stage } from '../../core/models';
 import { PluginInfo } from '../../core/plugin-models';
 import { Server, ServersList } from '../../core/server-models';
 import { hook, hookList } from '../hooks/hook-words.spec';
+import { memory } from '../memory/memory-words.spec';
 import { KIND_WORDS } from '../parts/part-words';
 import { part } from '../parts/part-words.spec';
 import { project } from '../projects/project-words.spec';
 import { skill } from '../skills/skill-words.spec';
-import { boardCard, hooksCard, partsCard, pluginsCard, projectsCard, serversCard, skillsCard } from './overview-words';
+import { boardCard, hooksCard, memoryCard, partsCard, pluginsCard, projectsCard, serversCard, skillsCard } from './overview-words';
 
 export function row(id: string, stage: Stage): SkillSummary {
   return {
@@ -257,5 +258,21 @@ describe('hooksCard', () => {
     expect(hooksCard(off).lines[0]).toEqual({ text: 'None run: a setting switches every hook off', look: true });
     const oneProject = hookList({ disabled_by: [{ file: 'f', scope: 'local', project_name: 'api' }] });
     expect(hooksCard(oneProject).lines).toEqual([]);
+  });
+});
+
+describe('memoryCard', () => {
+  it('should count memory files, ask a look at problems and mention what a setting leaves out', () => {
+    const card = memoryCard({
+      items: [memory(), memory({ problems: ['x'] }), memory({ off: 'excluded' })],
+      aside: [],
+      folder: '',
+    });
+    expect(card.count).toBe(3);
+    expect(card.unit).toBe('memory files');
+    expect(card.lines).toEqual([
+      { text: '1 has a problem', look: true },
+      { text: '1 is left out by a setting', look: false },
+    ]);
   });
 });

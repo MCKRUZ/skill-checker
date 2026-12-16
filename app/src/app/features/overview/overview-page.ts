@@ -10,6 +10,7 @@ import {
 import { RouterLink } from '@angular/router';
 import { Engine } from '../../core/engine';
 import { HookList } from '../../core/hook-models';
+import { MemoryList } from '../../core/memory-models';
 import { PartList } from '../../core/part-models';
 import { PluginInfo } from '../../core/plugin-models';
 import { ProjectList } from '../../core/project-models';
@@ -21,6 +22,7 @@ import {
   Card,
   boardCard,
   hooksCard,
+  memoryCard,
   partsCard,
   pluginsCard,
   projectsCard,
@@ -60,6 +62,7 @@ export class OverviewPage {
   private readonly agents = signal<Slot>(READING);
   private readonly commands = signal<Slot>(READING);
   private readonly hooks = signal<Slot>(READING);
+  private readonly memory = signal<Slot>(READING);
   private readonly plugins = signal<Slot>(READING);
   private readonly servers = signal<Slot>(READING);
   private readonly projects = signal<Slot>(READING);
@@ -75,6 +78,7 @@ export class OverviewPage {
     { id: 'agents', title: 'Agents', path: '/agents', slot: this.agents() },
     { id: 'commands', title: 'Commands', path: '/commands', slot: this.commands() },
     { id: 'hooks', title: 'Hooks', path: '/hooks', slot: this.hooks() },
+    { id: 'memory', title: 'Memory & rules', path: '/memory', slot: this.memory() },
     { id: 'plugins', title: 'Plugins', path: '/plugins', slot: this.plugins() },
     { id: 'servers', title: 'MCP servers', path: '/servers', slot: this.servers() },
     { id: 'projects', title: 'Projects', path: '/projects', slot: this.projects() },
@@ -98,6 +102,7 @@ export class OverviewPage {
       this.fill(this.agents, () => this.parts('agents')),
       this.fill(this.commands, () => this.parts('commands')),
       this.fill(this.hooks, () => this.engine.call<HookList>('hooks.list').then(hooksCard)),
+      this.fill(this.memory, () => this.engine.call<MemoryList>('memory.list').then(memoryCard)),
       this.fill(this.plugins, () =>
         this.engine.call<PluginInfo[]>('plugins.list').then(pluginsCard),
       ),

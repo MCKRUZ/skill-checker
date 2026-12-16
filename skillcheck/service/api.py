@@ -15,6 +15,7 @@ from .improve import Improver
 from .installs import Installs
 from .file_changes import FileChanges
 from .hooks import Hooks
+from .memory import Memory
 from .parts import Parts
 from .projects import Projects
 from .skill_inventory import SkillInventory
@@ -77,7 +78,9 @@ class Service:
                            loaded=lambda: claude_code.find_skills(user_home), switch_source=self.switches.events)
         self.inventory = SkillInventory(self.store, self.switches, self.usage, self._latest_check, user_home)
         self.projects = Projects(user_home, self.switches.plugins.state)
-        self.parts = Parts(user_home, self.switches.plugins.state, FileChanges(self.store, self.home))
+        files = FileChanges(self.store, self.home)
+        self.parts = Parts(user_home, self.switches.plugins.state, files)
+        self.memory = Memory(user_home, files)
         self.hooks = Hooks(self.store, user_home, self.switches.plugins.state, self.switches.log)
 
     def handlers(self) -> dict[str, Callable[[dict], Any]]:
@@ -96,6 +99,11 @@ class Service:
                                                     need(p, "version")),
             "parts.aside": lambda p: self.parts.set_aside(p.get("kind"), need(p, "file"), need(p, "version")),
             "parts.undo": lambda p: self.parts.changes.undo(need(p, "change_id")),
+            "memory.list": lambda p: self.memory.list(),
+            "memory.get": lambda p: self.memory.get(need(p, "file")),
+            "memory.save": lambda p: self.memory.save(need(p, "file"), need(p, "text"), need(p, "version")),
+            "memory.aside": lambda p: self.memory.set_aside(need(p, "file"), need(p, "version")),
+            "memory.undo": lambda p: self.memory.changes.undo(need(p, "change_id")),
             "hooks.list": lambda p: self.hooks.list(),
             "hooks.turn_off": lambda p: self.hooks.turn_off(*_hook_ref(p)),
             "hooks.put_back": lambda p: self.hooks.put_back(need(p, "aside_id")),
