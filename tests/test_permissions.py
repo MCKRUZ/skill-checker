@@ -110,6 +110,17 @@ class PermissionsTest(unittest.TestCase):
         self.call["permissions.undo"]({"change_id": removed["change_id"]})
         self.assertEqual(self.rules(self.local, "allow"), ["Read(.env)", "WebFetch(domain:x.test)"])
 
+    def test_adding_to_an_empty_list_and_undoing_it_keeps_the_empty_list(self):
+        write_json(self.local, {"permissions": {"allow": ["Read(.env)"], "ask": []}})
+        added = self.call["permissions.add"]({"file": str(self.local), "list": "ask", "rule": "Bash(git push:*)"})
+        self.assertEqual(self.rules(self.local, "ask"), ["Bash(git push:*)"])
+        self.call["permissions.undo"]({"change_id": added["change_id"]})
+        self.assertEqual(self.rules(self.local, "ask"), [], "undo puts the empty list back, not nothing")
+        removed = self.call["permissions.remove"]({"file": str(self.local), "list": "allow", "index": 0,
+                                                   "version": self.file(self.local)["rules"]["allow"][0]["version"]})
+        self.call["permissions.undo"]({"change_id": removed["change_id"]})
+        self.assertEqual(self.rules(self.local, "allow"), ["Read(.env)"])
+
     def test_refuses_what_it_should_not_change(self):
         with self.assertRaises(ApiError, msg="your organization's file"):
             self.call["permissions.add"]({"file": str(self.managed), "list": "allow", "rule": "Bash(ls)"})

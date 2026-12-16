@@ -76,17 +76,19 @@ class Permissions:
                 out.append(_file_view(f, lists, perm, place))
         return out
 
-    def _current(self, file: str, kind: str) -> tuple[SettingsFile, list]:
+    def _current(self, file: str, kind: str) -> tuple[SettingsFile, list, object]:
+        """The file, the list's rules ([] when it has none) and the value as written (None when the key is missing):
+        the guarded writer checks the file still holds exactly that."""
         if kind not in LISTS:
             raise ApiError("The list is allow, ask or deny.")
         found = yours(self.home, file, self.managed_file)
         current = _read(found.file).get(SECTION)
-        rules = current.get(kind) if isinstance(current, dict) else None
-        return found, rules if isinstance(rules, list) else []
+        raw = current.get(kind) if isinstance(current, dict) else None
+        return found, raw if isinstance(raw, list) else [], raw
 
     # ------------------------------------------------------------------ changing
     def add(self, file: str, kind: str, rule: str) -> dict:
-        found, rules = self._current(file, kind)
+        found, rules, raw = self._current(file, kind)
         rule = rule.strip()
         if has_secret(rule):
             raise ApiError("That rule holds a key or password; skillcheck won't write it into a settings file.")
@@ -98,17 +100,17 @@ class Permissions:
         if rule in rules:
             raise ApiError(f"The {kind} list already has that rule.")
         text = f"Added {rule} to {kind}"
-        change = self.log.write(SECTION, kind, found.file, found.project, [*rules, rule], rules or None, [text])
+        change = self.log.write(SECTION, kind, found.file, found.project, [*rules, rule], raw, [text])
         return {"change_id": change["id"], "text": text}
 
     def remove(self, file: str, kind: str, index: int, version: str) -> dict:
-        found, rules = self._current(file, kind)
+        found, rules, raw = self._current(file, kind)
         if not 0 <= index < len(rules) or not isinstance(rules[index], str) or fingerprint(rules[index]) != version:
             raise ApiError("That rule was changed outside skillcheck since the page was read, so nothing was "
                            "changed. Look at it again.")
         rest = [r for i, r in enumerate(rules) if i != index]
         text = f"Removed {permission_rules.shown(rules[index])} from {kind}"
-        change = self.log.write(SECTION, kind, found.file, found.project, rest or None, rules, [text])
+        change = self.log.write(SECTION, kind, found.file, found.project, rest or None, raw, [text])
         return {"change_id": change["id"], "text": text}
 
     def undo(self, change_id: str) -> dict:
