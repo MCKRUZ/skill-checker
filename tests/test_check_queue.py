@@ -76,27 +76,31 @@ class CheckQueueTest(unittest.TestCase):
         self.assertEqual(self.most, checks.MAX_PARALLEL_CHECKS)
         self.assertEqual({j.status for j in self.service.jobs._jobs.values()}, {"done"})
 
-    def test_a_check_with_ai_on_gets_the_vault_key_and_one_with_ai_off_never_reads_the_vault(self):
+    def test_a_check_with_ai_on_gets_the_vault_keys_and_one_with_ai_off_never_reads_the_vault(self):
         seen, reads = [], []
 
         def record(paths, ctx, mode, workers, emit):
-            seen.append(ctx.anthropic_key)
+            seen.append((ctx.anthropic_key, ctx.openrouter_key))
             return Report(mode="single", target=paths[0], generated_at="",
                           results=[SkillResult(skill=self.service.workspace.load({"path": paths[0]}),
                                                verdict="PASS", scores={})])
 
-        def vault() -> str:
-            reads.append(1)
-            return "sk-vault"
+        def vault(secret: str):
+            def read() -> str:
+                reads.append(secret)
+                return secret
+            return read
 
-        with mock.patch.object(checks, "run_check", record), mock.patch.object(checks, "anthropic_key", vault), \
+        with mock.patch.object(checks, "run_check", record), \
+                mock.patch.object(checks, "anthropic_key", vault("sk-vault")), \
+                mock.patch.object(checks, "openrouter_key", vault("or-vault")), \
                 mock.patch.object(checks, "write_html", lambda data, path: None):
             for llm, skill in ((True, self.skills[0]), (False, self.skills[1])):
                 self.service.settings.update({"llm": llm})
                 self.service.checks_start({"skill_id": skill["id"]})
                 self.wait_until(lambda: all(j.status != "running" for j in self.service.jobs._jobs.values()))
-        self.assertEqual(["sk-vault", ""], seen)
-        self.assertEqual(1, len(reads))
+        self.assertEqual([("sk-vault", "or-vault"), ("", "")], seen)
+        self.assertEqual(["or-vault", "sk-vault"], sorted(reads))
 
     def test_a_check_cancelled_while_it_waits_ends_cancelled_without_a_check(self):
         with mock.patch.object(checks, "run_check", self.fake_check), \

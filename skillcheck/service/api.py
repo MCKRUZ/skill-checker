@@ -8,7 +8,7 @@ from typing import Any, Callable
 
 from .. import __version__, claude_code
 from ..adapters import ALL_ADAPTERS, Context
-from ..ai_keys import anthropic_key
+from ..ai_keys import anthropic_key, openrouter_key
 from .checks import Checks
 from .diffs import diff_folders
 from .discover import search_skills_sh
@@ -216,7 +216,8 @@ class Service:
     def tools_list(self, _p: dict) -> list[dict]:
         s = self.settings.all()
         ctx = Context(out_dir=self.home, llm=s["llm"], live=s["live"], upload=s["upload"],
-                      anthropic_key=anthropic_key() if s["llm"] else "")
+                      anthropic_key=anthropic_key() if s["llm"] else "",
+                      openrouter_key=openrouter_key() if s["llm"] else "")
         rows = []
         builtin = {cls.id for cls in ALL_ADAPTERS}
         adapters = [cls() for cls in ALL_ADAPTERS] + [a for a in recipe_adapters(self.recipes.folder)

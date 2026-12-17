@@ -189,16 +189,44 @@ class SkillEvaluatorT2(Adapter):
     install = "uv tool install --python 3.13 skillevaluator"
     bins = ("skillevaluator",)
     opt_in = "llm"    # sends skill text to an embeddings API
-    env_any = ("NVIDIA_API_KEY", "OPENAI_API_KEY", "SKILL_EVAL_EMBEDDING_PROVIDER")
-    description = "Embedding similarity to find repeated guidance inside a skill (needs an NVIDIA or OpenAI key)."
+    env_any = ("NVIDIA_API_KEY", "OPENROUTER_API_KEY", "OPENAI_API_KEY", "SKILL_EVAL_EMBEDDING_PROVIDER")
+    description = ("Embedding similarity to find repeated guidance inside a skill "
+                   "(needs an NVIDIA, OpenRouter or OpenAI key).")
+
+    def env_ok(self, ctx: Context | None) -> bool:
+        return bool(ctx and ctx.openrouter_key) or super().env_ok(ctx)
+
+    def available(self, ctx: Context) -> tuple[bool, str]:
+        ok, why = super().available(ctx)
+        if ok and self._via_openrouter(ctx) and not (ctx.anthropic_key or os.environ.get("SKILL_EVAL_LLM_PROVIDER")):
+            return False, "Needs an Anthropic key too: Tier 2 won't start without an AI provider set"
+        return ok, why
+
+    @staticmethod
+    def _via_openrouter(ctx: Context) -> bool:
+        chosen = os.environ.get("SKILL_EVAL_EMBEDDING_PROVIDER") or os.environ.get("NVIDIA_API_KEY")
+        return bool(ctx.openrouter_key) and not chosen
+
+    def _provider_env(self, ctx: Context) -> dict:
+        if os.environ.get("SKILL_EVAL_EMBEDDING_PROVIDER"):
+            return {}
+        if not self._via_openrouter(ctx):
+            return {"SKILL_EVAL_EMBEDDING_PROVIDER": "nv_build" if os.environ.get("NVIDIA_API_KEY") else "openai"}
+        env = {"SKILL_EVAL_EMBEDDING_PROVIDER": "openai-compatible",
+               "SKILL_EVAL_EMBEDDING_API_KEY": ctx.openrouter_key,
+               "SKILL_EVAL_EMBEDDING_BASE_URL": "https://openrouter.ai/api/v1",
+               "SKILL_EVAL_EMBEDDING_MODEL": "openai/text-embedding-3-small"}
+        if ctx.anthropic_key:
+            # Tier 2 refuses to start without a chat provider, though its dedup check only embeds.
+            env.update({"ANTHROPIC_API_KEY": ctx.anthropic_key,
+                        "SKILL_EVAL_LLM_PROVIDER": os.environ.get("SKILL_EVAL_LLM_PROVIDER") or "anthropic"})
+        return env
 
     def run(self, skill: Skill, ctx: Context) -> ToolRun:
         r = self.new_run()
         outdir = Path(tempfile.mkdtemp(prefix="se-t2-"))
         launch = skillevaluator_launch(skill.path)
-        if not os.environ.get("SKILL_EVAL_EMBEDDING_PROVIDER"):
-            provider = "nv_build" if os.environ.get("NVIDIA_API_KEY") else "openai"
-            launch = {**launch, "env": {**launch["env"], "SKILL_EVAL_EMBEDDING_PROVIDER": provider}}
+        launch = {**launch, "env": {**launch["env"], **self._provider_env(ctx)}}
         res = run([self.binary(), "tier2", skill.path, "-r", "json", "-o", str(outdir)], timeout=max(ctx.timeout, 600),
                   **launch)
         reports = list(outdir.rglob("*.json"))

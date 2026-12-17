@@ -1,18 +1,24 @@
-"""The Anthropic API key for skillcheck's AI checkers.
+"""The API keys for skillcheck's AI checkers.
 
-It comes from the environment, or else from the Windows Credential Manager entry DevSecret:SKILLCHECK_ANTHROPIC_KEY
-(the DevSecrets vault). skillcheck hands it only to the checker processes that use it and never puts it in its own
-environment: Claude Code reads ANTHROPIC_API_KEY too, and would then bill the key instead of the user's sign-in.
+Each comes from the environment, or else from a Windows Credential Manager entry (the DevSecrets vault):
+DevSecret:SKILLCHECK_ANTHROPIC_KEY for Anthropic, DevSecret:OPENROUTER_API_KEY for OpenRouter's embeddings.
+skillcheck hands them only to the checker processes that use them and never puts them in its own environment:
+Claude Code reads ANTHROPIC_API_KEY too, and would then bill the key instead of the user's sign-in.
 """
 from __future__ import annotations
 
 import os
 
 VAULT_ENTRY = "DevSecret:SKILLCHECK_ANTHROPIC_KEY"
+OPENROUTER_VAULT_ENTRY = "DevSecret:OPENROUTER_API_KEY"
 
 
 def anthropic_key() -> str:
     return os.environ.get("ANTHROPIC_API_KEY") or read_vault(VAULT_ENTRY)
+
+
+def openrouter_key() -> str:
+    return os.environ.get("OPENROUTER_API_KEY") or read_vault(OPENROUTER_VAULT_ENTRY)
 
 
 def read_vault(target: str) -> str:

@@ -159,6 +159,48 @@ class AnthropicKeyTest(unittest.TestCase):
         # With the dead OpenAI key also set machine-wide, SkillEvaluator refuses to choose unless told which.
         self.assertEqual("anthropic", launches["skillevaluator-t1"][1].get("SKILL_EVAL_LLM_PROVIDER"))
 
+    def test_tier2_embeds_through_openrouter_and_its_keys_stay_out_of_skillchecks_own_environment(self):
+        out_dir = Path(tempfile.mkdtemp())
+        skill = Skill(name="s", path=str(out_dir), rel="s")
+        ctx = Context(out_dir=out_dir, llm=True, anthropic_key="sk-test", openrouter_key="or-test")
+        launches = []
+
+        def fake_run(cmd, **kw):
+            launches.append(kw.get("env") or {})
+            return ProcResult(1, "", "boom", 0.1)
+
+        cls = quality.SkillEvaluatorT2
+        with mock.patch.object(quality, "run", fake_run), mock.patch.object(cls, "binary", lambda self: "se"), \
+                mock.patch.dict("os.environ", {}, clear=False):
+            for name in ("NVIDIA_API_KEY", "OPENAI_API_KEY", "SKILL_EVAL_EMBEDDING_PROVIDER",
+                         "SKILL_EVAL_LLM_PROVIDER", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY"):
+                os.environ.pop(name, None)
+            self.assertEqual((True, ""), cls().available(ctx))
+            self.assertTrue(cls().info(ctx)["env_ok"])
+            cls().execute(skill, ctx)
+            self.assertNotIn("OPENROUTER_API_KEY", os.environ)
+            self.assertNotIn("SKILL_EVAL_EMBEDDING_API_KEY", os.environ)
+            self.assertNotIn("ANTHROPIC_API_KEY", os.environ)
+        env = launches[0]
+        self.assertEqual("openai-compatible", env.get("SKILL_EVAL_EMBEDDING_PROVIDER"))
+        self.assertEqual("or-test", env.get("SKILL_EVAL_EMBEDDING_API_KEY"))
+        self.assertEqual("https://openrouter.ai/api/v1", env.get("SKILL_EVAL_EMBEDDING_BASE_URL"))
+        self.assertEqual("openai/text-embedding-3-small", env.get("SKILL_EVAL_EMBEDDING_MODEL"))
+        # Tier 2 refuses to start without a chat provider set, though this check only embeds.
+        self.assertEqual("anthropic", env.get("SKILL_EVAL_LLM_PROVIDER"))
+        self.assertEqual("sk-test", env.get("ANTHROPIC_API_KEY"))
+
+    def test_tier2_with_openrouter_but_no_anthropic_key_says_what_is_missing(self):
+        ctx = Context(out_dir=Path(tempfile.mkdtemp()), llm=True, openrouter_key="or-test")
+        cls = quality.SkillEvaluatorT2
+        with mock.patch.object(cls, "binary", lambda self: "se"), mock.patch.dict("os.environ", {}, clear=False):
+            for name in ("NVIDIA_API_KEY", "OPENAI_API_KEY", "SKILL_EVAL_EMBEDDING_PROVIDER",
+                         "SKILL_EVAL_LLM_PROVIDER"):
+                os.environ.pop(name, None)
+            ok, why = cls().available(ctx)
+        self.assertFalse(ok)
+        self.assertIn("Anthropic", why)
+
     def test_a_missing_vault_entry_reads_as_no_key(self):
         from skillcheck.ai_keys import read_vault
         self.assertEqual("", read_vault("DevSecret:skillcheck-test-entry-that-does-not-exist"))

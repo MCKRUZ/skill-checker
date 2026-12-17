@@ -6,7 +6,7 @@ import threading
 from pathlib import Path
 
 from ..adapters import Context
-from ..ai_keys import anthropic_key
+from ..ai_keys import anthropic_key, openrouter_key
 from ..engine import run_check
 from ..models import to_dict
 from ..recipes import recipe_adapters
@@ -92,6 +92,7 @@ class Checks:
 
         ctx = Context(out_dir=out, llm=opts["llm"], live=opts["live"], upload=opts["upload"],
                       anthropic_key=anthropic_key() if opts["llm"] else "",
+                      openrouter_key=openrouter_key() if opts["llm"] else "",
                       timeout=opts["timeout"], only=set(opts["only"]), skip=set(opts["skip"]))
         ctx.cancel = job.cancel
         ctx.extra_adapters = recipe_adapters(self.recipes_dir)

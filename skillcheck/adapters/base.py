@@ -25,6 +25,7 @@ class Context:
     cancel: threading.Event = field(default_factory=threading.Event)  # set to stop a run early
     extra_adapters: list = field(default_factory=list)   # adapters from tool recipes, run beside the built-ins
     anthropic_key: str = ""   # for AI checkers' own launches only (see skillcheck.ai_keys)
+    openrouter_key: str = ""  # the same, for embeddings through OpenRouter
 
     def cancelled(self) -> bool:
         return self.cancel.is_set()
@@ -64,9 +65,12 @@ class Adapter:
             return False, "Sends skill contents to a vendor API; off unless you add --allow-upload"
         if self.bins and not self.binary():
             return False, f"Not installed ({self.install or self.bins[0]})"
-        if self.env_any and not any(os.environ.get(e) for e in self.env_any):
+        if not self.env_ok(ctx):
             return False, f"Needs one of: {', '.join(self.env_any)}"
         return True, ""
+
+    def env_ok(self, ctx: Context | None) -> bool:
+        return not self.env_any or any(os.environ.get(e) for e in self.env_any)
 
     def new_run(self) -> ToolRun:
         return ToolRun(tool=self.id, display=self.display, kind=self.kind)
@@ -99,5 +103,5 @@ class Adapter:
         return {"id": self.id, "display": self.display, "kind": self.kind, "homepage": self.homepage,
                 "install": self.install, "opt_in": self.opt_in, "scope": self.scope,
                 "installed": bool(b) if self.bins else True, "path": b or "",
-                "env_ok": (not self.env_any) or any(os.environ.get(e) for e in self.env_any),
+                "env_ok": self.env_ok(ctx),
                 "env_any": list(self.env_any), "description": self.description}
