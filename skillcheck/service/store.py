@@ -79,7 +79,7 @@ CREATE TABLE IF NOT EXISTS server_tests (
     id TEXT PRIMARY KEY, at TEXT NOT NULL, result_json TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS pack_changes (
-    id TEXT PRIMARY KEY, repo TEXT NOT NULL, names_json TEXT NOT NULL, agents_json TEXT NOT NULL,
+    id TEXT PRIMARY KEY, repo TEXT NOT NULL, names_json TEXT NOT NULL, agents_json TEXT NOT NULL, claude_json TEXT,
     backup TEXT NOT NULL, at TEXT NOT NULL, put_back_at TEXT
 );
 CREATE TABLE IF NOT EXISTS package_info (
@@ -106,7 +106,7 @@ CREATE TABLE IF NOT EXISTS token_files (
 
 JSON_COLUMNS = {"origin_json", "scores_json", "reasons_json", "options_json", "policy_json", "steps_json",
                 "texts_json", "before_json", "after_json", "keys_json", "result_json", "items_json",
-                "names_json", "agents_json"}
+                "names_json", "agents_json", "claude_json"}
 
 
 def now() -> str:
@@ -142,7 +142,9 @@ class Store:
         # Columns added after a table was first created.
         for table, column, decl in (("installs", "replaces_id", "TEXT"),
                                     # a tool-server switch: the list it changed, and the one switch it belongs to
-                                    ("switch_changes", "keys_json", "TEXT"), ("switch_changes", "batch", "TEXT")):
+                                    ("switch_changes", "keys_json", "TEXT"), ("switch_changes", "batch", "TEXT"),
+                                    # which removed pack skills Claude Code loaded, so put back restores just those
+                                    ("pack_changes", "claude_json", "TEXT")):
             cols = {r[1] for r in self._db.execute(f"PRAGMA table_info({table})")}
             if column not in cols:
                 self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")

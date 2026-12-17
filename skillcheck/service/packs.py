@@ -106,7 +106,9 @@ class Packs:
             raise ApiError(NO_NODE)
         change_id = new_id("pack")
         backup = self._back_up(change_id, names)
-        agents = [a for a in self._lock().get("lastSelectedAgents") or [] if isinstance(a, str)] or ["claude-code"]
+        # Put back must give Claude Code back only what it loaded, whatever tools the installer last used
+        loaded = [n for n in names if (self.shortcuts / n / "SKILL.md").is_file()]
+        agents = [a for a in self._lock().get("lastSelectedAgents") or [] if isinstance(a, str)]
         job.step(f"Removing {len(names)} skill(s) from {repo} with the skill installer")
         result = self.run([npx, "-y", INSTALLER, "remove", "-g", "-y", *names], timeout=TIMEOUT, cwd=str(self.cwd))
         left = [{"name": n, "parts": self._left(n)} for n in names]
@@ -116,7 +118,8 @@ class Packs:
             remove_tree(backup)
             raise ApiError(error or "The skill installer finished but removed nothing. Nothing was changed.")
         self.store.insert("pack_changes", {"id": change_id, "repo": repo, "names": removed, "agents": agents,
-                                           "backup": str(backup), "at": now()})
+                                           "claude": [n for n in loaded if n in removed], "backup": str(backup),
+                                           "at": now()})
         job.step(f"Removed {len(removed)} of {len(names)} skill(s)")
         return {"change_id": change_id, "removed": removed, "left": [x for x in left if x["parts"]],
                 "backup": str(backup), "error": error}
@@ -148,19 +151,34 @@ class Packs:
         if not npx:
             raise ApiError(NO_NODE)
         job.step(f"Reinstalling {len(names)} skill(s) from {repo} with the skill installer")
-        cmd = [npx, "-y", INSTALLER, "add", repo, *[a for n in names for a in ("--skill", n)], "-g",
-               *[a for t in agents for a in ("-a", t)], "-y"]
-        result = self.run(cmd, timeout=TIMEOUT, cwd=str(self.cwd))
-        entries = self._entries()
-        # Named for Claude Code alone, the installer puts the skill straight into Claude Code's folder, no shared copy
-        back = [n for n in names if n in entries
-                and ((self.copies / n).is_dir() or (self.shortcuts / n / "SKILL.md").is_file())]
+        claude = set(row["claude"] or [])
+        others = [a for a in agents if a != "claude-code"]
+        errors = []
+        for group, tools in (([n for n in names if n in claude], [*others, "claude-code"]),
+                             ([n for n in names if n not in claude], others)):
+            if not group:
+                continue
+            if not tools:
+                errors.append(f"No AI tool was recorded for {', '.join(group)}, so nothing could be put back for it.")
+                continue
+            cmd = [npx, "-y", INSTALLER, "add", repo, *[a for n in group for a in ("--skill", n)], "-g",
+                   *[a for t in tools for a in ("-a", t)], "-y"]
+            errors.append(_failure(self.run(cmd, timeout=TIMEOUT, cwd=str(self.cwd))))
+        error = " ".join(e for e in errors if e)
+        back = [n for n in names if self._back(n, n in claude)]
         missing = [n for n in names if n not in back]
         if not back:
-            raise ApiError(_failure(result) or "The skill installer finished but put nothing back.")
+            raise ApiError(error or "The skill installer finished but put nothing back.")
         if not missing:
             self.store.update("pack_changes", row["id"], {"put_back_at": now()})
-        return {"back": back, "missing": missing, "error": _failure(result)}
+        return {"back": back, "missing": missing, "error": error}
+
+    def _back(self, name: str, for_claude: bool) -> bool:
+        """Back as it was: Claude Code loads it if it did before, otherwise its shared copy is there. (Named for
+        Claude Code alone, the installer puts a skill straight into Claude Code's folder, with no shared copy.)"""
+        if name not in self._entries():
+            return False
+        return (self.shortcuts / name / "SKILL.md").is_file() if for_claude else (self.copies / name).is_dir()
 
 
 def _change(row: dict) -> dict:

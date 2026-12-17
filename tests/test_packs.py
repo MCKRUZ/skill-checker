@@ -2,6 +2,7 @@
 The installer never really runs here: a stand-in plays its part on a fake home, the way the real one behaved in a
 sandbox (removing deletes the shared copy, Claude Code's shortcut and the installer's record together)."""
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -53,12 +54,16 @@ class FakeInstaller:
                 lock["skills"].pop(name, None)
         else:
             repo = cmd[4]
+            tools = [cmd[i + 1] for i, a in enumerate(cmd) if a == "-a"]
             for name in [cmd[i + 1] for i, a in enumerate(cmd) if a == "--skill"]:
                 if self.direct:     # what the real installer does when Claude Code is the only tool named
                     skill(self.home / ".claude" / "skills" / name)
                     lock["skills"][name] = {"source": repo, "sourceType": "github"}
-                else:
+                elif "claude-code" in tools:
                     add(self.home, name, repo, lock)
+                else:               # other tools only: the shared copy, no shortcut for Claude Code
+                    skill(self.home / ".agents" / "skills" / name)
+                    lock["skills"][name] = {"source": repo, "sourceType": "github"}
         write_json(self.home / ".agents" / ".skill-lock.json", lock)
         return ProcResult(0, "Done!", "", 1.0)
 
@@ -184,6 +189,28 @@ class PacksTest(unittest.TestCase):
         self.assertEqual(self.packs.list()["removed"], [])
         with self.assertRaises(ApiError):
             self.packs.put_back(FakeJob(), change)
+
+    def test_put_back_gives_claude_code_back_only_what_it_loaded(self) -> None:
+        shortcut = self.home / ".claude" / "skills"
+        (shortcut / "lean-build").unlink()          # installed for other tools only: Claude Code never loaded it
+        change = self.remove(["caveman", "lean-build"])["change_id"]
+        self.installer.calls.clear()
+        result = self.packs.put_back(FakeJob(), change)
+        start = [self.npx, "-y", INSTALLER, "add", "JuliusBrussee/caveman"]
+        self.assertEqual(self.installer.calls, [[*start, "--skill", "caveman", "-g", "-a", "codex", "-a", "claude-code", "-y"],
+                                                [*start, "--skill", "lean-build", "-g", "-a", "codex", "-y"]])
+        self.assertEqual(result["back"], ["caveman", "lean-build"])
+        self.assertTrue((shortcut / "caveman" / "SKILL.md").is_file())
+        self.assertFalse(os.path.lexists(shortcut / "lean-build"))
+        # and the other way: a skill Claude Code loaded comes back for it, whatever tools the installer last used
+        lock = self.installer.lock()
+        write_json(self.home / ".agents" / ".skill-lock.json", {**lock, "lastSelectedAgents": ["codex"]})
+        change = self.remove(["verify-and-stop"])["change_id"]
+        self.installer.calls.clear()
+        self.packs.put_back(FakeJob(), change)
+        self.assertEqual(self.installer.calls, [[*start, "--skill", "verify-and-stop", "-g", "-a", "codex",
+                                                 "-a", "claude-code", "-y"]])
+        self.assertTrue((shortcut / "verify-and-stop" / "SKILL.md").is_file())
 
     def test_put_back_counts_a_skill_installed_straight_into_claude_code(self) -> None:
         change = self.remove(["caveman"])["change_id"]
