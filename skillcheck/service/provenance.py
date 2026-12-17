@@ -307,10 +307,12 @@ class Provenance:
         return None
 
     def to_look_up(self, skills: list[dict], again: bool = False) -> list[dict]:
-        """The skills only the directory can answer for: not set by hand, and (unless again) not looked up yet."""
+        """The skills only the directory can answer for: not set by hand, and (unless again) not looked up yet.
+        Those with no answer yet come first, so GitHub's hourly limit is spent on them before on a re-check."""
         rows = {r["id"]: r for r in self.store.all("SELECT * FROM skill_sources")}
-        return [s for s in skills if s.get("via") in LOOKED_UP and not self._local(s)
+        todo = [s for s in skills if s.get("via") in LOOKED_UP and not self._local(s)
                 and not (rows.get(s["ref"]) or {}).get("by_hand") and (again or s["ref"] not in rows)]
+        return sorted(todo, key=lambda s: s["ref"] in rows)
 
     def check(self, job, skills: list[dict], again: bool = False) -> dict:
         todo = self.to_look_up(skills, again)

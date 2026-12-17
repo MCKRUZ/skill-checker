@@ -32,6 +32,7 @@ class FakeNet:
         self.files: dict[str, str] = {}
         self.asked: list[str] = []
         self.limited = False
+        self.reads_left: int | None = None   # GitHub reads allowed before the hourly limit trips
 
     def search(self, query: str, limit: int = 40) -> list[dict]:
         self.asked.append("search:" + query)
@@ -39,8 +40,10 @@ class FakeNet:
 
     def tree(self, repo: str) -> list[dict]:
         self.asked.append("tree:" + repo)
-        if self.limited:
+        if self.limited or self.reads_left == 0:
             raise RateLimited("GitHub's hourly limit")
+        if self.reads_left is not None:
+            self.reads_left -= 1
         if repo not in self.trees:
             raise Unreachable("404")
         return [{"path": p, "sha": p} for p in self.trees[repo]]
@@ -217,6 +220,21 @@ class ProvenanceTest(unittest.TestCase):
         self.prov.waiting_until = 0.0
         self.assertIsNone(self.prov.check(FakeJob(), [e])["wait_until"])
         self.assertEqual("probably", self.prov.label(e)["kind"])
+
+    def test_check_again_spends_githubs_reads_on_skills_not_checked_yet_first(self):
+        known, waiting = self.own("impeccable", OTHER), self.own("ponytail", MINE)
+        self.net.directory["impeccable"] = [hit("pbakaus/impeccable", "impeccable")]
+        self.net.trees["pbakaus/impeccable"] = ["skills/impeccable/SKILL.md"]
+        self.net.files["pbakaus/impeccable/skills/impeccable/SKILL.md"] = OTHER
+        self.prov.check(FakeJob(), [known])
+        self.assertEqual("probably", self.prov.label(known)["kind"])
+        self.net.directory["ponytail"] = [hit("dietrichgebert/ponytail", "ponytail")]
+        self.net.trees["dietrichgebert/ponytail"] = ["skills/ponytail/SKILL.md"]
+        self.net.files["dietrichgebert/ponytail/skills/ponytail/SKILL.md"] = MINE
+        self.net.reads_left = 1
+        self.prov.check(FakeJob(), [known, waiting], again=True)
+        self.assertEqual("probably", self.prov.label(waiting)["kind"])
+        self.assertEqual("probably", self.prov.label(known)["kind"])
 
     def test_a_failed_search_leaves_it_not_checked(self):
         e = self.own("ponytail", MINE)
