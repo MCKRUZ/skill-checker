@@ -78,6 +78,10 @@ CREATE TABLE IF NOT EXISTS hooks_aside (
 CREATE TABLE IF NOT EXISTS server_tests (
     id TEXT PRIMARY KEY, at TEXT NOT NULL, result_json TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS pack_changes (
+    id TEXT PRIMARY KEY, repo TEXT NOT NULL, names_json TEXT NOT NULL, agents_json TEXT NOT NULL,
+    backup TEXT NOT NULL, at TEXT NOT NULL, put_back_at TEXT
+);
 CREATE TABLE IF NOT EXISTS package_info (
     id TEXT PRIMARY KEY, at TEXT NOT NULL, result_json TEXT NOT NULL
 );
@@ -101,7 +105,8 @@ CREATE TABLE IF NOT EXISTS token_files (
 """
 
 JSON_COLUMNS = {"origin_json", "scores_json", "reasons_json", "options_json", "policy_json", "steps_json",
-                "texts_json", "before_json", "after_json", "keys_json", "result_json", "items_json"}
+                "texts_json", "before_json", "after_json", "keys_json", "result_json", "items_json",
+                "names_json", "agents_json"}
 
 
 def now() -> str:

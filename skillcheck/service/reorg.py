@@ -3,9 +3,10 @@ preview first and an undo after. (Switching a skill off is done with Claude Code
 skill_switch. That setting goes by name, so it can't let a project's copy run while a global copy exists.)
 
 Only skills in the personal folder (~/.claude/skills) are changed here, and only Claude Code's entry for them: a
-pack skill's copy in ~/.agents/skills serves other tools too and is never touched. The plan is made from the
-folder as it is now, not from the labels stored at import. The skill keeps its row, so its checks, versions and
-usage history follow it."""
+pack skill's copy in ~/.agents/skills serves other tools too and is never touched here. (Deleting a pack skill
+from the machine, for every tool, is packs.py's job, done through the pack's own installer.) The plan is made from
+the folder as it is now, not from the labels stored at import. The skill keeps its row, so its checks, versions
+and usage history follow it."""
 from __future__ import annotations
 
 import os

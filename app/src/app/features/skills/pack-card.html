@@ -1,0 +1,46 @@
+@if (unloaded().length || removed().length || said()) {
+  <section class="card" aria-label="Skill packs">
+    @if (unloaded().length) {
+      <details>
+        <summary>{{ unloadedLine() }}</summary>
+        <div class="fold">
+          <p class="note">
+            These came from the skill installer but aren’t in Claude Code’s skills folder, so the
+            table doesn’t show them. Other AI tools may still use them.
+          </p>
+          @for (p of unloaded(); track p.repo) {
+            <div class="row">
+              <span class="what">{{ sizeLine(p) }}</span>
+              @if (removing() !== p.repo) {
+                <button class="btn small" type="button" (click)="removing.set(p.repo)">
+                  Remove…
+                </button>
+              }
+            </div>
+            @if (removing() === p.repo) {
+              <sc-pack-remove-panel [repo]="p.repo" name="" />
+            }
+          }
+        </div>
+      </details>
+    }
+    @if (removed().length) {
+      <h2>Removed skill packs</h2>
+      @for (r of removed(); track r.id) {
+        <div class="row">
+          <span class="what">{{ joined(r.names) }}, from {{ r.repo }}</span>
+          <span class="note">{{ r.at | date: 'd MMM y, HH:mm' }}</span>
+          <button class="btn small" type="button" [disabled]="busy() !== ''" (click)="putBack(r)">
+            Put back
+          </button>
+        </div>
+      }
+    }
+    @if (busy()) {
+      <p class="note" role="status">Reinstalling with the skill installer…</p>
+    }
+    @if (said()) {
+      <p class="note" role="status">{{ said() }}</p>
+    }
+  </section>
+}

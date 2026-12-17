@@ -41,6 +41,8 @@
     />
   </div>
 
+  <sc-pack-card />
+
   @if (list(); as l) {
     @if (!l.skills.length) {
       <div class="card empty">
@@ -161,6 +163,7 @@
               [busy]="busy()"
               (importAll)="importAll()"
               (uninstall)="uninstall($event)"
+              (packChanged)="reload()"
             />
           }
         </section>

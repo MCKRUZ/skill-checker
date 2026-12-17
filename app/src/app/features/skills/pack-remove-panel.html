@@ -1,0 +1,73 @@
+<div class="card panel" role="region" [attr.aria-label]="'Remove skills from ' + repo()">
+  <h3>Remove skills from {{ repo() }}</h3>
+  @if (list(); as l) {
+    @if (done(); as d) {
+      @if (removedLine()) {
+        <p class="plain">{{ removedLine() }} A copy is kept in {{ d.backup }}.</p>
+      }
+      @for (x of d.left; track x.name) {
+        <p class="plain warn">{{ leftLine(x.name, x.parts) }}</p>
+      }
+      @if (d.error) {
+        <p class="plain warn">{{ d.error }}</p>
+      }
+    } @else if (!l.installer_ready) {
+      <p class="plain warn">
+        Node isn’t installed, so the skill installer can’t run. Install Node from nodejs.org, then
+        try again.
+      </p>
+    } @else {
+      <p class="plain">
+        These came from {{ repo() }} through the skill installer. Removing them deletes them from
+        this computer for every AI tool that uses them, not only Claude Code.
+        @if (anyLoaded()) {
+          To stop only Claude Code loading one, use Set aside on its page on the board instead.
+        }
+      </p>
+      <ul>
+        @for (s of skills(); track s.name) {
+          <li>
+            <label>
+              <input
+                type="checkbox"
+                [checked]="ticked().has(s.name)"
+                [disabled]="running()"
+                (change)="toggle(s.name)"
+              />
+              <span class="name">{{ s.name }}</span>
+              <span class="note">
+                {{ runsLabel(s.runs) }}
+                @if (loadNote(s); as n) {
+                  · {{ n }}
+                }
+              </span>
+            </label>
+          </li>
+        }
+      </ul>
+      <p class="plain">
+        A copy of each is kept first. Put back reinstalls the latest version from GitHub, which may
+        differ from what you remove. Claude Code sessions that are already open keep these skills
+        until you restart them.
+      </p>
+      <div class="actions">
+        <button
+          class="btn small danger"
+          type="button"
+          [disabled]="running() || !ticked().size"
+          (click)="remove()"
+        >
+          {{ action() }}
+        </button>
+        @if (running()) {
+          <span class="note" role="status">Removing with the skill installer…</span>
+        }
+      </div>
+    }
+  } @else if (!failed()) {
+    <p class="plain">Reading the skill packs…</p>
+  }
+  @if (failed()) {
+    <p class="plain warn" role="alert">{{ failed() }}</p>
+  }
+</div>

@@ -37,6 +37,8 @@ class FakeEngine {
     this.calls = [...this.calls, [method, params]];
     if (method === 'skills.inventory') return Promise.resolve(this.list as T);
     if (method === 'skills.list') return Promise.resolve([] as T);
+    if (method === 'packs.list')
+      return Promise.resolve({ installer_ready: true, installer: '', packs: [], removed: [] } as T);
     return Promise.resolve(null as T);
   }
   made(method: string): Record<string, unknown>[] {
@@ -229,5 +231,26 @@ describe('SkillsPage', () => {
     ])
       expect(button(label, 'thead'), `${label} can be sorted`).toBeTruthy();
     expect(el().querySelectorAll('thead th[aria-sort]').length).toBe(9);
+  });
+
+  it('should offer to remove a pack skill, and only a pack skill', async () => {
+    const PACKED = skill('caveman', { via: 'pack', repo: 'JuliusBrussee/caveman' });
+    const { el, rows, button, settle, fixture } = await setup({ ...LIST, skills: [PACKED, MINE] });
+    const open = (name: string) => {
+      const row = [...el().querySelectorAll<HTMLButtonElement>('button.row')].find(
+        (b) => b.textContent!.trim() === name,
+      )!;
+      row.click();
+      fixture.detectChanges();
+    };
+    expect(rows()).toEqual(['alpha', 'caveman']);
+    expect(button('Remove pack skills…')).toBeUndefined();
+    open('caveman');
+    button('Remove pack skills…').click();
+    await settle();
+    expect(el().querySelector('sc-pack-remove-panel')).toBeTruthy();
+    open('alpha');
+    expect(el().querySelector('sc-pack-remove-panel')).toBeNull();
+    expect(button('Remove pack skills…')).toBeUndefined();
   });
 });

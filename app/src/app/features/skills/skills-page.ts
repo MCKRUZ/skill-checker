@@ -17,6 +17,7 @@ import { GridCell, GridTip } from '../../shared/data-grid/grid-templates';
 import { VerdictBadge } from '../../shared/verdict-badge';
 import { tokenText } from '../servers/server-words';
 import { InventoryDetail } from './inventory-detail';
+import { PackCard } from './pack-card';
 import {
   SKILL_GROUPERS,
   SKILL_SORT,
@@ -39,7 +40,7 @@ import {
 /** Every skill Claude Code loads on this computer now: where it comes from, where it's on, its check and runs. */
 @Component({
   selector: 'sc-skills-page',
-  imports: [DataGrid, DatePipe, GridCell, GridTip, InventoryDetail, VerdictBadge],
+  imports: [DataGrid, DatePipe, GridCell, GridTip, InventoryDetail, PackCard, VerdictBadge],
   templateUrl: './skills-page.html',
   styleUrl: './skills-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -128,6 +129,11 @@ export class SkillsPage {
     } catch (e) {
       this.notify.error('Could not read this skill’s switch', e);
     }
+  }
+
+  /** Read the skills again after a pack change; the chosen skill may be gone. */
+  protected reload(): void {
+    void this.load();
   }
 
   protected choose(ref: string): void {

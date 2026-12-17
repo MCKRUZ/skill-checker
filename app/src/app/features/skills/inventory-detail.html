@@ -31,7 +31,15 @@
     @if (s.install) {
       <button class="btn small danger" type="button" (click)="uninstall.emit(s)">Uninstall</button>
     }
+    @if (isPack() && !panelOpen()) {
+      <button class="btn small danger" type="button" (click)="removing.set(s.ref)">
+        Remove pack skills…
+      </button>
+    }
   </div>
+  @if (panelOpen()) {
+    <sc-pack-remove-panel [repo]="s.repo" [name]="s.name" (finished)="packChanged.emit()" />
+  }
   @if (!s.board_id) {
     <p class="hint">
       It isn’t on the Workflow board yet, so it has no check. Importing adds every skill Claude Code

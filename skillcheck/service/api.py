@@ -17,6 +17,7 @@ from .file_changes import FileChanges
 from .hooks import Hooks
 from .insights import Insights
 from .memory import Memory
+from .packs import Packs
 from .parts import Parts
 from .permissions import Permissions
 from .profiles import Profiles
@@ -94,6 +95,7 @@ class Service:
                                    self.installs)
         user_home = claude_home or Path.home()
         self.reorg = Reorg(self.store, self.workspace, self.installs, user_home, self.home)
+        self.packs = Packs(self.store, user_home, self.home)
         self.switches = SwitchApi(self.store, self.workspace, self.jobs, user_home, self.home, self._skill_rows,
                                   plugin_cli)
         self.servers = McpApi(self.store, self.jobs, self.switches.log, user_home, self.settings)
@@ -174,6 +176,9 @@ class Service:
             "reorg.preview": lambda p: self.reorg.preview(need(p, "skill_id"), *self._change(p)),
             "reorg.apply": self.reorg_apply,
             "reorg.undo": self.reorg_undo,
+            "packs.list": lambda p: self.packs.list(),
+            "packs.remove": self.packs_remove,
+            "packs.put_back": self.packs_put_back,
             **self.switches.handlers(),
             **self.servers.handlers(),
             "usage.summary": lambda p: self.usage.summary(self._skill_rows()),
@@ -459,6 +464,17 @@ class Service:
         row = self.installs.install(version_id, override=p.get("override") is True)
         self.channel.event("skill.changed", {"skill_id": row["skill_id"]})
         return row
+
+    def packs_remove(self, p: dict) -> dict:
+        repo, names = p.get("repo"), p.get("names")
+        self.packs.checked(repo, names)         # refuse at once, not inside the job
+        return self.jobs.start("pack-remove", f"Remove skills from {repo}", f"pack:{repo}",
+                               lambda job: self.packs.remove(job, repo, names)).view()
+
+    def packs_put_back(self, p: dict) -> dict:
+        change_id = need(p, "change_id")
+        return self.jobs.start("pack-put-back", "Put back removed skills", f"pack-change:{change_id}",
+                               lambda job: self.packs.put_back(job, change_id)).view()
 
     def installs_uninstall(self, p: dict) -> dict:
         install_id = need(p, "install_id")

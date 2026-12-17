@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { SkillDetail, UsageSummary } from '../../core/models';
@@ -7,12 +7,13 @@ import { tokenText } from '../servers/server-words';
 import { SwitchPanel } from '../skill/switch-panel';
 import { UsagePanel } from '../skill/usage-panel';
 import { VerdictBadge } from '../../shared/verdict-badge';
+import { PackRemovePanel } from './pack-remove-panel';
 import { onLine, placeOf, sourceLine } from './skill-words';
 
 /** The right pane of the Skills page: one skill, what it is, where it loads, its switch, runs and last check. */
 @Component({
   selector: 'sc-inventory-detail',
-  imports: [DatePipe, RouterLink, SwitchPanel, UsagePanel, VerdictBadge],
+  imports: [DatePipe, PackRemovePanel, RouterLink, SwitchPanel, UsagePanel, VerdictBadge],
   templateUrl: './inventory-detail.html',
   styleUrl: './inventory-detail.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -26,10 +27,16 @@ export class InventoryDetail {
   readonly busy = input(false);
   readonly importAll = output<void>();
   readonly uninstall = output<InventorySkill>();
+  /** Skills of a pack were removed or the removal ended, so the page should read the skills again. */
+  readonly packChanged = output<void>();
+  /** The skill whose pack-removal panel is open; it closes when another skill is shown. */
+  protected readonly removing = signal<string | null>(null);
 
   protected readonly place = computed(() => placeOf(this.skill()));
   protected readonly on = computed(() => onLine(this.skill(), this.projects()));
   protected readonly source = computed(() => sourceLine(this.skill()));
   protected readonly cost = computed(() => tokenText(this.skill().tokens));
   protected readonly pluginName = computed(() => this.skill().plugin.split('@')[0]);
+  protected readonly isPack = computed(() => this.skill().via === 'pack' && !!this.skill().repo);
+  protected readonly panelOpen = computed(() => this.removing() === this.skill().ref);
 }
