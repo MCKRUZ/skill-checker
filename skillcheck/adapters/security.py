@@ -201,6 +201,9 @@ class SkillScan(Adapter):
         return r
 
 
+PREDICT_FAILED = ("Prediction failed for scenario", "No LLM provider available for prediction")
+
+
 class SkillScanPredict(Adapter):
     id = "skillscan-predict"
     display = "SkillScan predict (LLM dry-run)"
@@ -227,7 +230,13 @@ class SkillScanPredict(Adapter):
         if not isinstance(data, dict):
             r.status, r.reason = "error", short_err(res)
             return r
-        r.findings = generic_findings(data, self.id)
+        findings = generic_findings(data, self.id)
+        # SkillScan reports a prediction it could not make as its only finding.
+        failed = next((f.message for f in findings if f.message.startswith(PREDICT_FAILED)), "")
+        if failed:
+            r.status, r.reason = "error", failed
+            return r
+        r.findings = findings
         risk = data.get("risk_score")
         r.score = None if risk is None else max(0.0, 100.0 - float(risk) * 10)
         r.verdict = "pass" if data.get("passed") else "fail"

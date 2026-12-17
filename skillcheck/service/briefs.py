@@ -61,6 +61,8 @@ def _finding_line(f: dict) -> str:
              f"(from {_clip(f.get('tool_display'))}{', ' + where if where else ''})"]
     if f.get("message"):
         parts.append(f"— {_clip(f['message'])}")
+    if f.get("evidence"):
+        parts.append(f'Flagged text: "{_clip(f["evidence"])}"')
     if f.get("remediation"):
         parts.append(f"Suggested fix: {_clip(f['remediation'])}")
     return "- " + " ".join(parts)

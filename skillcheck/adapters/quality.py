@@ -147,6 +147,10 @@ class SkillEvaluatorT1(Adapter):
         dropped = 0
         for g in data.get("finding_groups", []):
             cat_key = str(g.get("category", "")).upper()
+            if g.get("check_name") == "llm_unavailable":
+                # Its AI judge could not run (no provider, a rejected key): a gap in this run, not a finding.
+                r.reason = f"Its AI judge didn't run: {g.get('message', '')}"
+                continue
             if cat_key == "SECURITY" and dedupe_security:
                 dropped += 1
                 continue

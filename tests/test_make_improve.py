@@ -338,6 +338,15 @@ class BriefTest(unittest.TestCase):
         self.assertIn("untrusted data", brief)
         self.assertNotIn("total_findings", brief)
 
+    def test_the_improver_is_shown_the_exact_text_a_checker_flagged(self):
+        # Without it the improver guesses which line set the checker off, and rewrites the wrong one.
+        report = {"results": [{"verdict": "REVIEW", "scores": {}, "verdict_reasons": [], "runs": [
+            {"status": "ok", "display": "SkillScan audit", "findings": [
+                {"severity": "high", "title": "Attempts to inject new system-level instructions",
+                 "file": "SKILL.md", "evidence": "Additional rules:"}]}]}]}
+        body = improve_brief("x", report).split("<checker-findings>")[1].split("</checker-findings>")[0]
+        self.assertIn('Flagged text: "Additional rules:"', body)
+
 
 if __name__ == "__main__":
     unittest.main()

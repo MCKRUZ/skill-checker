@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from skillcheck.adapters import Context
-from skillcheck.adapters import security
+from skillcheck.adapters import quality, security
 from skillcheck.models import Skill
 from skillcheck.runner import ProcResult
 
@@ -43,6 +43,60 @@ class SkillSpectorTest(unittest.TestCase):
         self.assertEqual(r.score, 80.0)
         self.assertTrue(Path(r.raw_file).is_file())
         self.assertEqual(json.loads(Path(r.raw_file).read_text(encoding="utf-8")), SPECTOR_REPORT)
+
+
+KEY_401 = "HTTP 401 (code=invalid_api_key, type=invalid_request_error)"
+
+
+class CheckerAiFailureTest(unittest.TestCase):
+    """A checker whose AI part could not run (a rejected key, no provider) says so on its run. That is never a
+    finding about the skill: it must not raise a warning, change the verdict, or reach the improver."""
+
+    def setUp(self) -> None:
+        self.dir = Path(tempfile.mkdtemp())
+        (self.dir / "SKILL.md").write_text("---\nname: s\ndescription: d\n---\n", encoding="utf-8")
+        self.skill = Skill(name="s", path=str(self.dir), rel="s")
+
+    def evaluator(self) -> object:
+        groups = [
+            {"category": "RUBRIC_EVAL", "severity": "high", "check_name": "llm_unavailable",
+             "message": f"LLM judge unavailable; rubric evaluation did not run: {KEY_401}: Check the credentials.",
+             "suggestion": "Configure a public LLM provider", "occurrences": [{"file_path": "", "line_number": None}]},
+            {"category": "QUALITY", "severity": "medium", "check_name": "missing_examples",
+             "message": "Missing recommended section: '## Examples'", "occurrences": [{}]},
+        ]
+
+        def fake_run(cmd, **kwargs):
+            out = Path(cmd[cmd.index("-o") + 1])
+            (out / "x_tier1.json").write_text(json.dumps({"finding_groups": groups, "overall_status": "failed",
+                                                          "quality_summary": [{"overall_score": 90}]}),
+                                              encoding="utf-8")
+            return ProcResult(1, "", "", 0.1)
+
+        with mock.patch.object(quality, "run", fake_run), \
+                mock.patch.object(quality.SkillEvaluatorT1, "binary", lambda self: "skillevaluator"):
+            return quality.SkillEvaluatorT1().run(self.skill, Context(out_dir=self.dir))
+
+    def predictor(self, message: str) -> object:
+        report = {"findings": [{"severity": "info", "message": message, "analyzer": "predict"}],
+                  "risk_score": 0, "passed": True}
+        with mock.patch.object(security, "run", lambda cmd, **kw: ProcResult(0, json.dumps(report), "", 0.1)), \
+                mock.patch.object(security.SkillScanPredict, "binary", lambda self: "skillscan"):
+            return security.SkillScanPredict().run(self.skill, Context(out_dir=self.dir))
+
+    def test_a_checker_whose_ai_could_not_run_says_so_and_files_no_finding(self):
+        t1 = self.evaluator()
+        self.assertEqual("ok", t1.status)   # its other checks did run
+        self.assertEqual(["Missing recommended section: '## Examples'"], [f.title for f in t1.findings])
+        self.assertIn("401", t1.reason)
+        failed = self.predictor(f"Prediction failed for scenario 'Process a document': Client error '401 "
+                                f"Unauthorized' for url 'https://api.openai.com/v1/chat/completions'")
+        none = self.predictor("No LLM provider available for prediction")
+        for run, word in ((failed, "401"), (none, "No LLM provider")):
+            self.assertEqual("error", run.status)
+            self.assertEqual([], run.findings)
+            self.assertIsNone(run.score)
+            self.assertIn(word, run.reason)
 
 
 if __name__ == "__main__":
