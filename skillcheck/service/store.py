@@ -82,6 +82,10 @@ CREATE TABLE IF NOT EXISTS pack_changes (
     id TEXT PRIMARY KEY, repo TEXT NOT NULL, names_json TEXT NOT NULL, agents_json TEXT NOT NULL, claude_json TEXT,
     backup TEXT NOT NULL, at TEXT NOT NULL, put_back_at TEXT
 );
+CREATE TABLE IF NOT EXISTS skill_sources (
+    id TEXT PRIMARY KEY, kind TEXT NOT NULL, source TEXT NOT NULL DEFAULT '', url TEXT NOT NULL DEFAULT '',
+    reason TEXT NOT NULL DEFAULT '', by_hand INTEGER NOT NULL DEFAULT 0, checked_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS package_info (
     id TEXT PRIMARY KEY, at TEXT NOT NULL, result_json TEXT NOT NULL
 );

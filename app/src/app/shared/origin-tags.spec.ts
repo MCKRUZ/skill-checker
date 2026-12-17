@@ -5,7 +5,7 @@ describe('originTags', () => {
     expect(originTags({ applies: 'global', via: 'own' })).toEqual({
       where: 'Global',
       whereKey: 'global',
-      from: 'Your skill',
+      from: 'Your skills folder',
       fromKind: 'own',
     });
     expect(originTags({ applies: 'global', via: 'pack', repo: 'mattpocock/skills' }).from).toBe(

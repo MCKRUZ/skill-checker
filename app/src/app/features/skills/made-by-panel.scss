@@ -1,0 +1,107 @@
+:host {
+  display: grid;
+  gap: 8px;
+}
+
+.btn[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.line {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.word {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.word[data-kind='made'] {
+  color: var(--cat-green-ink);
+}
+
+.word[data-kind='downloaded'],
+.word[data-kind='probably'] {
+  color: var(--cat-violet-ink);
+}
+
+.source {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+a.source {
+  color: var(--accent);
+}
+
+.reason,
+.hint {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.hint {
+  font-size: 12.5px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.edit {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--grid);
+  border-radius: var(--radius-sm);
+}
+
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+
+legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+fieldset label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.from {
+  display: grid;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.from input {
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--axis);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+}

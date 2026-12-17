@@ -29,6 +29,7 @@ from .makers import Maker, all_makers
 from .recipes import Recipes
 from .pipelines import Pipelines
 from .protocol import ApiError, Channel
+from .provenance import Provenance
 from .recovery import recover
 from .reorg import ACTIONS, MODES, Reorg
 from .settings import Settings
@@ -103,7 +104,9 @@ class Service:
                            loaded=lambda: claude_code.find_skills(user_home), switch_source=self.switches.events)
         self.tokens = TokenUsage(self.store, user_home / ".claude" / "projects")
         self.insights = Insights(user_home / ".claude" / "usage-data", self.tokens.session_totals)
-        self.inventory = SkillInventory(self.store, self.switches, self.usage, self._latest_check, user_home)
+        self.provenance = Provenance(self.store, self.settings, user_home)
+        self.inventory = SkillInventory(self.store, self.switches, self.usage, self._latest_check, user_home,
+                                        self.provenance.label)
         self.projects = Projects(user_home, self.switches.plugins.state)
         files = FileChanges(self.store, self.home)
         self.parts = Parts(user_home, self.switches.plugins.state, files)
@@ -122,6 +125,7 @@ class Service:
             "tools.install": self.tools_install,
             "skills.list": self.skills_list,
             "skills.inventory": lambda p: self.inventory.list(),
+            **self.provenance.handlers(self.jobs, lambda: self.inventory.list()["skills"]),
             "projects.list": lambda p: self.projects.list(),
             "parts.list": lambda p: self.parts.list(p.get("kind")),
             "parts.get": lambda p: self.parts.get(p.get("kind"), need(p, "file")),

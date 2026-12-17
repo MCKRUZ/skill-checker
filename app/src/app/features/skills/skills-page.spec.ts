@@ -30,8 +30,13 @@ const LIST: SkillInventory = {
 class FakeEngine {
   constructor(private readonly list: SkillInventory = LIST) {}
   calls: [string, Record<string, unknown>][] = [];
-  on(_handler: (e: EngineEvent) => void): () => void {
-    return () => undefined;
+  private handlers: ((e: EngineEvent) => void)[] = [];
+  on(handler: (e: EngineEvent) => void): () => void {
+    this.handlers = [...this.handlers, handler];
+    return () => (this.handlers = this.handlers.filter((h) => h !== handler));
+  }
+  emit(event: string, data: Record<string, unknown>): void {
+    this.handlers.forEach((h) => h({ event, data } as EngineEvent));
   }
   call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
     this.calls = [...this.calls, [method, params]];
@@ -94,7 +99,7 @@ describe('SkillsPage', () => {
     const bands = [...el().querySelectorAll('.group-head .title')].map((t) =>
       t.textContent!.trim(),
     );
-    expect(bands).toEqual(['Your skills', 'Project skills']);
+    expect(bands).toEqual(['Personal skills', 'Project skills']);
     expect(el().querySelector('.sub-head')!.textContent).toContain('Billing\\src');
     expect(rows()).toEqual(['alpha', 'beta', 'gamma', 'delta']);
   });
@@ -221,6 +226,7 @@ describe('SkillsPage', () => {
     for (const label of [
       'Skill',
       'On',
+      'Made by',
       'Check',
       '30-day runs',
       '60-day runs',
@@ -230,7 +236,7 @@ describe('SkillsPage', () => {
       'Context',
     ])
       expect(button(label, 'thead'), `${label} can be sorted`).toBeTruthy();
-    expect(el().querySelectorAll('thead th[aria-sort]').length).toBe(9);
+    expect(el().querySelectorAll('thead th[aria-sort]').length).toBe(10);
   });
 
   it('should offer to remove a pack skill, and only a pack skill', async () => {
@@ -252,5 +258,57 @@ describe('SkillsPage', () => {
     open('alpha');
     expect(el().querySelector('sc-pack-remove-panel')).toBeNull();
     expect(button('Remove pack skills…')).toBeUndefined();
+  });
+
+  it('should show who made each skill, and where a download came from', async () => {
+    const GOT = skill('humanizer', {
+      made: { kind: 'downloaded', source: 'blader/humanizer', url: '', reason: '', by_hand: false },
+    });
+    const { el } = await setup({ ...LIST, skills: [GOT, MINE] });
+    const cells = [...el().querySelectorAll('.made-cell')].map((c) =>
+      [...c.children].map((part) => part.textContent!.trim()),
+    );
+    expect(cells).toEqual([['Made by you'], ['Downloaded', 'blader/humanizer']]);
+    const head = el().querySelector('.page-head')!.textContent!.replace(/\s+/g, ' ');
+    expect(head).toContain('Who made them: 1 made by you, 1 downloaded.');
+  });
+
+  it('should look up skills not checked yet once, and check all again on request', async () => {
+    const OPEN = skill('ponytail', {
+      made: { kind: 'unchecked', source: '', url: '', reason: '', by_hand: false },
+    });
+    const rig = await setup({ ...LIST, skills: [OPEN, MINE] });
+    await rig.settle();
+    expect(rig.engine.made('skills.check_sources')).toEqual([{ again: false }]);
+    const head = rig.el().querySelector('.page-head')!.textContent!.replace(/\s+/g, ' ');
+    expect(head).toContain(
+      'Checking 1 skill name against the public skills directory (names only)',
+    );
+  });
+
+  it('should say when GitHub lets the lookup go on, after its hourly limit stops it', async () => {
+    const OPEN = skill('ponytail', {
+      made: { kind: 'unchecked', source: '', url: '', reason: '', by_hand: false },
+    });
+    const rig = await setup({ ...LIST, skills: [OPEN, MINE] });
+    await rig.settle();
+    const until = '2026-12-17T15:42:00+00:00';
+    rig.engine.emit('job.finished', {
+      kind: 'skill-sources',
+      result: { checked: 0, left: 1, wait_until: until },
+    });
+    await rig.settle();
+    const at = new Date(until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const head = rig.el().querySelector('.page-head')!.textContent!.replace(/\s+/g, ' ');
+    expect(head).toContain(`1 not checked yet. GitHub allows more lookups after ${at}.`);
+  });
+
+  it('should not look anything up when every skill is already known', async () => {
+    const rig = await setup();
+    await rig.settle();
+    expect(rig.engine.made('skills.check_sources')).toEqual([]);
+    rig.button('Check again').click();
+    await rig.settle();
+    expect(rig.engine.made('skills.check_sources')).toEqual([{ again: true }]);
   });
 });

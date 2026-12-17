@@ -5,6 +5,7 @@ import { originTags } from '../../shared/origin-tags';
 import { verdictWord } from '../../shared/verdict-badge';
 import { relativeTime } from '../../shared/format';
 import { tokenText } from '../servers/server-words';
+import { madeColumn } from './made-words';
 
 /** Where a skill comes from, which decides where Claude Code loads it and how it is switched. */
 export type Place = 'yours' | 'project' | 'plugin' | 'claude_ai';
@@ -12,8 +13,8 @@ export type Place = 'yours' | 'project' | 'plugin' | 'claude_ai';
 export const PLACE_HEADINGS: readonly { place: Place; title: string; text: string }[] = [
   {
     place: 'yours',
-    title: 'Your skills',
-    text: 'In your skills folder. Claude Code loads them in every project unless you switch one off.',
+    title: 'Personal skills',
+    text: 'In your skills folder, whoever made them. Claude Code loads them in every project unless you switch one off.',
   },
   {
     place: 'project',
@@ -38,7 +39,7 @@ export function placeOf(s: InventorySkill): Place {
   return s.applies === 'project' ? 'project' : 'yours';
 }
 
-/** "Your skill", "Skill pack: owner/repo", "Plugin: design", …: the board's own words for where a skill came from. */
+/** "Your skills folder", "Skill pack: owner/repo", "Plugin: design", …: the board's own words for where a skill came from. */
 export function sourceLine(s: InventorySkill): string {
   return originTags({
     via: s.via,
@@ -207,6 +208,7 @@ export function skillColumns(projects: number, now = Date.now()): GridColumn<Inv
       text: (s) => onLine(s, projects),
       size: 140,
     },
+    madeColumn(),
     {
       id: 'check',
       header: 'Check',

@@ -48,6 +48,11 @@
   }
 </header>
 
+<section class="part" aria-labelledby="made-title">
+  <h3 id="made-title">Who made it</h3>
+  <sc-made-by-panel [skill]="s" (changed)="packChanged.emit()" />
+</section>
+
 <section class="part" aria-labelledby="on-title">
   <h3 id="on-title">On or off</h3>
   @switch (place()) {

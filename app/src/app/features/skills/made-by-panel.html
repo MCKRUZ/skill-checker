@@ -1,0 +1,76 @@
+@let m = made();
+
+<p class="line">
+  <span class="word" [attr.data-kind]="m.kind">{{ word() }}</span>
+  @if (m.source) {
+    @if (m.url) {
+      <a class="source" [href]="m.url" target="_blank" rel="noopener">{{ m.source }}</a>
+    } @else {
+      <span class="source">{{ m.source }}</span>
+    }
+  }
+</p>
+<p class="reason">{{ m.reason }}</p>
+
+@if (canChange() && !editing()) {
+  <div class="actions">
+    <button class="btn small" type="button" (click)="editing.set(true)">Change…</button>
+    @if (m.by_hand) {
+      <button
+        class="btn small ghost"
+        type="button"
+        [attr.aria-disabled]="saving() || null"
+        (click)="clear()"
+      >
+        Use the automatic answer
+      </button>
+    }
+  </div>
+}
+
+@if (editing()) {
+  <form class="edit" (submit)="$event.preventDefault(); save()">
+    <fieldset>
+      <legend>Who made it?</legend>
+      <label>
+        <input
+          type="radio"
+          name="made-kind"
+          value="made"
+          [checked]="kind() === 'made'"
+          (change)="kind.set('made')"
+        />
+        I made it
+      </label>
+      <label>
+        <input
+          type="radio"
+          name="made-kind"
+          value="downloaded"
+          [checked]="kind() === 'downloaded'"
+          (change)="kind.set('downloaded')"
+        />
+        I downloaded it
+      </label>
+    </fieldset>
+    @if (kind() === 'downloaded') {
+      <label class="from">
+        Where from (optional), such as owner/repo or a web address
+        <input
+          type="text"
+          name="made-source"
+          maxlength="200"
+          [value]="source()"
+          (input)="source.set($any($event.target).value)"
+        />
+      </label>
+    }
+    <p class="hint">skillcheck keeps what you set here, even when it checks the skill again.</p>
+    <div class="actions">
+      <button class="btn small primary" type="submit" [attr.aria-disabled]="saving() || null">
+        Save
+      </button>
+      <button class="btn small ghost" type="button" (click)="editing.set(false)">Cancel</button>
+    </div>
+  </form>
+}

@@ -31,8 +31,10 @@ def _key(path: str | Path) -> str:
 
 class SkillInventory:
     def __init__(self, store: Store, switch_api: SwitchApi, usage: Usage,
-                 latest_check: Callable[[str], dict | None], user_home: Path) -> None:
+                 latest_check: Callable[[str], dict | None], user_home: Path,
+                 made_by: Callable[[dict], dict] | None = None) -> None:
         self.store = store
+        self.made_by = made_by
         self.switches = switch_api
         self.usage = usage
         self.latest_check = latest_check
@@ -72,6 +74,8 @@ class SkillInventory:
                 "install": {"id": install["id"], "installed_at": install["installed_at"],
                             "verdict": install["verdict"]} if install else None,
             })
+            if self.made_by:
+                skills[-1]["made"] = self.made_by(skills[-1])
         return {"skills": skills, "folder": str(self.home / ".claude" / "skills"), "projects": len(snap.projects)}
 
     def _board(self) -> dict[str, dict]:

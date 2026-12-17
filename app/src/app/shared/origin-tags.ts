@@ -25,7 +25,7 @@ export interface OriginTags {
 }
 
 export const FROM_KIND_LABEL: Record<FromKind, string> = {
-  own: 'Your own skills',
+  own: 'Your skills folder',
   pack: 'Skill packs',
   claude_ai: 'Claude.ai account',
   plugin: 'Plugins',
@@ -51,7 +51,7 @@ export function folderName(path: string): string {
 function from(o: Origin): { from: string; fromKind: FromKind } {
   switch (o['via']) {
     case 'own':
-      return { from: 'Your skill', fromKind: 'own' };
+      return { from: 'Your skills folder', fromKind: 'own' };
     case 'pack':
       return {
         from: o['repo'] ? `Skill pack: ${text(o['repo'])}` : 'Skill pack',

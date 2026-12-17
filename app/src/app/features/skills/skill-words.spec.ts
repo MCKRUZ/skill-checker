@@ -20,32 +20,9 @@ import {
   sourceLine,
   checkText,
 } from './skill-words';
+import { skill } from './skill.rig';
 
-export function skill(name: string, over: Partial<InventorySkill> = {}): InventorySkill {
-  return {
-    ref: `C:\\Users\\u\\.claude\\skills#${name}`,
-    name,
-    description: `What ${name} does`,
-    tokens: 20,
-    path: `C:\\Users\\u\\.claude\\skills\\${name}`,
-    applies: 'global',
-    via: 'own',
-    plugin: '',
-    repo: '',
-    linked_from: '',
-    project: '',
-    project_name: '',
-    switch: { state: 'on', off_in: [], on_in: [] },
-    plugin_on: null,
-    plugin_differs: [],
-    board_id: `id-${name}`,
-    verdict: null,
-    checked_at: null,
-    usage: null,
-    install: null,
-    ...over,
-  };
-}
+export { skill };
 
 const project = (name: string, projectName: string, state: 'on' | 'off' = 'on') =>
   skill(name, {
@@ -195,7 +172,7 @@ describe('skill words', () => {
         skill('own'),
       ]),
     ).toEqual([
-      ['0:Your skills 1', 'own'],
+      ['0:Personal skills 1', 'own'],
       ['0:From plugins 3'],
       ['1:caveman 1', 'a'],
       ['1:design 2', 'b', 'z'],
@@ -211,7 +188,7 @@ describe('skill words', () => {
       plugin('c', true),
     ]);
     expect(got).toEqual([
-      ['0:Your skills 2', 'a', 'b'],
+      ['0:Personal skills 2', 'a', 'b'],
       ['0:Project skills 2'],
       ['1:api 1', 'y'],
       ['1:web 1', 'z'],
@@ -257,7 +234,7 @@ describe('skill words', () => {
     expect(
       bands(rows, 'tokens', 'desc').map((b) => b[0]),
       'bands stay',
-    ).toEqual(['0:Your skills 4', '0:Project skills 1', '1:api 1']);
+    ).toEqual(['0:Personal skills 4', '0:Project skills 1', '1:api 1']);
   });
 
   it('should name a check in the badge’s words, for filters, groups and the exported file', () => {
@@ -273,9 +250,10 @@ describe('skill words', () => {
   it('should start a column in its most useful direction', () => {
     expect(SKILL_SORT).toEqual({ id: 'name', desc: false });
     const first = Object.fromEntries(skillColumns(0).map((c) => [c.id, c.firstDir ?? 'asc']));
-    expect(first, 'worst check first, most runs and context first').toEqual({
+    expect(first, 'made by you first, worst check first, most runs and context first').toEqual({
       name: 'asc',
       on: 'asc',
+      made: 'asc',
       check: 'desc',
       runs30: 'desc',
       runs60: 'desc',

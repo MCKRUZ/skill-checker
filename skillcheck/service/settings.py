@@ -22,6 +22,7 @@ DEFAULTS: dict[str, Any] = {
     "maker_model": "",            # empty = the claude CLI's own default
     "maker_timeout": 900,         # seconds a maker may run
     "maker_budget_usd": 1.0,      # spending cap per maker run (claude --max-budget-usd)
+    "github_names": [],           # your GitHub accounts, for "made by you"; empty = git's user.name
 }
 
 BOOLS = {"llm", "live", "upload", "auto_improve", "auto_install"}
@@ -67,6 +68,10 @@ class Settings:
             if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
                 raise ApiError("skip must be a list of tool ids")
             return value
+        if key == "github_names":
+            if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+                raise ApiError("github_names must be a list of GitHub account names")
+            return [v.strip() for v in value if v.strip()][:10]
         if not isinstance(value, str):
             raise ApiError(f"{key} must be text")
         if key == "install_root":

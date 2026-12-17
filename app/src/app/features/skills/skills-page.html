@@ -13,6 +13,31 @@
           }
           The ones that load in every project take about {{ t.everywhere }} of every session.
         </p>
+        @let m = made();
+        <p class="made-line">
+          Who made them: {{ m.made }} made by you, {{ m.downloaded }} downloaded{{
+            m.probably ? ', ' + m.probably + ' probably downloaded' : ''
+          }}{{ m.unknown ? ', ' + m.unknown + ' synced from Claude.ai (can’t tell)' : '' }}.
+          @if (checking()) {
+            <span class="checking" role="status">
+              Checking {{ m.unchecked }} skill {{ m.unchecked === 1 ? 'name' : 'names' }} against
+              the public skills directory (names only)…
+            </span>
+          } @else if (m.unchecked) {
+            {{ m.unchecked }} not checked yet.
+            @if (waitUntil(); as at) {
+              GitHub allows more lookups after {{ at }}.
+            }
+          }
+          <button
+            class="btn small ghost"
+            type="button"
+            [attr.aria-disabled]="checking() || null"
+            (click)="checkSources(true)"
+          >
+            Check again
+          </button>
+        </p>
         @if (t.missing) {
           <p class="missing">
             {{ t.missing }} {{ t.missing === 1 ? 'isn’t' : 'aren’t' }} on the Workflow board yet, so
@@ -80,6 +105,15 @@
               project’s skills only there; a plugin’s wherever the plugin is on.
             </p>
           </ng-template>
+          <ng-template scGridTip="made">
+            <p>
+              Whether you made the skill or downloaded it. skillcheck reads its own records first:
+              the plugin it came with, the skill installer’s list, its git copy. For the rest, it
+              looks the skill’s name up in the public skills directory and compares the copy listed
+              there.
+            </p>
+            <p>Open a skill to see how skillcheck knows, or to set the answer yourself.</p>
+          </ng-template>
           <ng-template scGridTip="check">
             <p>The verdict of skillcheck’s last full check of its copy on the Workflow board.</p>
             <p>“Not on the board” means it hasn’t been imported yet.</p>
@@ -137,6 +171,14 @@
           }
           <ng-template scGridCell="last" [scGridCellOf]="shown()" let-s>
             <span class="last" [attr.data-age]="lastAge(s)">{{ cellLast(s) }}</span>
+          </ng-template>
+          <ng-template scGridCell="made" [scGridCellOf]="shown()" let-s>
+            <span class="made-cell">
+              <span class="made-word" [attr.data-kind]="s.made.kind">{{ madeWord(s) }}</span>
+              @if (madeSource(s); as from) {
+                <span class="made-from">{{ from }}</span>
+              }
+            </span>
           </ng-template>
           <ng-template scGridCell="check" [scGridCellOf]="shown()" let-s>
             @if (s.verdict) {

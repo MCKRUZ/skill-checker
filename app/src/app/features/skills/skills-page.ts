@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   effect,
   inject,
   signal,
@@ -17,6 +18,7 @@ import { GridCell, GridTip } from '../../shared/data-grid/grid-templates';
 import { VerdictBadge } from '../../shared/verdict-badge';
 import { tokenText } from '../servers/server-words';
 import { InventoryDetail } from './inventory-detail';
+import { madeSource, madeTotals, madeWord } from './made-words';
 import { PackCard } from './pack-card';
 import {
   SKILL_GROUPERS,
@@ -56,6 +58,11 @@ export class SkillsPage {
   /** The selected skill's board copy in full, for its on/off switch. */
   protected readonly board = signal<SkillDetail | null>(null);
   protected readonly busy = signal(false);
+  /** The lookup of who made each skill is running. */
+  protected readonly checking = signal(false);
+  /** GitHub's hourly limit stopped the lookup: the time it lets the lookup go on, in the user's clock. */
+  protected readonly waitUntil = signal<string | null>(null);
+  private asked = false;
   /** The rows' refs in the order the table shows them, so the first can be opened. */
   protected readonly order = signal<readonly string[]>([]);
 
@@ -69,6 +76,9 @@ export class SkillsPage {
   protected readonly runIds = Object.keys(RUN_COUNTS);
   protected readonly runsOf = (s: InventorySkill, id: string) => RUN_COUNTS[id](s);
   protected readonly refOf = (s: InventorySkill) => s.ref;
+  protected readonly madeWord = madeWord;
+  protected readonly madeSource = madeSource;
+  protected readonly made = computed(() => madeTotals(this.list()?.skills ?? []));
   protected readonly groupers = SKILL_GROUPERS;
   protected readonly defaultSort = SKILL_SORT;
 
@@ -102,6 +112,19 @@ export class SkillsPage {
   });
 
   constructor() {
+    const stop = this.engine.on((e) => {
+      if (e.event === 'job.finished' && e.data['kind'] === 'skill-sources') {
+        this.checking.set(false);
+        const until = (e.data['result'] as { wait_until?: string | null } | null)?.wait_until;
+        this.waitUntil.set(
+          until
+            ? new Date(until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+            : null,
+        );
+        void this.load();
+      }
+    });
+    inject(DestroyRef).onDestroy(stop);
     effect(() => {
       this.store.changed();
       void this.load();
@@ -114,9 +137,29 @@ export class SkillsPage {
 
   private async load(): Promise<void> {
     try {
-      this.list.set(await this.engine.call<SkillInventory>('skills.inventory'));
+      const list = await this.engine.call<SkillInventory>('skills.inventory');
+      this.list.set(list);
+      if (!this.asked && list.skills.some((s) => s.made.kind === 'unchecked')) {
+        this.asked = true;
+        void this.checkSources(false);
+      }
     } catch (e) {
       this.notify.error('Could not read the skills Claude Code loads', e);
+    }
+  }
+
+  /**
+   * Look up who made the skills no local record explains: their names go to the public skills directory, in
+   * a background job. `again` redoes earlier lookups too; labels set by hand are kept.
+   */
+  protected async checkSources(again: boolean): Promise<void> {
+    if (this.checking()) return;
+    this.checking.set(true);
+    try {
+      await this.engine.call('skills.check_sources', { again });
+    } catch (e) {
+      this.checking.set(false);
+      this.notify.error('Could not check who made the skills', e);
     }
   }
 

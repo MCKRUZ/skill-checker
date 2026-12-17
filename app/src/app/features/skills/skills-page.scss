@@ -161,6 +161,42 @@ sc-data-grid {
   font-size: 12.5px;
 }
 
+.made-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  color: var(--ink-2);
+}
+
+.made-cell {
+  display: grid;
+  min-width: 0;
+}
+
+.made-word[data-kind='made'] {
+  color: var(--cat-green-ink);
+}
+
+.made-word[data-kind='downloaded'],
+.made-word[data-kind='probably'] {
+  color: var(--cat-violet-ink);
+}
+
+.made-word[data-kind='unchecked'],
+.made-word[data-kind='unknown'] {
+  color: var(--ink-2);
+}
+
+.made-from {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+
 /* A table under 720px wide leaves out the check and runs columns; they show under the name instead. */
 .folded {
   margin-top: 2px;

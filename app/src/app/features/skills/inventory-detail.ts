@@ -7,13 +7,22 @@ import { tokenText } from '../servers/server-words';
 import { SwitchPanel } from '../skill/switch-panel';
 import { UsagePanel } from '../skill/usage-panel';
 import { VerdictBadge } from '../../shared/verdict-badge';
+import { MadeByPanel } from './made-by-panel';
 import { PackRemovePanel } from './pack-remove-panel';
 import { onLine, placeOf, sourceLine } from './skill-words';
 
 /** The right pane of the Skills page: one skill, what it is, where it loads, its switch, runs and last check. */
 @Component({
   selector: 'sc-inventory-detail',
-  imports: [DatePipe, PackRemovePanel, RouterLink, SwitchPanel, UsagePanel, VerdictBadge],
+  imports: [
+    DatePipe,
+    MadeByPanel,
+    PackRemovePanel,
+    RouterLink,
+    SwitchPanel,
+    UsagePanel,
+    VerdictBadge,
+  ],
   templateUrl: './inventory-detail.html',
   styleUrl: './inventory-detail.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -27,7 +36,7 @@ export class InventoryDetail {
   readonly busy = input(false);
   readonly importAll = output<void>();
   readonly uninstall = output<InventorySkill>();
-  /** Skills of a pack were removed or the removal ended, so the page should read the skills again. */
+  /** Skills of a pack were removed, or who made a skill was set by hand, so the page should read the skills again. */
   readonly packChanged = output<void>();
   /** The skill whose pack-removal panel is open; it closes when another skill is shown. */
   protected readonly removing = signal<string | null>(null);

@@ -1,5 +1,19 @@
 import { SkillUsage, SwitchInfo, Verdict } from './models';
 
+/** Who made a skill: you, someone it was downloaded from, a likely download, or not known yet. */
+export type MadeKind = 'made' | 'downloaded' | 'probably' | 'unchecked' | 'unknown';
+
+export interface SkillMade {
+  readonly kind: MadeKind;
+  /** owner/repo, a plugin's name, or '' when there is none. */
+  readonly source: string;
+  readonly url: string;
+  /** One sentence on how skillcheck knows. */
+  readonly reason: string;
+  /** Set by hand in skillcheck; a new lookup never changes it. */
+  readonly by_hand: boolean;
+}
+
 /** One skill Claude Code loads on this computer now, read live, with what skillcheck knows about it. */
 export interface InventorySkill {
   /** Where Claude Code finds it: the same identity its copy on the board was imported under. */
@@ -30,6 +44,7 @@ export interface InventorySkill {
   readonly verdict: Verdict | null;
   readonly checked_at: string | null;
   readonly usage: SkillUsage | null;
+  readonly made: SkillMade;
   /** Set when skillcheck installed it (Uninstall puts back what was there). */
   readonly install: {
     readonly id: string;
