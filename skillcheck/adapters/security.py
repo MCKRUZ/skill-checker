@@ -57,7 +57,7 @@ class Cisco(Adapter):
             cmd.append("--use-osv")
         env = {}
         if ctx.llm:
-            key = os.environ.get("SKILL_SCANNER_LLM_API_KEY") or os.environ.get("ANTHROPIC_API_KEY")
+            key = os.environ.get("SKILL_SCANNER_LLM_API_KEY") or ctx.anthropic_key
             if key:
                 cmd += ["--use-llm", "--llm-provider", "anthropic"]
                 env["SKILL_SCANNER_LLM_API_KEY"] = key
@@ -101,8 +101,9 @@ class SkillSpector(Adapter):
                 use_llm = True
             elif which("claude"):           # reuse the local Claude Code sign-in, no API key needed
                 env["SKILLSPECTOR_PROVIDER"], use_llm = "claude_cli", True
-            elif os.environ.get("ANTHROPIC_API_KEY"):
+            elif ctx.anthropic_key:
                 env["SKILLSPECTOR_PROVIDER"], use_llm = "anthropic", True
+                env["ANTHROPIC_API_KEY"] = ctx.anthropic_key
         if not use_llm:
             cmd.append("--no-llm")
         res = run(cmd, timeout=max(ctx.timeout, 600 if use_llm else 0), env=env)
@@ -175,9 +176,11 @@ class SkillScan(Adapter):
     def run(self, skill: Skill, ctx: Context) -> ToolRun:
         r = self.new_run()
         cmd = [self.binary(), "audit", str(Path(skill.path) / "SKILL.md"), "--format", "json", "--no-color"]
-        if ctx.llm and (which("claude") or os.environ.get("ANTHROPIC_API_KEY")):
+        env = {}
+        if ctx.llm and ctx.anthropic_key:   # its "claude" provider calls the API with this key, not the CLI
             cmd += ["--llm", "--provider", "claude"]
-        res = run(cmd, timeout=ctx.timeout)
+            env["ANTHROPIC_API_KEY"] = ctx.anthropic_key
+        res = run(cmd, timeout=ctx.timeout, env=env)
         data = load_json(res.stdout)
         if isinstance(data, list):
             data = data[0] if data else {}
@@ -222,14 +225,18 @@ class SkillScanPredict(Adapter):
 
     def available(self, ctx: Context) -> tuple[bool, str]:
         ok, why = super().available(ctx)
-        if ok and not (which("claude") or os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("OPENAI_API_KEY")):
-            return False, "Needs the claude CLI or ANTHROPIC_API_KEY / OPENAI_API_KEY"
+        if ok and not (ctx.anthropic_key or os.environ.get("OPENAI_API_KEY")):
+            return False, "Needs an Anthropic key (the vault entry SKILLCHECK_ANTHROPIC_KEY) or OPENAI_API_KEY"
         return ok, why
 
     def run(self, skill: Skill, ctx: Context) -> ToolRun:
         r = self.new_run()
-        res = run([self.binary(), "predict", str(Path(skill.path) / "SKILL.md"), "--format", "json", "--no-color"],
-                  timeout=max(ctx.timeout, 600))
+        cmd = [self.binary(), "predict", str(Path(skill.path) / "SKILL.md"), "--format", "json", "--no-color"]
+        env = {}
+        if ctx.anthropic_key:
+            cmd += ["--provider", "claude"]
+            env["ANTHROPIC_API_KEY"] = ctx.anthropic_key
+        res = run(cmd, timeout=max(ctx.timeout, 600), env=env)
         data = load_json(res.stdout)
         if isinstance(data, list):
             data = data[0] if data else {}

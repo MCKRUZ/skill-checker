@@ -128,9 +128,14 @@ class SkillEvaluatorT1(Adapter):
         r = self.new_run()
         outdir = Path(tempfile.mkdtemp(prefix="se-t1-"))
         cmd = [self.binary(), "tier1", skill.path, "-r", "json", "-o", str(outdir)]
+        launch = skillevaluator_launch(skill.path)
         if not ctx.llm:
             cmd.append("--no-llm")
-        res = run(cmd, timeout=max(ctx.timeout, 600), **skillevaluator_launch(skill.path))
+        elif ctx.anthropic_key:
+            # Named outright: with another provider's key also set, SkillEvaluator refuses to choose.
+            launch["env"] = {**launch["env"], "ANTHROPIC_API_KEY": ctx.anthropic_key,
+                             "SKILL_EVAL_LLM_PROVIDER": os.environ.get("SKILL_EVAL_LLM_PROVIDER") or "anthropic"}
+        res = run(cmd, timeout=max(ctx.timeout, 600), **launch)
         reports = list(outdir.rglob("*tier1*.json")) or list(outdir.rglob("*.json"))
         data = load_json(reports[0]) if reports else None
         if not isinstance(data, dict):

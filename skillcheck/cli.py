@@ -20,6 +20,7 @@ from pathlib import Path
 
 from . import __version__
 from .adapters import ALL_ADAPTERS, Context
+from .ai_keys import anthropic_key
 from .engine import run_check
 from .models import to_dict
 from .recipes import recipe_adapters
@@ -72,6 +73,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     out = Path(args.out or Path.home() / ".skillcheck" / "reports" / f"{stamp}-{slug}").expanduser()
     out.mkdir(parents=True, exist_ok=True)
     ctx = Context(out_dir=out, llm=args.llm, live=args.live, upload=args.allow_upload, timeout=args.timeout,
+                  anthropic_key=anthropic_key() if args.llm else "",
                   only=set(filter(None, (args.only or "").split(","))),
                   skip=set(filter(None, (args.skip or "").split(","))))
     ctx.extra_adapters = recipe_adapters(app_home() / "recipes")
@@ -102,7 +104,7 @@ def cmd_check(args: argparse.Namespace) -> int:
 
 
 def cmd_tools(args: argparse.Namespace) -> int:
-    ctx = Context(out_dir=Path("."), llm=True, live=True, upload=True)
+    ctx = Context(out_dir=Path("."), llm=True, live=True, upload=True, anthropic_key=anthropic_key())
     rows = []
     builtin = {cls.id for cls in ALL_ADAPTERS}
     recipes = [a for a in recipe_adapters(app_home() / "recipes") if a.id not in builtin]

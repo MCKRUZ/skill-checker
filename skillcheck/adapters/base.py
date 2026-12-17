@@ -24,6 +24,7 @@ class Context:
     target_root: Path | None = None
     cancel: threading.Event = field(default_factory=threading.Event)  # set to stop a run early
     extra_adapters: list = field(default_factory=list)   # adapters from tool recipes, run beside the built-ins
+    anthropic_key: str = ""   # for AI checkers' own launches only (see skillcheck.ai_keys)
 
     def cancelled(self) -> bool:
         return self.cancel.is_set()

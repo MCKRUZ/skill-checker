@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -117,6 +118,50 @@ class CheckerAiFailureTest(unittest.TestCase):
             self.assertEqual([], run.findings)
             self.assertIsNone(run.score)
             self.assertIn(word, run.reason)
+
+
+
+class AnthropicKeyTest(unittest.TestCase):
+    """The Anthropic key reaches each AI checker's own launch and never skillcheck's own environment: Claude Code
+    reads ANTHROPIC_API_KEY too, and would then bill the key instead of the user's sign-in."""
+
+    def test_the_key_goes_to_each_ai_checker_and_never_to_skillchecks_own_environment(self):
+        out_dir = Path(tempfile.mkdtemp())
+        (out_dir / "SKILL.md").write_text("---\nname: s\ndescription: d\n---\n", encoding="utf-8")
+        skill = Skill(name="s", path=str(out_dir), rel="s")
+        ctx = Context(out_dir=out_dir, llm=True, anthropic_key="sk-test")
+        launches: dict[str, tuple[list, dict]] = {}
+
+        def fake_run(tool):
+            def run(cmd, **kw):
+                launches[tool] = (cmd, kw.get("env") or {})
+                return ProcResult(1, "", "boom", 0.1)
+            return run
+
+        cases = [(security, security.Cisco, "skill-scanner"),
+                 (security, security.SkillScan, "skillscan"),
+                 (security, security.SkillScanPredict, "skillscan"),
+                 (quality, quality.SkillEvaluatorT1, "skillevaluator")]
+        for module, cls, binary in cases:
+            with mock.patch.object(module, "run", fake_run(cls.id)), \
+                    mock.patch.object(cls, "binary", lambda self, b=binary: b), \
+                    mock.patch.dict("os.environ", {}, clear=False):
+                os.environ.pop("ANTHROPIC_API_KEY", None)
+                os.environ.pop("SKILL_SCANNER_LLM_API_KEY", None)
+                cls().run(skill, ctx)
+                self.assertNotIn("ANTHROPIC_API_KEY", os.environ)
+        self.assertEqual("sk-test", launches["cisco"][1].get("SKILL_SCANNER_LLM_API_KEY"))
+        for tool in ("skillscan", "skillscan-predict", "skillevaluator-t1"):
+            with self.subTest(tool=tool):
+                self.assertEqual("sk-test", launches[tool][1].get("ANTHROPIC_API_KEY"))
+        self.assertIn("claude", launches["skillscan"][0])
+        self.assertIn("claude", launches["skillscan-predict"][0])
+        # With the dead OpenAI key also set machine-wide, SkillEvaluator refuses to choose unless told which.
+        self.assertEqual("anthropic", launches["skillevaluator-t1"][1].get("SKILL_EVAL_LLM_PROVIDER"))
+
+    def test_a_missing_vault_entry_reads_as_no_key(self):
+        from skillcheck.ai_keys import read_vault
+        self.assertEqual("", read_vault("DevSecret:skillcheck-test-entry-that-does-not-exist"))
 
 
 if __name__ == "__main__":
