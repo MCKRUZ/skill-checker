@@ -13,7 +13,8 @@ from .base import Adapter, Context
 
 SE_CATEGORY = {"SECURITY": "", "PII": "secrets", "BANDIT": "code_execution", "GITLEAKS": "secrets",
                "SCHEMA": "structure", "QUALITY": "content", "SCRIPT_LINT": "content", "HARNESS": "structure",
-               "LICENSE": "license", "DEPENDENCY": "supply_chain", "UNICODE": "obfuscation", "LINT": "content"}
+               "LICENSE": "license", "DEPENDENCY": "supply_chain", "UNICODE": "obfuscation", "LINT": "content",
+               "RUBRIC_EVAL": "content"}
 # SkillEvaluator runs these scanners from its own environment's Scripts folder by absolute path, so the PATH
 # shims don't reach them; its *_PATH variables do. Without this, Avast holding those launchers hangs Tier 1.
 SE_SCANNER_OVERRIDES = {"SKILLEVALUATOR_BANDIT_PATH": "bandit", "SKILLEVALUATOR_SEMGREP_PATH": "semgrep",
@@ -36,7 +37,30 @@ def skillevaluator_launch(skill_dir: str) -> dict:
 
 
 QUALITY_CHECK_CATEGORY = {"quality_discoverability": "discoverability", "quality_efficiency": "efficiency",
-                          "description_trigger": "discoverability"}
+                          "description_trigger": "discoverability", "rubric_description_clarity": "discoverability",
+                          "rubric_trigger_simulation": "discoverability"}
+
+
+def t1_category(family: str, check: str, message: str) -> str:
+    """Each Tier 1 family has a fixed category. Only its security scan is filed by wording; any family it adds
+    later is "other" until mapped, so a quality grade can never turn into a security warning."""
+    if check in QUALITY_CHECK_CATEGORY:
+        return QUALITY_CHECK_CATEGORY[check]
+    if SE_CATEGORY.get(family):
+        return SE_CATEGORY[family]
+    return categorize(check, message) if family == "SECURITY" else "other"
+
+
+def t1_incomplete(data: dict) -> str:
+    """Which of Tier 1's parts didn't run, and what it said about each."""
+    parts = []
+    for v in data.get("results") or []:
+        if isinstance(v, dict) and v.get("status") == "incomplete":
+            said = "; ".join((v.get("legacy") or {}).get("warnings") or [])
+            parts.append(f"{v.get('validator', '?')} ({said})" if said else str(v.get("validator", "?")))
+    if not parts:
+        parts = [str(s) for s in data.get("incomplete_scans") or []]
+    return "Part of it didn't run: " + ", ".join(parts) if parts else ""
 
 
 class SkillsRef(Adapter):
@@ -163,10 +187,7 @@ class SkillEvaluatorT1(Adapter):
             fpath = str(occ.get("file_path") or "")
             if fpath.startswith(skill.path):
                 fpath = Path(fpath).relative_to(skill.path).as_posix() if fpath != skill.path else ""
-            cat = QUALITY_CHECK_CATEGORY.get(g.get("check_name", "")) or SE_CATEGORY.get(cat_key) or \
-                categorize(g.get("check_name"), g.get("message"))
-            if not cat:
-                cat = categorize(g.get("check_name"), g.get("message"))
+            cat = t1_category(cat_key, str(g.get("check_name", "")), str(g.get("message", "")))
             r.findings.append(Finding(self.id, g.get("severity"), str(g.get("message", ""))[:140], cat,
                                       rule=f"{cat_key}:{g.get('check_name', '')}", message=g.get("message", ""),
                                       file=fpath, line=occ.get("line_number"),
@@ -175,6 +196,8 @@ class SkillEvaluatorT1(Adapter):
         dims = {k: v.get("score") for k, v in (qs.get("dimensions") or {}).items()}
         r.score = qs.get("overall_score")
         r.verdict = data.get("overall_status", "")
+        if r.verdict == "incomplete":
+            r.reason = "; ".join(filter(None, [t1_incomplete(data), r.reason]))
         r.metrics = {"grade": qs.get("grade"), "dimensions": dims, "skill_type": qs.get("skill_type"),
                      "tokens": (qs.get("metrics") or {}).get("total_tokens"),
                      "security_findings_deduplicated": dropped}

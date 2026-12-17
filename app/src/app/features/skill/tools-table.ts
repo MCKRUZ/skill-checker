@@ -1,6 +1,7 @@
 import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { ToolRun } from '../../core/models';
+import { verdictTone } from './verdict-tone';
 
 const KIND_LABEL: Record<string, string> = {
   security: 'Security',
@@ -38,7 +39,10 @@ const KIND_LABEL: Record<string, string> = {
             <td>
               @switch (r.status) {
                 @case ('ok') {
-                  <span class="st ok">{{ r.verdict || 'ran' }}</span>
+                  <span [class]="tone(r.verdict)">{{ r.verdict || 'ran' }}</span>
+                  @if (r.reason) {
+                    <span class="reason">{{ r.reason }}</span>
+                  }
                 }
                 @case ('error') {
                   <span class="st err">error</span> <span class="reason">{{ r.reason }}</span>
@@ -70,9 +74,17 @@ const KIND_LABEL: Record<string, string> = {
       border-radius: 4px;
       background: var(--hover);
     }
-    .st.ok {
+    .st.good {
       color: var(--good-ink);
       background: color-mix(in srgb, var(--good) 12%, transparent);
+    }
+    .st.warn {
+      color: var(--warning-ink);
+      background: color-mix(in srgb, var(--warning) 14%, transparent);
+    }
+    .st.bad {
+      color: var(--critical-ink);
+      background: color-mix(in srgb, var(--critical) 12%, transparent);
     }
     .st.err {
       color: var(--critical-ink);
@@ -101,5 +113,9 @@ export class ToolsTable {
 
   protected kind(k: string): string {
     return KIND_LABEL[k] ?? k;
+  }
+
+  protected tone(verdict: string): string {
+    return 'st ' + verdictTone(verdict);
   }
 }

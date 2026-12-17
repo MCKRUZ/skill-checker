@@ -121,6 +121,48 @@ class CheckerAiFailureTest(unittest.TestCase):
 
 
 
+class Tier1FamilyTest(unittest.TestCase):
+    """Tier 1 counts toward security, so only its security families may land in a security category. Its grading
+    against the writing rubric is about quality, however its wording reads ("evaluation", "key", "execute")."""
+
+    def run_t1(self, groups: list[dict], **report) -> object:
+        folder = Path(tempfile.mkdtemp())
+        skill = Skill(name="s", path=str(folder), rel="s")
+
+        def fake_run(cmd, **kwargs):
+            out = Path(cmd[cmd.index("-o") + 1])
+            body = {"finding_groups": groups, "overall_status": "passed",
+                    "quality_summary": [{"overall_score": 90}], **report}
+            (out / "x_tier1.json").write_text(json.dumps(body), encoding="utf-8")
+            return ProcResult(0, "", "", 0.1)
+
+        with mock.patch.object(quality, "run", fake_run), \
+                mock.patch.object(quality.SkillEvaluatorT1, "binary", lambda self: "skillevaluator"), \
+                mock.patch.object(quality, "which", lambda b: None):
+            return quality.SkillEvaluatorT1().run(skill, Context(out_dir=folder))
+
+    def test_only_its_security_families_land_in_a_security_category_whatever_the_wording(self):
+        from skillcheck.scoring import SECURITY_CATS
+        scary = "Rubric evaluation failed: execute shell, API key credentials, prompt injection exfiltration"
+        groups = [{"category": family, "severity": "high", "check_name": "rubric_overall", "message": scary}
+                  for family in ("RUBRIC_EVAL", "SOMETHING_NEW_LATER")]
+        groups.append({"category": "SECURITY", "severity": "high", "check_name": "scan",
+                       "message": "Prompt injection: ignore previous instructions"})
+        cats = {f.rule.split(":")[0]: f.category for f in self.run_t1(groups).findings}
+        self.assertNotIn(cats["RUBRIC_EVAL"], SECURITY_CATS)
+        self.assertNotIn(cats["SOMETHING_NEW_LATER"], SECURITY_CATS)
+        self.assertEqual("prompt_injection", cats["SECURITY"])
+
+    def test_an_incomplete_run_says_which_part_did_not_run(self):
+        missing = "gitleaks not installed - secrets scanning skipped. Install with: winget install Gitleaks.Gitleaks"
+        run = self.run_t1([], overall_status="incomplete", incomplete_scans=["gitleaks"],
+                          results=[{"validator": "Secrets Detection", "status": "incomplete",
+                                    "legacy": {"warnings": [missing]}}])
+        self.assertEqual("incomplete", run.verdict)
+        self.assertIn("Secrets Detection", run.reason)
+        self.assertIn("gitleaks not installed", run.reason)
+
+
 class AnthropicKeyTest(unittest.TestCase):
     """The Anthropic key reaches each AI checker's own launch and never skillcheck's own environment: Claude Code
     reads ANTHROPIC_API_KEY too, and would then bill the key instead of the user's sign-in."""
