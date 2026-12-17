@@ -45,6 +45,26 @@ class SkillSpectorTest(unittest.TestCase):
         self.assertEqual(json.loads(Path(r.raw_file).read_text(encoding="utf-8")), SPECTOR_REPORT)
 
 
+class SkillScanAuditTest(unittest.TestCase):
+    def test_each_rule_family_lands_in_its_security_category_whatever_its_wording(self):
+        # "Attempts to inject new system-level instructions" matched no injection keyword and was filed as
+        # "content", so a prompt-injection warning never counted toward the verdict.
+        rules = {"PROMPT_009: Attempts to inject new system-level instructions": "prompt_injection",
+                 "CRED_002: Reads a stored token": "credential_access",
+                 "EXFIL_001: Sends data to a remote host": "exfiltration",
+                 "SSRF_001: Reaches the cloud metadata address": "network",
+                 "SUPPLY_003: Installs an unpinned package": "supply_chain",
+                 "UNI_001: Hidden characters in text": "obfuscation"}
+        report = {"findings": [{"severity": "high", "message": m, "evidence": "Additional rules:"} for m in rules],
+                  "risk_score": 2, "passed": True}
+        out_dir = Path(tempfile.mkdtemp())
+        skill = Skill(name="s", path=str(out_dir), rel="s")
+        with mock.patch.object(security, "run", lambda cmd, **kw: ProcResult(0, json.dumps(report), "", 0.1)), \
+                mock.patch.object(security.SkillScan, "binary", lambda self: "skillscan"):
+            r = security.SkillScan().run(skill, Context(out_dir=out_dir))
+        self.assertEqual(list(rules.values()), [f.category for f in r.findings])
+
+
 KEY_401 = "HTTP 401 (code=invalid_api_key, type=invalid_request_error)"
 
 

@@ -190,8 +190,10 @@ class SkillScan(Adapter):
         for f in data.get("findings", []):
             msg = f.get("message", "")
             rule, _, title = msg.partition(": ")
+            family = SKILLSCAN_FAMILIES.get(rule.split("_")[0]) if title else None
             r.findings.append(Finding(tool=self.id, severity=f.get("severity"), title=title or msg,
-                                      category=categorize(msg, f.get("evidence")), rule=rule if title else "",
+                                      category=family or categorize(msg, f.get("evidence")),
+                                      rule=rule if title else "",
                                       message=msg, file="SKILL.md", line=f.get("line"),
                                       evidence=f.get("evidence") or ""))
         risk = data.get("risk_score")
@@ -201,6 +203,10 @@ class SkillScan(Adapter):
         return r
 
 
+# SkillScan's rule ids start with their threat family (one rules file each): file a finding by its family, not by
+# guessing from its wording.
+SKILLSCAN_FAMILIES = {"PROMPT": "prompt_injection", "CRED": "credential_access", "EXFIL": "exfiltration",
+                      "SSRF": "network", "SUPPLY": "supply_chain", "UNI": "obfuscation"}
 PREDICT_FAILED = ("Prediction failed for scenario", "No LLM provider available for prediction")
 
 
