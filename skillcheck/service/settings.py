@@ -9,8 +9,8 @@ from .store import Store
 
 DEFAULTS: dict[str, Any] = {
     "llm": False,                 # LLM-backed analyzers, trigger test, MCP server summaries (sends text to a model)
-    "live": False,                # Docker sandboxed agent runs (slow, costs tokens)
-    "upload": False,              # tools that send skill contents to a vendor API (Snyk)
+    "live": False,                # custom tools that run the skill with an agent
+    "upload": False,              # tools that send skill contents to a vendor API (custom tools)
     "workers": 4,                 # checkers run in parallel
     "timeout": 300,               # per-tool timeout, seconds
     "skip": [],                   # tool ids never to run

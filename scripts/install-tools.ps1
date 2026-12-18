@@ -1,7 +1,5 @@
 # Installs skillcheck and every scanner it can drive, each in its own isolated environment.
 # Run from the skillcheck folder:  powershell -ExecutionPolicy Bypass -File scripts\install-tools.ps1
-# Add -WithTier3 to also install SkillEvaluator's live-evaluation extras (needs Docker).
-param([switch]$WithTier3)
 $ErrorActionPreference = "Stop"
 
 if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
@@ -21,23 +19,7 @@ uv tool install --upgrade --python 3.13 skillspector
 uv tool install --upgrade skillguard-cli
 uv tool install --upgrade skillscan
 uv tool install --upgrade skills-ref
-uv tool install --upgrade snyk-agent-scan
-if ($WithTier3) {
-    uv tool install --upgrade `
-        --python 3.13 `
-        "skillevaluator[tier3]"
-} else {
-    uv tool install --upgrade `
-        --python 3.13 `
-        skillevaluator
-}
-
-# Optional Go tool
-if (Get-Command go -ErrorAction SilentlyContinue) {
-    go install github.com/agent-ecosystem/skill-validator/cmd/skill-validator@latest
-} else {
-    Write-Host "(optional) Install Go to add skill-validator: https://go.dev/dl/"
-}
+uv tool install --upgrade --python 3.13 skillevaluator
 
 uv tool update-shell
 Write-Host "`nDone. Open a new terminal and run:  skillcheck tools"

@@ -45,7 +45,6 @@ Windows (PowerShell, from this folder):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\install-tools.ps1
-# add -WithTier3 for SkillEvaluator's Docker live evals
 skillcheck tools
 ```
 
@@ -65,18 +64,12 @@ enable it. Anything missing is skipped with a reason, so a run never fails becau
 | Security | SkillGuard (+ cross-skill privilege chains in library mode) | `skillguard-cli` | on |
 | Security | SkillScan audit | `skillscan` | on |
 | Security | SkillScan predict (LLM dry-run of what an agent would do) | claude CLI or API key | `--llm` |
-| Security | Snyk Agent Scan (sends skill contents to Snyk) | `SNYK_TOKEN` | `--allow-upload` |
 | Quality | skillcheck structure & quality (spec, trigger phrase, token budget, links, examples) | nothing | on |
 | Quality | Agent Skills reference validator (`agentskills validate`) | `skills-ref` | on |
-| Quality | skill-validator (tokens, density, contamination) | Go tool | on |
 | Quality | SkillEvaluator Tier 1 (quality score, PII, gitleaks, Bandit, licence, harness compat) | `skillevaluator` | on |
 | Duplication | SkillEvaluator Tier 2 (embedding dedup) | `NVIDIA_API_KEY` or `OPENAI_API_KEY` | `--llm` |
 | Duplication | Library overlap (description similarity, name clashes, always-loaded token cost) | nothing | library/compare |
-| Reputation | GitHub health (stars, recency, licence, archived, vendor-official owner) | network; uses `GITHUB_TOKEN` or `gh auth token` | on |
-| Reputation | skills.sh audits (Gen Agent Trust Hub, Socket, Snyk, Runlayer, ZeroLeaks) + installs | network | on |
 | Live | Trigger routing test (does the right skill get picked, or does a sibling steal it?) | claude CLI or `ANTHROPIC_API_KEY` | `--llm` |
-| Live | SkillScan sandbox test (runs the skill with Claude in Docker) | Docker | `--live` |
-| Live | SkillEvaluator Tier 3 (paired with/without runs, Skill Lift) | Docker + `skillevaluator[tier3]` + model key | `--live` |
 
 When `--llm` is on and the `claude` CLI is installed, SkillSpector and SkillScan use your Claude Code sign-in, so
 you don't need an API key.
@@ -87,16 +80,16 @@ Single scanners produce both false positives and false negatives (in testing, Sk
 plain prose as critical). So skillcheck **merges findings across tools** (same issue type, same file, lines
 within 2), counts how many independent scanners agree, and decides from that:
 
-* **BLOCK**: a critical issue confirmed by 2+ scanners, or 3+ scanners report high/critical, or 2+ skills.sh
-  auditors fail it.
-* **REVIEW**: 2 scanners flag high+, a single scanner says critical / do-not-install, one registry audit fails,
-  any high issue, security score under 70, quality under 60, or a live eval shows the skill makes the agent worse.
+* **BLOCK**: a critical issue confirmed by 2+ scanners, or 3+ scanners report high/critical.
+* **REVIEW**: 2 scanners flag high+, a single scanner says critical / do-not-install, any high issue,
+  security score under 70, or quality under 60.
 * **INCOMPLETE**: fewer than 2 security scanners ran.
 * **PASS**: none of the above.
 
 Scores are 0-100. Security starts at 100 and loses points per merged issue. An issue confirmed by 2+ scanners
 costs the full amount; one reported by a single scanner costs half. Quality is a weighted average of the quality
-tools, with pass/fail validators counting half. Reputation and live scores come from their tools; "—" means the
+tools, with the pass/fail validator counting half. The live score is the trigger test's; a reputation score appears
+only when a tool you added gives one; "—" means the
 check didn't run.
 
 ## The dashboard
@@ -118,18 +111,17 @@ saved under `raw/` next to the report.
 
 ```
 --llm            LLM-backed analyzers + trigger test (sends skill text to a model)
---live           sandboxed agent runs in Docker (slow, costs tokens)
---allow-upload   tools that send skill contents to a vendor API (Snyk)
+--live           tools you added that run the skill with an agent (can be slow and cost tokens)
+--allow-upload   tools you added that send skill contents to a vendor API
 --only/--skip    comma-separated tool ids (see `skillcheck tools`)
 --fail-on review|block   exit 1 for CI or a pre-install hook
 --out DIR        default ~/.skillcheck/reports/<time>-<name>
 --refresh        re-download GitHub targets
 ```
 
-Environment: `GITHUB_TOKEN`, `SKILLS_SH_TOKEN`, `SNYK_TOKEN`, `ANTHROPIC_API_KEY`, `SKILL_SCANNER_LLM_API_KEY`,
+Environment: `GITHUB_TOKEN`, `ANTHROPIC_API_KEY`, `SKILL_SCANNER_LLM_API_KEY`,
 `VIRUSTOTAL_API_KEY` (adds VirusTotal to Cisco), `NVIDIA_API_KEY` / `OPENAI_API_KEY` (Tier 2),
-`SKILLCHECK_MODEL` (trigger test, default `claude-haiku-5-5`), `SKILLCHECK_T3_CASES` (default 10) / `_ATTEMPTS` / `_AGENT`,
-`SKILLCHECK_T3_TEST_MODEL` (writes the Tier 3 tests, default `claude-opus-5-5`),
+`SKILLCHECK_MODEL` (trigger test, default `claude-haiku-5-5`),
 `SKILLCHECK_TOOL_PATH` (extra folders to look for tool executables), `SKILLCHECK_OFFLINE=1`.
 
 ## Adding a tool
@@ -140,8 +132,8 @@ dashboard pick it up automatically.
 
 ## Safety notes
 
-* Remote repos are downloaded into `~/.skillcheck/cache` and only read. Nothing in a scanned skill is
-  executed, except in `--live` runs, which happen inside Docker sandboxes.
+* Remote repos are downloaded into `~/.skillcheck/cache` and only read. None of the built-in
+  checkers executes anything in a scanned skill.
 * `examples/library/shady-formatter` is an inert malicious-looking test fixture. Don't install it.
 * A PASS means no scanner found a known pattern. It is not a guarantee. Read the scripts of anything you install.
 

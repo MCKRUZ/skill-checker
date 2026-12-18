@@ -1,22 +1,19 @@
 from .base import Adapter, Context
 from .builtin import BuiltinHygiene, BuiltinStructure
-from .live import SkillEvaluatorT3, SkillScanTest, TriggerTest
-from .quality import SkillEvaluatorT1, SkillEvaluatorT2, SkillsRef, SkillValidator
-from .reputation import GitHubReputation, SkillsShAudit
-from .security import Cisco, SkillGuard, SkillScan, SkillScanPredict, SkillSpector, SnykAgentScan
+from .live import TriggerTest
+from .quality import SkillEvaluatorT1, SkillEvaluatorT2, SkillsRef
+from .security import Cisco, SkillGuard, SkillScan, SkillScanPredict, SkillSpector
 
 # Order here is the order tools appear in the dashboard.
 ALL_ADAPTERS: list[type[Adapter]] = [
     # security
-    BuiltinHygiene, Cisco, SkillSpector, SkillGuard, SkillScan, SkillScanPredict, SnykAgentScan,
+    BuiltinHygiene, Cisco, SkillSpector, SkillGuard, SkillScan, SkillScanPredict,
     # structure & quality
-    BuiltinStructure, SkillsRef, SkillValidator, SkillEvaluatorT1,
+    BuiltinStructure, SkillsRef, SkillEvaluatorT1,
     # duplication
     SkillEvaluatorT2,
-    # reputation
-    GitHubReputation, SkillsShAudit,
     # live
-    SkillScanTest, SkillEvaluatorT3, TriggerTest,
+    TriggerTest,
 ]
 
 

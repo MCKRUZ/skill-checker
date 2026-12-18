@@ -15,8 +15,8 @@ from ..runner import which
 class Context:
     out_dir: Path                     # where raw tool outputs are written
     llm: bool = False                 # allow LLM-backed analyzers (costs tokens / sends text to a model)
-    live: bool = False                # allow sandboxed live runs (Docker + agent + API spend)
-    upload: bool = False              # allow tools that send skill contents to a vendor API (Snyk)
+    live: bool = False                # allow tools that run the skill with an agent (custom tools)
+    upload: bool = False              # allow tools that send skill contents to a vendor API (custom tools)
     timeout: int = 300
     only: set[str] = field(default_factory=set)
     skip: set[str] = field(default_factory=set)
@@ -46,7 +46,6 @@ class Adapter:
     bins: tuple[str, ...] = ()   # executables required (first found is used)
     env_any: tuple[str, ...] = ()  # at least one of these env vars must be set
     opt_in = ""                  # "" | "llm" | "live" | "upload"
-    explicit_start = False       # heavy work (agent runs in Docker): runs only in a check that names it in `only`
     scope = "skill"              # "skill" (once per skill) | "library" (once per run)
     description = ""
 
@@ -64,8 +63,6 @@ class Adapter:
             return False, "Live evaluation is off (add --live)"
         if self.opt_in == "upload" and not ctx.upload:
             return False, "Sends skill contents to a vendor API; off unless you add --allow-upload"
-        if self.explicit_start and self.id not in ctx.only:
-            return False, "Starts real agent runs in Docker; runs only when you start it from the skill page"
         if self.bins and not self.binary():
             return False, f"Not installed ({self.install or self.bins[0]})"
         if not self.env_ok(ctx):
@@ -104,8 +101,7 @@ class Adapter:
     def info(self, ctx: Context | None = None) -> dict:
         b = self.binary() if self.bins else None
         return {"id": self.id, "display": self.display, "kind": self.kind, "homepage": self.homepage,
-                "install": self.install, "opt_in": self.opt_in, "explicit_start": self.explicit_start,
-                "scope": self.scope,
+                "install": self.install, "opt_in": self.opt_in, "scope": self.scope,
                 "installed": bool(b) if self.bins else True, "path": b or "",
                 "env_ok": self.env_ok(ctx),
                 "env_any": list(self.env_any), "description": self.description}

@@ -1,7 +1,6 @@
-"""Structure / quality / duplication adapters (spec validators, SkillEvaluator Tiers 1-2, skill-validator)."""
+"""Structure / quality / duplication adapters (spec validators, SkillEvaluator Tiers 1-2)."""
 from __future__ import annotations
 
-import json
 import os
 import re
 import shutil
@@ -114,54 +113,6 @@ class SkillsRef(Adapter):
                 if error and not error.lower().startswith(("validation failed", "valid skill", "usage")):
                     r.findings.append(Finding(self.id, "medium", error[:140], "structure",
                                               rule="spec", message=error, file="SKILL.md"))
-        return r
-
-
-class SkillValidator(Adapter):
-    id = "skill-validator"
-    display = "skill-validator (agent-ecosystem)"
-    kind = "quality"
-    homepage = "https://github.com/agent-ecosystem/skill-validator"
-    install = "go install github.com/agent-ecosystem/skill-validator/cmd/skill-validator@latest"
-    bins = ("skill-validator",)
-    description = "Structure, token counts, content density, cross-language contamination."
-
-    def run(self, skill: Skill, ctx: Context) -> ToolRun:
-        r = self.new_run()
-        res = run([self.binary(), "check", skill.path, "--skip", "links", "--max-depth", "0", "-o", "json"],
-                  timeout=ctx.timeout)
-        data = load_json(res.stdout)
-        if isinstance(data, list):
-            data = data[0] if data else None
-        if not isinstance(data, dict):
-            r.status, r.reason = "error", short_err(res)
-            return r
-        out = ctx.raw_path(skill, self.id)
-        out.write_text(json.dumps(data, indent=1), encoding="utf-8")
-        r.raw_file = str(out)
-        for it in data.get("results", []):
-            lvl = it.get("level", "pass")
-            if lvl in ("pass", "info"):
-                continue
-            cat = categorize(it.get("category"), it.get("message"))
-            if cat not in ("structure", "efficiency", "content", "discoverability", "license"):
-                cat = "structure"     # this tool lints structure; keyword matches like "script" are not threats
-            r.findings.append(Finding(self.id, "high" if lvl == "error" else "low", it.get("message", "")[:140],
-                                      cat, rule=it.get("category", ""),
-                                      message=it.get("message", ""), file=it.get("file") or ""))
-        ca = data.get("content_analysis") or {}
-        cont = data.get("contamination_analysis") or {}
-        tok = (data.get("token_counts") or {}).get("total")
-        if cont.get("contamination_level") == "high":
-            r.findings.append(Finding(self.id, "low", "High cross-language contamination", "content",
-                                      rule="contamination", message="Mixes many languages/stacks; may confuse the agent."))
-        r.metrics = {"tokens": tok, "word_count": ca.get("word_count"),
-                     "information_density": ca.get("information_density"),
-                     "instruction_specificity": ca.get("instruction_specificity"),
-                     "imperative_ratio": ca.get("imperative_ratio"),
-                     "contamination": cont.get("contamination_level")}
-        r.verdict = "pass" if data.get("passed") else "fail"
-        r.score = max(0.0, 100.0 - 25 * int(data.get("errors") or 0) - 5 * int(data.get("warnings") or 0))
         return r
 
 

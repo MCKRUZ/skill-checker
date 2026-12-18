@@ -487,11 +487,4 @@ def short_err(res: ProcResult, limit: int = 400) -> str:
     return tail[-limit:] if tail else f"exit code {res.rc}"
 
 
-def docker_available() -> bool:
-    d = which("docker")
-    if not d:
-        return False
-    return run([d, "info", "--format", "{{.ServerVersion}}"], timeout=20).rc == 0
-
-
 PY = sys.executable

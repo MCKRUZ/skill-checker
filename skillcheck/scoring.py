@@ -87,8 +87,8 @@ def score(result: SkillResult) -> None:
     for c in clusters:
         sec -= PENALTY[c["severity"]] * (1.0 if c["confirmations"] > 1 else 0.5)   # unconfirmed issues cost half
     security_score = round(max(0.0, sec), 1) if sec_runs else None
-    # Pass/fail spec validators count half as much as tools that actually grade quality.
-    qw = [(r.score, 0.5 if r.tool in ("skills-ref", "skill-validator") else 1.0)
+    # The pass/fail spec validator counts half as much as tools that actually grade quality.
+    qw = [(r.score, 0.5 if r.tool == "skills-ref" else 1.0)
           for r in ok_runs if r.kind == "quality" and r.score is not None]
     quality_score = round(sum(s * w for s, w in qw) / sum(w for _, w in qw), 1) if qw else None
     rep_runs = [r for r in ok_runs if r.kind == "reputation"]
@@ -101,8 +101,6 @@ def score(result: SkillResult) -> None:
     verdict = "PASS"
     confirmed_crit = [c for c in clusters if c["severity"] == "critical" and c["confirmations"] >= 2]
     dni = [r.display for r in sec_runs if str(r.verdict).upper() == "DO_NOT_INSTALL"]
-    failed_audits = [f for r in rep_runs for f in r.findings if f.tool == "skills-sh" and f.severity in ("high", "critical")]
-    negative_lift = [r for r in ok_runs if r.tool == "skillevaluator-t3" and r.verdict == "hurts"]
     single_crit = [c for c in clusters if c["severity"] == "critical" and c["confirmations"] == 1]
     if confirmed_crit:
         verdict = "BLOCK"
@@ -110,9 +108,6 @@ def score(result: SkillResult) -> None:
     if len(flaggers) >= 3:
         verdict = "BLOCK"
         reasons.append(f"{len(flaggers)} of {len(sec_runs)} security scanners report high/critical issues")
-    if len(failed_audits) >= 2:
-        verdict = "BLOCK"
-        reasons.append(f"{len(failed_audits)} registry auditors on skills.sh fail it")
     if verdict != "BLOCK":
         if len(flaggers) == 2:
             verdict = "REVIEW"
@@ -120,9 +115,6 @@ def score(result: SkillResult) -> None:
         if dni:
             verdict = "REVIEW"
             reasons.append(f"{', '.join(dni)} says do not install (single scanner - check its findings)")
-        if failed_audits:
-            verdict = "REVIEW"
-            reasons.append(f"Failed audit on skills.sh: {', '.join(f.rule for f in failed_audits)}")
         if single_crit:
             verdict = "REVIEW"
             reasons.append(f"{len(single_crit)} critical issue(s) reported by only one scanner - possible false positive")
@@ -140,9 +132,6 @@ def score(result: SkillResult) -> None:
         if quality_score is not None and quality_score < 60:
             verdict = "REVIEW" if verdict == "PASS" else verdict
             reasons.append(f"Quality score {quality_score} is low")
-        if negative_lift:
-            verdict = "REVIEW" if verdict == "PASS" else verdict
-            reasons.append("Live evaluation shows the skill makes the agent worse")
         if dedup_pen:
             reasons.append(f"{dedup_pen} overlap/duplication note(s)")
     if len(sec_runs) < 2:

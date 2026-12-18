@@ -26,7 +26,7 @@ const KINDS: ReadonlyArray<{ readonly id: string; readonly title: string; readon
     {
       id: 'live',
       title: 'Live evaluation',
-      hint: 'Actually runs the skill with an agent, in a sandbox.',
+      hint: 'Tries the skill out with a model.',
     },
     { id: 'maker', title: 'Makers', hint: 'Create or improve skills.' },
   ];

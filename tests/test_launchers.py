@@ -139,12 +139,11 @@ class SkillEvaluatorScannerTest(unittest.TestCase):
                 return ProcResult(1, "", "boom", 0.1)
 
             with mock.patch.object(quality, "shim_dir", return_value=shims), \
-                    mock.patch.object(quality, "run", fake_run), mock.patch.object(live, "stream", fake_run), \
-                    mock.patch.object(live, "write_tests"):
-                for cls in (quality.SkillEvaluatorT1, quality.SkillEvaluatorT2, live.SkillEvaluatorT3):
+                    mock.patch.object(quality, "run", fake_run):
+                for cls in (quality.SkillEvaluatorT1, quality.SkillEvaluatorT2):
                     with mock.patch.object(cls, "binary", return_value="skillevaluator"):
                         cls().run(skill, Context(out_dir=root))
-            self.assertEqual(len(seen), 3)
+            self.assertEqual(len(seen), 2)
             return seen
 
         for env, on_path in launches("s"):

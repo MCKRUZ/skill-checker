@@ -22,13 +22,13 @@ const TOGGLES: readonly Toggle[] = [
     key: 'live',
     title: 'Run live evaluations',
     detail:
-      'Runs the skill with a real agent inside Docker, with and without the skill, to measure what it changes.',
-    cost: 'Slow (minutes per skill), needs Docker, costs tokens.',
+      'Lets tools you add yourself run the skill with a real agent. No built-in checker needs this.',
+    cost: 'Can be slow and cost tokens, depending on the tool.',
   },
   {
     key: 'upload',
     title: 'Allow uploads to vendors',
-    detail: 'Lets tools that scan in the cloud (Snyk Agent Scan) run.',
+    detail: 'Lets tools you add yourself scan in the cloud. No built-in checker needs this.',
     cost: 'The full skill contents leave this computer.',
   },
   {
@@ -41,7 +41,8 @@ const TOGGLES: readonly Toggle[] = [
   {
     key: 'auto_install',
     title: 'Install automatically in the workflow',
-    detail: 'When a workflow run ends with a Pass verdict, the skill is copied into your skills folder.',
+    detail:
+      'When a workflow run ends with a Pass verdict, the skill is copied into your skills folder.',
     cost: 'Only Pass installs this way; Review always waits for you. Anything replaced is backed up.',
   },
 ];

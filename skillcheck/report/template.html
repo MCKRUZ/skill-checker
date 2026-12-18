@@ -409,18 +409,14 @@ function findingsCard(res) {
 
 function metricsCard(res) {
   const pick = id => (res.runs.find(r => r.tool === id && r.status === "ok") || {}).metrics || {};
-  const b = pick("builtin-structure"), h = pick("builtin-hygiene"), se = pick("skillevaluator-t1"), sv = pick("skill-validator"), gh = pick("github"), ss = pick("skills-sh"), tt = pick("trigger-test"), t3 = pick("skillevaluator-t3");
+  const b = pick("builtin-structure"), h = pick("builtin-hygiene"), se = pick("skillevaluator-t1"), tt = pick("trigger-test");
   const kv = [
     ["Description length", b.description_chars != null ? `${b.description_chars} chars (~${b.metadata_tokens_est} tokens in every session)` : null],
     ["Instructions size", b.body_tokens_est != null ? `~${fmt(b.body_tokens_est)} tokens, ${b.body_lines} lines` : null],
     ["Files", b.file_count != null ? `${b.file_count} total · ${b.script_count} scripts · ${b.reference_count} references` : null],
     ["External domains", h.unusual_domains ? (h.unusual_domains.length ? h.unusual_domains.join(", ") : "none beyond docs/GitHub") : null],
     ["SkillEvaluator grade", se.grade ? `${se.grade} · ` + Object.entries(se.dimensions || {}).map(([k, v]) => `${k} ${fmt(v)}`).join(" · ") : null],
-    ["Content density", sv.information_density != null ? `density ${fmt(sv.information_density, 2)} · specificity ${fmt(sv.instruction_specificity, 2)} · contamination ${sv.contamination || "—"}` : null],
-    ["GitHub", gh.repo ? `${gh.repo} · ★ ${fmt(gh.stars)} · licence ${gh.license || "none"} · skill changed ${gh.days_since_skill_change ?? "?"} days ago${gh.archived ? " · ARCHIVED" : ""}` : null],
-    ["skills.sh", ss.installs != null || ss.audits != null ? `${fmt(ss.installs)} installs · ${ss.audits || 0} audits · ${ss.failed_audits || 0} failed` : null],
     ["Trigger test", tt.recall ? `picked ${tt.recall} times it should be · wrongly picked ${tt.false_triggers}` + (Object.keys(tt.stolen_by || {}).length ? ` · lost to ${Object.keys(tt.stolen_by).join(", ")}` : "") : null],
-    ["Skill Lift", t3.skill_lift_points != null ? `${t3.skill_lift_points > 0 ? "+" : ""}${t3.skill_lift_points} points vs no skill (${t3.agent})` : null],
   ].filter(x => x[1]);
   const card = el("div", {class: "card"}, cardHead("Measurements", "Numbers the tools reported, beyond findings."));
   const dl = el("dl", {class: "kv"});

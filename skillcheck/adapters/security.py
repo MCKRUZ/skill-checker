@@ -276,29 +276,3 @@ class SkillScanPredict(Adapter):
         r.score = None if risk is None else max(0.0, 100.0 - float(risk) * 10)
         r.verdict = "pass" if data.get("passed") else "fail"
         return r
-
-
-class SnykAgentScan(Adapter):
-    id = "snyk"
-    display = "Snyk Agent Scan"
-    kind = "security"
-    homepage = "https://github.com/snyk/agent-scan"
-    install = "uv tool install snyk-agent-scan"
-    bins = ("snyk-agent-scan",)
-    env_any = ("SNYK_TOKEN",)
-    opt_in = "upload"
-    description = "Snyk's skill/MCP scanner. Sends skill contents to Snyk's API, so it only runs with --allow-upload."
-
-    def run(self, skill: Skill, ctx: Context) -> ToolRun:
-        r = self.new_run()
-        res = run([self.binary(), "--skills", skill.path, "--json"], timeout=ctx.timeout)
-        data = load_json(res.stdout)
-        if data is None:
-            r.status, r.reason = "error", short_err(res)
-            return r
-        out = ctx.raw_path(skill, self.id)
-        out.write_text(json.dumps(data, indent=1), encoding="utf-8")
-        r.raw_file = str(out)
-        r.findings = generic_findings(data, self.id)
-        r.verdict = "flagged" if r.findings else "clean"
-        return r

@@ -39,9 +39,7 @@ PY_TOOLS = [
     ("skillscan", []),
     ("skills-ref", []),
     ("skillevaluator", ["--python", "3.13"]),
-    ("snyk-agent-scan", []),
 ]
-GO_TOOLS = ["github.com/agent-ecosystem/skill-validator/cmd/skill-validator@latest"]
 
 
 def _c(text: str, code: str) -> str:
@@ -131,21 +129,10 @@ def cmd_install(args: argparse.Namespace) -> int:
         return 2
     rc = 0
     for pkg, extra in PY_TOOLS:
-        spec = pkg
-        if pkg == "skillevaluator" and args.with_tier3:
-            spec = "skillevaluator[tier3]"
-        cmd = [uv, "tool", "install", "--upgrade", *extra, spec]
+        cmd = [uv, "tool", "install", "--upgrade", *extra, pkg]
         print("$", " ".join(cmd))
         if not args.dry_run:
             rc |= subprocess.call(cmd, creationflags=NO_WINDOW)
-    go = shutil.which("go")
-    for mod in GO_TOOLS:
-        if go:
-            print("$ go install", mod)
-            if not args.dry_run:
-                rc |= subprocess.call([go, "install", mod], creationflags=NO_WINDOW)
-        else:
-            print(f"(optional) Go not found; to add skill-validator install Go then run: go install {mod}")
     print("\nDone. Run `skillcheck tools` to confirm what is ready.")
     return 1 if rc else 0
 
@@ -168,8 +155,8 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--compare", nargs="+", metavar="TARGET",
                    help="Compare against one or two more skills (e.g. theirs, then your merged draft)")
     c.add_argument("--llm", action="store_true", help="Turn on LLM-backed analysis and the trigger routing test")
-    c.add_argument("--live", action="store_true", help="Turn on sandboxed live runs (Docker + agent; costs tokens)")
-    c.add_argument("--allow-upload", action="store_true", help="Allow tools that send skill contents to a vendor (Snyk)")
+    c.add_argument("--live", action="store_true", help="Allow custom tools that run the skill with an agent (costs tokens)")
+    c.add_argument("--allow-upload", action="store_true", help="Allow custom tools that send skill contents to a vendor")
     c.add_argument("--only", help="Comma-separated tool ids to run (see `skillcheck tools`)")
     c.add_argument("--skip", help="Comma-separated tool ids to skip")
     c.add_argument("--out", help="Output folder (default ~/.skillcheck/reports/<time>-<name>)")
@@ -187,7 +174,6 @@ def main(argv: list[str] | None = None) -> int:
 
     i = sub.add_parser("install-tools", help="Install the open-source scanners with uv (each isolated)")
     i.add_argument("--dry-run", action="store_true")
-    i.add_argument("--with-tier3", action="store_true", help="Also install SkillEvaluator's live-eval extras")
     i.set_defaults(func=cmd_install)
 
     s = sub.add_parser("serve", help="Run the engine for the desktop app (JSON lines on stdin/stdout)")

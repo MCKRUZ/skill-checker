@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { Check, SEVERITIES, SkillResult } from '../../core/models';
 import { AgoPipe } from '../../shared/format';
 import { ScoreMeter } from '../../shared/score-meter';
@@ -40,8 +40,6 @@ const CATEGORY: Record<string, string> = {
 export class ReportView {
   readonly result = input.required<SkillResult>();
   readonly check = input.required<Check>();
-  readonly startable = input<readonly string[]>([]);
-  readonly start = output<string>();
 
   /** Checkers this run was limited to; empty for a full check. A partial check never sets the verdict. */
   protected readonly only = computed(() => this.check().options?.only ?? []);
