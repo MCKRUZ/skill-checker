@@ -134,12 +134,15 @@ class SkillEvaluatorScannerTest(unittest.TestCase):
             skill = load_skill(skill_dir, root)
             seen = []
 
-            def fake_run(cmd, timeout=300, cwd=None, env=None, shims=True):
+            def fake_run(cmd, timeout=300, cwd=None, env=None, shims=True, **_):
+                if "--version" in cmd:      # Tier 3's harbor start-up check: never start the real harbor here
+                    return ProcResult(0, "harbor 0.27.0", "", 0.1)
                 seen.append((env or {}, shims))
                 return ProcResult(1, "", "boom", 0.1)
 
             with mock.patch.object(quality, "shim_dir", return_value=shims), \
-                    mock.patch.object(quality, "run", fake_run), mock.patch.object(live, "run", fake_run):
+                    mock.patch.object(quality, "run", fake_run), mock.patch.object(live, "stream", fake_run), \
+                    mock.patch.object(live.SkillEvaluatorT3, "_harbor_path", staticmethod(lambda: Path("harbor.exe"))):
                 for cls in (quality.SkillEvaluatorT1, quality.SkillEvaluatorT2, live.SkillEvaluatorT3):
                     with mock.patch.object(cls, "binary", return_value="skillevaluator"):
                         cls().run(skill, Context(out_dir=root))
@@ -154,4 +157,4 @@ class SkillEvaluatorScannerTest(unittest.TestCase):
         # A skill named so cmd.exe would run part of it: no shim reaches SkillEvaluator either way.
         for env, on_path in launches("evil&calc"):
             self.assertFalse(on_path)
-            self.assertFalse([k for k in env if k.startswith("SKILLEVALUATOR_")])
+            self.assertFalse([k for k in env if k in quality.SE_SCANNER_OVERRIDES])

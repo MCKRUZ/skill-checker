@@ -27,6 +27,7 @@ import { UsagePanel } from './usage-panel';
 import { ReorgPanel } from './reorg-panel';
 import { SameName } from './same-name';
 import { SwitchPanel } from './switch-panel';
+import { startChecker } from './start-checker';
 import { offeredPlan, pickVersion } from './version-pick';
 
 type Tab = 'report' | 'files' | 'versions' | 'history';
@@ -82,6 +83,10 @@ export class SkillPage {
     this.version()?.checks?.find((c) => c.status === 'done'),
   );
   protected readonly progress = computed(() => this.activity.checkFor(this.id()));
+  /** Checkers in the open report that run only when started by hand. */
+  protected readonly startable = computed(() =>
+    (this.report()?.report.tools ?? []).filter((t) => t.explicit_start).map((t) => t.id),
+  );
   /** The job working on this skill, or a workflow run that has it queued. */
   protected readonly job = computed(
     () => this.activity.jobFor(this.id()) ?? this.activity.queuedIn(this.id()),
@@ -154,6 +159,14 @@ export class SkillPage {
   protected async checkNow(): Promise<void> {
     await this.store.check(this.id(), this.version()?.id);
     this.tab.set('report');
+  }
+
+  protected async startChecker(tool: string): Promise<void> {
+    const display =
+      this.report()?.report.results[0]?.runs.find((r) => r.tool === tool)?.display ?? tool;
+    if (await startChecker(this.store, this.id(), this.version()?.id, tool, display)) {
+      this.tab.set('report');
+    }
   }
 
   protected async improve(): Promise<void> {

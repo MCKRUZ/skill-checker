@@ -138,6 +138,12 @@ def shim_dir() -> Path | None:
     return folder
 
 
+def tool_python(name: str) -> str | None:
+    """The python of the uv tool environment that provides the console script `name`, if any."""
+    hit = _entry_points().get(name.lower())
+    return hit[0] if hit else None
+
+
 def refresh_tools() -> None:
     """Forget cached tool locations (after installing a tool)."""
     _entry_points.cache_clear()
@@ -152,11 +158,13 @@ class ProcResult:
     duration: float
     timed_out: bool = False
     cancelled: bool = False
+    stalled: bool = False      # killed for printing nothing for its stall limit (see stream)
 
 
-def _prepare(cmd: list[str], env: dict | None, shims: bool = True) -> tuple[list[str], dict]:
+def _prepare(cmd: list[str], env: dict | None, shims: bool = True,
+             direct: bool = True) -> tuple[list[str], dict]:
     """The command and environment a child starts with. `shims` puts the batch-file shims first on PATH, for
-    tools that start other tools by name."""
+    tools that start other tools by name. `direct` runs a uv tool through its python instead of its launcher."""
     full_env = dict(os.environ)
     full_env.update({"NO_COLOR": "1", "PYTHONIOENCODING": "utf-8", "TERM": "dumb", "COLUMNS": "200"})
     for key, value in (env or {}).items():
@@ -165,7 +173,7 @@ def _prepare(cmd: list[str], env: dict | None, shims: bool = True) -> tuple[list
         else:
             full_env[key] = value
     if os.name == "nt":
-        cmd = direct_command(cmd)
+        cmd = direct_command(cmd) if direct else cmd
         folder = shim_dir() if shims else None
         if folder:
             full_env["PATH"] = str(folder) + os.pathsep + full_env.get("PATH", "")
@@ -369,11 +377,14 @@ def _kill_tree(p: subprocess.Popen) -> None:
 
 def stream(cmd: list[str], *, input_text: str = "", timeout: int = 900, cwd: str | None = None,
            env: dict | None = None, shims: bool = True, cancel: threading.Event | None = None,
-           on_line: Callable[[str], None] | None = None) -> ProcResult:
+           on_line: Callable[[str], None] | None = None, stall_timeout: float | None = None,
+           direct: bool = True) -> ProcResult:
     """Run a long child process: write `input_text` to its stdin, hand each stdout line to `on_line` as it
-    arrives, and kill the whole process tree on timeout or when `cancel` is set."""
+    arrives, and kill the whole process tree on timeout, when `cancel` is set, or when it prints nothing on
+    stdout or stderr for `stall_timeout` seconds. `direct=False` starts cmd[0] itself even if it is a uv tool's
+    launcher."""
     start = time.time()
-    cmd, full_env = _prepare(cmd, env, shims)
+    cmd, full_env = _prepare(cmd, env, shims, direct)
     refusal = _batch_refusal(cmd)
     if refusal:
         return ProcResult(-3, "", refusal, 0.0)
@@ -385,17 +396,18 @@ def stream(cmd: list[str], *, input_text: str = "", timeout: int = 900, cwd: str
         return ProcResult(-2, "", str(e), time.time() - start)
     _track(p)
     try:
-        return _follow(p, start, input_text, timeout, cancel, on_line)
+        return _follow(p, start, input_text, timeout, cancel, on_line, stall_timeout)
     finally:
         _untrack(p)
 
 
 def _follow(p: subprocess.Popen, start: float, input_text: str, timeout: int, cancel: threading.Event | None,
-            on_line: Callable[[str], None] | None) -> ProcResult:
+            on_line: Callable[[str], None] | None, stall_timeout: float | None = None) -> ProcResult:
     pin, pout, perr = p.stdin, p.stdout, p.stderr
     assert pin is not None and pout is not None and perr is not None
     out: list[str] = []
     err: list[str] = []
+    heard = [time.time()]        # when the child last printed anything
 
     def feed() -> None:
         try:
@@ -406,14 +418,20 @@ def _follow(p: subprocess.Popen, start: float, input_text: str, timeout: int, ca
 
     def read_out() -> None:
         for line in pout:
+            heard[0] = time.time()
             out.append(line)
             if on_line:
                 on_line(line.rstrip("\r\n"))
 
-    threads = [threading.Thread(target=f, daemon=True) for f in (feed, read_out, lambda: err.extend(perr))]
+    def read_err() -> None:
+        for line in perr:
+            heard[0] = time.time()
+            err.append(line)
+
+    threads = [threading.Thread(target=f, daemon=True) for f in (feed, read_out, read_err)]
     for t in threads:
         t.start()
-    timed_out = cancelled = False
+    timed_out = cancelled = stalled = False
     while p.poll() is None:
         if cancel is not None and cancel.wait(0.25):
             cancelled = True
@@ -421,7 +439,9 @@ def _follow(p: subprocess.Popen, start: float, input_text: str, timeout: int, ca
             time.sleep(0.25)
         if time.time() - start > timeout:
             timed_out = True
-        if cancelled or timed_out:
+        elif stall_timeout is not None and time.time() - heard[0] > stall_timeout:
+            stalled = True
+        if cancelled or timed_out or stalled:
             _kill_tree(p)
             break
     for t in threads:
@@ -429,8 +449,10 @@ def _follow(p: subprocess.Popen, start: float, input_text: str, timeout: int, ca
     for f in (pout, perr):
         f.close()
     stderr = "".join(err) + (f"\ntimed out after {timeout}s" if timed_out else "")
-    rc = -1 if timed_out or cancelled else p.returncode
-    return ProcResult(rc, "".join(out), stderr, time.time() - start, timed_out=timed_out, cancelled=cancelled)
+    stderr += f"\nno output for {stall_timeout:g}s" if stalled and stall_timeout is not None else ""
+    rc = -1 if timed_out or cancelled or stalled else p.returncode
+    return ProcResult(rc, "".join(out), stderr, time.time() - start, timed_out=timed_out, cancelled=cancelled,
+                      stalled=stalled)
 
 
 def load_json(text_or_path: str | Path) -> object | None:

@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { ToolRun } from '../../core/models';
 import { verdictTone } from './verdict-tone';
 
@@ -49,6 +49,9 @@ const KIND_LABEL: Record<string, string> = {
                 }
                 @default {
                   <span class="st skip">skipped</span> <span class="reason">{{ r.reason }}</span>
+                  @if (startable().includes(r.tool)) {
+                    <button class="btn small run" (click)="start.emit(r.tool)">Run…</button>
+                  }
                 }
               }
             </td>
@@ -93,6 +96,9 @@ const KIND_LABEL: Record<string, string> = {
     .st.skip {
       color: var(--ink-3);
     }
+    .run {
+      margin-top: 6px;
+    }
     .reason {
       display: block;
       font-size: 12px;
@@ -106,6 +112,9 @@ const KIND_LABEL: Record<string, string> = {
 })
 export class ToolsTable {
   readonly runs = input.required<readonly ToolRun[]>();
+  /** Checkers that run only when started by hand (agent runs in Docker); their skipped rows get a Run… button. */
+  readonly startable = input<readonly string[]>([]);
+  readonly start = output<string>();
   protected readonly ordered = computed(() => {
     const rank = (r: ToolRun) => (r.status === 'ok' ? 0 : r.status === 'error' ? 1 : 2);
     return [...this.runs()].sort((a, b) => rank(a) - rank(b));

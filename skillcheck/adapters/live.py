@@ -16,12 +16,19 @@ from pathlib import Path
 
 from ..models import Finding, Skill, ToolRun
 from ..claude_cli import locked_args
-from ..runner import docker_available, load_json, remove_tree, run, short_err, stream, which
+from ..runner import docker_available, load_json, remove_tree, short_err, stream, tool_python, which
 from .base import Adapter, Context
 from .quality import anthropic_provider_env, skillevaluator_launch
 from .security import generic_findings
 
 _docker_ok: bool | None = None
+
+# Tier 3 runs Claude Code agents in Docker. On 2026-12-18 one run left the machine needing a hard reset (Avast
+# held SkillEvaluator's harbor.exe in its sandbox), so every run is small, watched, and stopped when it goes quiet.
+T3_STALL_MINUTES = 15
+T3_LIMITS = (("--n-concurrent", "SKILLCHECK_T3_CONCURRENT", "1"), ("--override-cpus", "SKILLCHECK_T3_CPUS", "2"),
+             ("--override-memory-mb", "SKILLCHECK_T3_MEMORY_MB", "4096"),
+             ("--max-agent-tokens", "SKILLCHECK_T3_MAX_TOKENS", "1500000"))
 
 
 def _docker() -> bool:
@@ -54,11 +61,46 @@ class SkillEvaluatorT3(Adapter):
     install = 'uv tool install --python 3.13 "skillevaluator[tier3]"'
     bins = ("skillevaluator",)
     opt_in = "live"
+    explicit_start = True
     env_any = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "NVIDIA_INFERENCE_KEY", "NVIDIA_API_KEY")
     description = "Runs an agent on generated tasks with and without the skill in Docker; reports Skill Lift."
 
     def env_ok(self, ctx: Context | None) -> bool:
         return bool(ctx and ctx.anthropic_key) or super().env_ok(ctx)
+
+    @staticmethod
+    def _key_file_env() -> dict:
+        """Tier 3 signs its outputs with a key it keeps in AppData by default. Windows redirects AppData for a
+        program started from a packaged app such as the Claude desktop app, and Tier 3 refuses a redirected folder,
+        so the key lives in skillcheck's own folder unless the machine names a place for it."""
+        if os.environ.get("SKILLEVALUATOR_OUTPUT_PROVENANCE_KEY_FILE"):
+            return {}
+        home = Path(os.environ.get("SKILLCHECK_HOME") or Path.home() / ".skillcheck").expanduser()
+        return {"SKILLEVALUATOR_OUTPUT_PROVENANCE_KEY_FILE": str(home / "skillevaluator" / "output-provenance.key")}
+
+    @staticmethod
+    def _harbor_path() -> Path | None:
+        """The harbor launcher SkillEvaluator will start: the one beside the python it runs on. Nothing lets
+        SkillEvaluator start harbor another way, so this is the file an antivirus exception has to name."""
+        py = tool_python("skillevaluator")
+        if not py:
+            return None
+        return next((p for p in (Path(py).parent / n for n in ("harbor", "harbor.exe", "harbor.cmd")) if p.exists()),
+                    None)
+
+    def _harbor_problem(self, ctx: Context) -> str:
+        """Why harbor can't be trusted to start, or "" when it starts. It is started exactly as SkillEvaluator will
+        start it, so an antivirus that holds the launcher holds this check too, for a minute instead of the run."""
+        harbor = self._harbor_path()
+        if harbor is None:
+            return ("Can't find the harbor launcher Tier 3 needs: "
+                    'uv tool install --python 3.13 "skillevaluator[tier3]"')
+        res = stream([str(harbor), "--version"], timeout=60, stall_timeout=60, cancel=ctx.cancel, shims=False,
+                     direct=False)
+        if res.rc == 0:
+            return ""
+        return (f"harbor.exe didn't start (Avast may be sandboxing it): add an antivirus exception for {harbor}. "
+                f"{short_err(res)}").strip()
 
     @staticmethod
     def _agent() -> str:
@@ -74,15 +116,29 @@ class SkillEvaluatorT3(Adapter):
 
     def run(self, skill: Skill, ctx: Context) -> ToolRun:
         r = self.new_run()
+        problem = self._harbor_problem(ctx)
+        if problem:
+            r.status, r.reason = "skipped", problem
+            return r
         results = Path(tempfile.mkdtemp(prefix="se-t3-"))
         agent = self._agent()
         cmd = [self.binary(), "tier3", "evaluate", skill.path, "--autopilot", "--agents", agent,
                "--env-mode", "docker", "--n-attempts", os.environ.get("SKILLCHECK_T3_ATTEMPTS", "1"),
                "--max-cases", os.environ.get("SKILLCHECK_T3_CASES", "3"), "--results-dir", str(results),
                "--progress", "plain"]
+        for flag, var, default in T3_LIMITS:
+            cmd += [flag, os.environ.get(var, default)]
         launch = skillevaluator_launch(skill.path)
-        launch = {**launch, "env": {**launch["env"], **anthropic_provider_env(ctx)}}
-        res = run(cmd, timeout=int(os.environ.get("SKILLCHECK_T3_TIMEOUT", "3600")), **launch)
+        launch = {**launch, "env": {**launch["env"], **anthropic_provider_env(ctx), **self._key_file_env()}}
+        stall = int(os.environ.get("SKILLCHECK_T3_STALL", T3_STALL_MINUTES))
+        res = stream(cmd, timeout=int(os.environ.get("SKILLCHECK_T3_TIMEOUT", "3600")), cancel=ctx.cancel,
+                     stall_timeout=60 * stall, **launch)
+        if res.stalled:
+            r.status, r.reason = "error", (f"No progress for {stall} minutes, so it was stopped. If Avast is "
+                                           "sandboxing harbor.exe, add an antivirus exception for "
+                                           f"{self._harbor_path()}.")
+            remove_tree(results)
+            return r
         if "not installed" in (res.stderr + res.stdout).lower() and "tier3" in (res.stderr + res.stdout).lower():
             r.status, r.reason = "skipped", 'Tier 3 extras missing: uv tool install --python 3.13 "skillevaluator[tier3]"'
             return r
@@ -127,6 +183,7 @@ class SkillScanTest(Adapter):
     install = "uv tool install skillscan"
     bins = ("skillscan",)
     opt_in = "live"
+    explicit_start = True
     description = "Runs the skill with Claude inside a Docker sandbox and reports what it actually tried to do."
 
     def available(self, ctx: Context) -> tuple[bool, str]:
@@ -137,8 +194,11 @@ class SkillScanTest(Adapter):
 
     def run(self, skill: Skill, ctx: Context) -> ToolRun:
         r = self.new_run()
-        res = run([self.binary(), "test", str(Path(skill.path) / "SKILL.md"), "--agent", "claude", "--format", "json",
-                   "--no-color"], timeout=1800)
+        res = stream([self.binary(), "test", str(Path(skill.path) / "SKILL.md"), "--agent", "claude", "--format",
+                      "json", "--no-color"], timeout=1800, cancel=ctx.cancel, stall_timeout=60 * T3_STALL_MINUTES)
+        if res.stalled:
+            r.status, r.reason = "error", f"No progress for {T3_STALL_MINUTES} minutes, so it was stopped."
+            return r
         data = load_json(res.stdout)
         if isinstance(data, list):
             data = data[0] if data else None

@@ -331,6 +331,8 @@ export interface Report {
   readonly generated_at: string;
   readonly results: readonly SkillResult[];
   readonly environment: Readonly<Record<string, unknown>>;
+  /** Every checker the run knew about; `explicit_start` ones run only when started by hand. */
+  readonly tools?: ReadonlyArray<{ readonly id: string; readonly explicit_start?: boolean }>;
 }
 
 export interface ToolInfo {
