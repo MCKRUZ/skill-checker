@@ -60,6 +60,22 @@ def t1_category(family: str, check: str, message: str) -> str:
     return categorize(check, message) if family == "SECURITY" else "other"
 
 
+def t1_groups(data: dict) -> list[dict]:
+    """Tier 1's findings without two that say nothing about the skill: where skillcheck keeps the copy it checks,
+    and a missing author already reported by the spec check."""
+    groups = data.get("finding_groups") or []
+    author_reported = any("'metadata.author'" in str(g.get("message", "")) for g in groups)
+    return [g for g in groups
+            if not str(g.get("message", "")).startswith("Skill not in standard location")
+            and not (author_reported and g.get("check_name") == "author_missing")]
+
+
+def t1_severity(family: str, severity: object) -> object:
+    """Tier 1 files a writing criterion the skill passed as "low" and one it failed as "medium" or worse. A pass is
+    a note, not a problem."""
+    return "info" if family == "RUBRIC_EVAL" and str(severity).lower() == "low" else severity
+
+
 def t1_incomplete(data: dict) -> str:
     """Which of Tier 1's parts didn't run, and what it said about each."""
     parts = []
@@ -181,7 +197,7 @@ class SkillEvaluatorT1(Adapter):
         # duplicate so one engine is not counted twice in the consensus view.
         dedupe_security = bool(which("skillspector")) and "skillspector" not in ctx.skip
         dropped = 0
-        for g in data.get("finding_groups", []):
+        for g in t1_groups(data):
             cat_key = str(g.get("category", "")).upper()
             if g.get("check_name") == "llm_unavailable":
                 # Its AI judge could not run (no provider, a rejected key): a gap in this run, not a finding.
@@ -195,7 +211,8 @@ class SkillEvaluatorT1(Adapter):
             if fpath.startswith(skill.path):
                 fpath = Path(fpath).relative_to(skill.path).as_posix() if fpath != skill.path else ""
             cat = t1_category(cat_key, str(g.get("check_name", "")), str(g.get("message", "")))
-            r.findings.append(Finding(self.id, g.get("severity"), str(g.get("message", ""))[:140], cat,
+            r.findings.append(Finding(self.id, t1_severity(cat_key, g.get("severity")),
+                                      str(g.get("message", ""))[:140], cat,
                                       rule=f"{cat_key}:{g.get('check_name', '')}", message=g.get("message", ""),
                                       file=fpath, line=occ.get("line_number"),
                                       remediation=g.get("suggestion") or ""))

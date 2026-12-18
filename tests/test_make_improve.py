@@ -347,6 +347,18 @@ class BriefTest(unittest.TestCase):
         body = improve_brief("x", report).split("<checker-findings>")[1].split("</checker-findings>")[0]
         self.assertIn('Flagged text: "Additional rules:"', body)
 
+    def test_the_improver_is_asked_to_fix_low_findings_too_without_inventing_facts(self):
+        report = {"results": [{"verdict": "PASS", "scores": {}, "verdict_reasons": [], "runs": [
+            {"status": "ok", "display": "T", "findings": [
+                {"severity": "low", "title": "Description has no 'Use when' trigger", "remediation": "Say when"},
+                {"severity": "info", "title": "[9/10] Tone is consistent", "remediation": "One heading repeats"}]}]}]}
+        brief = improve_brief("x", report)
+        self.assertIn("Fix every finding you can, down to LOW", brief)
+        self.assertIn("INFO lines are notes, not problems", brief)
+        self.assertIn("One heading repeats", brief)
+        self.assertIn("no license, author, version or compatibility claims", brief)
+        self.assertIn("only the skill's owner would know", brief)
+
 
 if __name__ == "__main__":
     unittest.main()

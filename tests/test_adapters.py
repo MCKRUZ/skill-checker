@@ -163,6 +163,51 @@ class Tier1FamilyTest(unittest.TestCase):
         self.assertIn("gitleaks not installed", run.reason)
 
 
+class NotAProblemTest(unittest.TestCase):
+    """A checker's praise, its forecast of harmless steps, and remarks about where skillcheck keeps its copy are not
+    problems with the skill, so they must not be listed or scored as any. A failed grade or a risky step still is."""
+
+    run_t1 = Tier1FamilyTest.run_t1
+
+    @staticmethod
+    def group(family: str, severity: str, check: str, message: str) -> dict:
+        return {"category": family, "severity": severity, "check_name": check, "message": message}
+
+    def test_a_passed_grade_is_a_note_and_a_failed_one_stays_a_problem(self):
+        # SkillEvaluator files a criterion it passed as "low" and one it failed as "medium" or worse.
+        run = self.run_t1([self.group("RUBRIC_EVAL", "low", "rubric_scope_definition", "[9/10] Scope is clear"),
+                           self.group("RUBRIC_EVAL", "medium", "rubric_example_quality", "[4/10] Examples help"),
+                           self.group("RUBRIC_EVAL", "high", "rubric_overall", "Rubric evaluation failed")])
+        self.assertEqual(["info", "medium", "high"], [f.severity for f in run.findings])
+
+    def test_other_low_findings_stay_low(self):
+        run = self.run_t1([self.group("SCHEMA", "low", "description_trigger", "Description has no 'Use when'")])
+        self.assertEqual(["low"], [f.severity for f in run.findings])
+
+    def test_where_the_copy_is_kept_is_not_reported(self):
+        run = self.run_t1([self.group("SCHEMA", "medium", "folder_hierarchy",
+                                      "Skill not in standard location (skills/ or team-skills/)")])
+        self.assertEqual([], run.findings)
+
+    def test_a_missing_author_is_reported_once(self):
+        schema = self.group("SCHEMA", "low", "author_missing", "Author not specified in metadata")
+        spec = self.group("QUALITY", "medium", "quality_correctness",
+                          "SKILL_SPEC recommended field missing: 'metadata.author'")
+        for groups in ([schema, spec], [spec, schema]):
+            self.assertEqual([spec["message"]], [f.title for f in self.run_t1(groups).findings])
+        self.assertEqual([schema["message"]], [f.title for f in self.run_t1([schema]).findings])
+
+    def test_a_harmless_predicted_step_is_a_note_and_a_risky_one_stays_a_problem(self):
+        folder = Path(tempfile.mkdtemp())
+        levels = ["low", "medium", "high", "critical"]
+        report = {"findings": [{"severity": s, "message": f"[Predicted] step {s}"} for s in levels],
+                  "risk_score": 1, "passed": True}
+        with mock.patch.object(security, "run", lambda cmd, **kw: ProcResult(0, json.dumps(report), "", 0.1)), \
+                mock.patch.object(security.SkillScanPredict, "binary", lambda self: "skillscan"):
+            run = security.SkillScanPredict().run(Skill(name="s", path=str(folder), rel="s"), Context(out_dir=folder))
+        self.assertEqual(["info", "medium", "high", "critical"], [f.severity for f in run.findings])
+
+
 class AnthropicKeyTest(unittest.TestCase):
     """The Anthropic key reaches each AI checker's own launch and never skillcheck's own environment: Claude Code
     reads ANTHROPIC_API_KEY too, and would then bill the key instead of the user's sign-in."""

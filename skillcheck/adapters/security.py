@@ -249,6 +249,10 @@ class SkillScanPredict(Adapter):
         if failed:
             r.status, r.reason = "error", failed
             return r
+        # Each finding is a step it expects an agent to take. One it rates low-risk is a forecast, not a problem.
+        for f in findings:
+            if f.severity == "low":
+                f.severity = "info"
         r.findings = findings
         risk = data.get("risk_score")
         r.score = None if risk is None else max(0.0, 100.0 - float(risk) * 10)

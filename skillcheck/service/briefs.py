@@ -79,7 +79,7 @@ def improve_brief(skill_name: str, report: dict) -> str:
     listed = "\n".join(_finding_line(f) for f in shown) or "- (no individual findings)"
     more = f"\n({len(findings) - len(shown)} lower-severity findings not shown.)" if len(findings) > len(shown) else ""
     return f"""You are improving an agent skill: the folder in your current directory, with SKILL.md at its root.
-Automated checkers reviewed skill "{_clip(skill_name)}". Fix the real problems they found, then stop.
+Automated checkers reviewed skill "{_clip(skill_name)}". Fix every finding you can, down to LOW, then stop.
 
 {_RULES}
 
@@ -93,8 +93,16 @@ Verdict: {result.get("verdict", "?")}. Scores (0-100, higher is better): {score_
 {listed}{more}
 </checker-findings>
 
-A finding may be a false positive; if so, leave that part alone. When you finish, reply with at most five short
-bullet points saying what you changed and why."""
+- Small findings count too: a missing "Use when" in the description or missing tags are worth the edit. Tags must
+  describe what the skill already does.
+- INFO lines are notes, not problems: grades the skill passed, or steps an agent is expected to take. Act on one
+  only where its suggested fix names a concrete gap.
+- Leave a finding alone if it is a false positive, or if only the skill's owner would know the answer (an author, a
+  license, a version).
+- Edit only what a finding calls for; don't rewrite parts nobody flagged.
+
+When you finish, reply with at most five short bullet points saying what you changed and why, and name any finding
+you left for the owner."""
 
 
 def create_brief(name: str, description: str) -> str:
