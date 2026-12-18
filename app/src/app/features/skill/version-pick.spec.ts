@@ -17,6 +17,17 @@ describe('pickVersion', () => {
     expect(pickVersion(v('v2', 'v1'), 'v1', v('v3', 'v2', 'v1'))).toBe('v1');
   });
 
+  it('should move to a new version made from the older one on screen', () => {
+    // Improving v1 left the page on v1, so the old findings looked like the improved version's result.
+    const made = { id: 'v3', parent_id: 'v1' };
+    expect(pickVersion(v('v2', 'v1'), 'v1', [made, ...v('v2', 'v1')])).toBe('v3');
+  });
+
+  it('should let the user go back to that older version afterwards', () => {
+    const list = [{ id: 'v3', parent_id: 'v1' }, ...v('v2', 'v1')];
+    expect(pickVersion(list, 'v1', list)).toBe('v1');
+  });
+
   it('should fall back to the newest when the shown version is gone', () => {
     expect(pickVersion(v('v2', 'v1'), 'v1', v('v2'))).toBe('v2');
   });
