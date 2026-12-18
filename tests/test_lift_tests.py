@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import tempfile
 import unittest
 import urllib.error
@@ -87,11 +88,54 @@ class LiftTestsTest(unittest.TestCase):
             self.write(urllib.error.HTTPError("https://api.anthropic.com", 401, "Unauthorized", {}, body))
         self.assertEqual(1, len(self.requests))
 
-    def test_a_skills_own_tests_are_recognised(self):
+    def test_a_skills_own_tests_are_used_only_when_they_can_give_a_verdict(self):
+        # With fewer than five, or SkillEvaluator's generic starter, the agents' cost could only buy "incomplete".
         self.assertFalse(lift_tests.has_tests(self.folder))
-        (self.folder / "evals").mkdir()
+        evals = self.folder / "evals"
+        evals.mkdir()
         self.assertFalse(lift_tests.has_tests(self.folder))
-        (self.folder / "evals" / "evals.yaml").write_text("[]", encoding="utf-8")
+        for text, usable in (
+                (json.dumps([task(i) for i in range(5)]), True),
+                (json.dumps({"evals": [task(i) for i in range(5)]}), True),
+                (json.dumps({"evals": [task(1)]}), False),
+                (json.dumps({"evals": [task(i) for i in range(5)], "generation": {"mode": "template"}}), False),
+                ("not json", False)):
+            with self.subTest(text[:30]):
+                (evals / "evals.json").write_text(text, encoding="utf-8")
+                self.assertEqual(usable, lift_tests.has_tests(self.folder))
+        (evals / "evals.json").unlink()
+        (evals / "evals.jsonl").write_text("\n".join(json.dumps(task(i)) for i in range(5)) + "\n", encoding="utf-8")
+        self.assertTrue(lift_tests.has_tests(self.folder))
+
+    def link(self, link: Path, target: Path) -> None:
+        try:
+            os.symlink(target, link, target_is_directory=target.is_dir())
+        except OSError:
+            if os.name != "nt" or not target.is_dir():
+                self.skipTest("this machine does not allow file links")
+            import _winapi
+            _winapi.CreateJunction(str(target), str(link))      # needs no special rights
+
+    def test_a_skill_file_that_links_outside_the_skill_is_never_sent(self):
+        # A downloaded skill could point SKILL.md at a private file, whose text would then go to Claude's API.
+        secret = Path(tempfile.mkdtemp()) / "secret.txt"
+        secret.write_text("private", encoding="utf-8")
+        (self.folder / "SKILL.md").unlink()
+        self.link(self.folder / "SKILL.md", secret)
+        with self.assertRaisesRegex(lift_tests.TestsNotWritten, "outside the skill"):
+            self.write(answer(9, 1))
+        self.assertEqual([], self.requests)
+
+    def test_nothing_is_written_through_a_link_out_of_the_skill(self):
+        outside = Path(tempfile.mkdtemp())
+        self.link(self.folder / "evals", outside)
+        with self.assertRaisesRegex(lift_tests.TestsNotWritten, "outside the skill"):
+            self.write(answer(9, 1))
+        self.assertEqual([], list(outside.iterdir()))
+        self.assertEqual([], self.requests)
+
+    def test_tests_in_a_form_skillcheck_cannot_count_are_left_alone(self):
+        (self.folder / "evals" / "harbor").mkdir(parents=True)
         self.assertTrue(lift_tests.has_tests(self.folder))
 
 

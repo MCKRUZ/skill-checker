@@ -524,7 +524,7 @@ class Tier3ResultTest(unittest.TestCase):
     def test_a_skills_own_tests_are_used_instead_of_written_ones(self):
         folder = self.my_skill()
         (folder / "evals").mkdir()
-        (folder / "evals" / "evals.json").write_text("[]", encoding="utf-8")
+        (folder / "evals" / "evals.json").write_text(json.dumps([{"prompt": "x"}] * 5), encoding="utf-8")
         write = mock.Mock()
         _, started = self.start(folder, write)
         write.assert_not_called()

@@ -2,7 +2,7 @@
  * (skillcheck/adapters/live.py: T3_CASES, T3_LIMITS and T3_STALL_MINUTES). */
 const WHAT_IT_DOES: Readonly<Record<string, string>> = {
   'skillevaluator-t3':
-    'Claude writes 10 test tasks for this skill (or uses the tests it comes with). Claude Code agents then do ' +
+    'Claude writes 10 test tasks for this skill (or uses its own, if it has at least 5). Claude Code agents then do ' +
     'each task with and without the skill, in Docker on this machine, one at a time, with at most 2 CPUs and ' +
     '4 GB of memory. It can take an hour or more.',
 };
