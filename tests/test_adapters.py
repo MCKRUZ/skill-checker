@@ -119,6 +119,18 @@ class CheckerAiFailureTest(unittest.TestCase):
             self.assertIsNone(run.score)
             self.assertIn(word, run.reason)
 
+    def test_an_audit_whose_ai_review_failed_keeps_its_rules_and_says_so(self):
+        # It was filed as a hidden note, so "pass, 100" looked like a full review when only the rules had run.
+        report = {"findings": [{"severity": "info", "message": "LLM analysis failed: Extra data: line 2 column 1"},
+                               {"severity": "low", "message": "UNI_001: Odd spacing"}],
+                  "risk_score": 0, "passed": True}
+        with mock.patch.object(security, "run", lambda cmd, **kw: ProcResult(0, json.dumps(report), "", 0.1)), \
+                mock.patch.object(security.SkillScan, "binary", lambda self: "skillscan"):
+            run = security.SkillScan().run(self.skill, Context(out_dir=self.dir))
+        self.assertEqual(("ok", "pass"), (run.status, run.verdict))
+        self.assertEqual(["Odd spacing"], [f.title for f in run.findings])
+        self.assertIn("Extra data", run.reason)
+
 
 
 class Tier1FamilyTest(unittest.TestCase):
@@ -206,6 +218,23 @@ class NotAProblemTest(unittest.TestCase):
                 mock.patch.object(security.SkillScanPredict, "binary", lambda self: "skillscan"):
             run = security.SkillScanPredict().run(Skill(name="s", path=str(folder), rel="s"), Context(out_dir=folder))
         self.assertEqual(["info", "medium", "high", "critical"], [f.severity for f in run.findings])
+
+
+class SpecValidatorTest(unittest.TestCase):
+    def test_each_error_is_one_finding_however_many_lines_it_takes(self):
+        said = ('Validation failed for C:\\x:\n  - Invalid YAML in frontmatter: While scanning\n'
+                '  in "<unicode string>", line 5, column 9:\n      tags: [a, ... \n            ^ (line: 5)\n'
+                'Found ugly disallowed JSONesque flow mapping\n'
+                "  - Missing required field in frontmatter: description\n")
+        folder = Path(tempfile.mkdtemp())
+        with mock.patch.object(quality, "run", lambda cmd, **kw: ProcResult(1, "", said, 0.1)), \
+                mock.patch.object(quality.SkillsRef, "binary", lambda self: "agentskills"):
+            run = quality.SkillsRef().run(Skill(name="s", path=str(folder), rel="s"), Context(out_dir=folder))
+        self.assertEqual(2, len(run.findings))
+        self.assertIn("Invalid YAML", run.findings[0].message)
+        self.assertIn("JSONesque flow mapping", run.findings[0].message)
+        self.assertEqual("Missing required field in frontmatter: description", run.findings[1].message)
+        self.assertEqual(["structure"] * 2, [f.category for f in run.findings])
 
 
 class AnthropicKeyTest(unittest.TestCase):

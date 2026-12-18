@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -107,11 +108,12 @@ class SkillsRef(Adapter):
             r.status, r.reason = "error", short_err(res)
         else:
             r.verdict, r.score = "invalid", 40.0
-            for line in text.splitlines():
-                line = line.strip(" -*\t")
-                if line and not line.lower().startswith(("validation failed", "valid skill", "usage")):
-                    r.findings.append(Finding(self.id, "medium", line[:140], categorize(line, "structure"),
-                                              rule="spec", message=line, file="SKILL.md"))
+            # One "- " bullet per error; a YAML error runs on over several lines.
+            for error in re.split(r"(?m)^\s*- ", text):
+                error = " ".join(error.split())
+                if error and not error.lower().startswith(("validation failed", "valid skill", "usage")):
+                    r.findings.append(Finding(self.id, "medium", error[:140], "structure",
+                                              rule="spec", message=error, file="SKILL.md"))
         return r
 
 

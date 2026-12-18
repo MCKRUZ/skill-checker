@@ -56,6 +56,15 @@ class ScoringTests(unittest.TestCase):
         score(res)
         self.assertEqual(res.verdict, "REVIEW")
 
+    def test_a_scanner_with_a_high_finding_is_never_called_clean_whatever_its_category(self):
+        for category in ("content", "discoverability", "license", "other", "prompt_injection"):
+            res = SkillResult(self.skill, [
+                run_with("a", "security", Finding("a", "high", "Designed to steal code", category, file="SKILL.md")),
+                run_with("b", "security"), run_with("c", "security")])
+            score(res)
+            self.assertEqual("REVIEW", res.verdict, category)
+            self.assertNotIn("clean", " ".join(res.verdict_reasons), category)
+
     def test_clean_passes_and_too_few_is_incomplete(self):
         res = SkillResult(self.skill, [run_with("a", "security"), run_with("b", "security")])
         score(res)

@@ -35,8 +35,17 @@ def _clip(text: object) -> str:
     return s if len(s) <= MAX_FIELD else s[: MAX_FIELD - 1] + "…"
 
 
+def _is_note(f: dict) -> bool:
+    """A remark rather than a problem. Reports saved before passed grades and harmless predicted steps became
+    "info" still carry them as "low"."""
+    severity = f.get("severity", "info")
+    return severity == "info" or (severity == "low" and (str(f.get("rule") or "").startswith("RUBRIC_EVAL:")
+                                                         or str(f.get("title") or "").startswith("[Predicted")))
+
+
 def collect_findings(report: dict) -> list[dict]:
-    """Every finding from the tools that ran, worst first, one per (title, file, line)."""
+    """Every problem from the tools that ran, worst first, one per (title, file, line). Notes are left out: an
+    improver that acts on remarks about parts that passed breaks them."""
     seen: set[tuple] = set()
     rows: list[dict] = []
     for result in report.get("results", []):
@@ -44,6 +53,8 @@ def collect_findings(report: dict) -> list[dict]:
             if run.get("status") != "ok":
                 continue
             for f in run.get("findings", []):
+                if _is_note(f):
+                    continue
                 key = (str(f.get("title", "")).lower(), f.get("file", ""), f.get("line"))
                 if key in seen:
                     continue
@@ -95,8 +106,8 @@ Verdict: {result.get("verdict", "?")}. Scores (0-100, higher is better): {score_
 
 - Small findings count too: a missing "Use when" in the description or missing tags are worth the edit. Tags must
   describe what the skill already does.
-- INFO lines are notes, not problems: grades the skill passed, or steps an agent is expected to take. Act on one
-  only where its suggested fix names a concrete gap.
+- In the frontmatter, write a list with one item per line ("- item"), never as [a, b]: the spec's validator rejects
+  that form.
 - Leave a finding alone if it is a false positive, or if only the skill's owner would know the answer (an author, a
   license, a version).
 - Edit only what a finding calls for; don't rewrite parts nobody flagged.

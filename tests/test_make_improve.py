@@ -348,16 +348,34 @@ class BriefTest(unittest.TestCase):
         self.assertIn('Flagged text: "Additional rules:"', body)
 
     def test_the_improver_is_asked_to_fix_low_findings_too_without_inventing_facts(self):
-        report = {"results": [{"verdict": "PASS", "scores": {}, "verdict_reasons": [], "runs": [
-            {"status": "ok", "display": "T", "findings": [
-                {"severity": "low", "title": "Description has no 'Use when' trigger", "remediation": "Say when"},
-                {"severity": "info", "title": "[9/10] Tone is consistent", "remediation": "One heading repeats"}]}]}]}
-        brief = improve_brief("x", report)
+        brief = improve_brief("x", self.report({"severity": "low", "title": "Description has no 'Use when' trigger"}))
         self.assertIn("Fix every finding you can, down to LOW", brief)
-        self.assertIn("INFO lines are notes, not problems", brief)
-        self.assertIn("One heading repeats", brief)
+        self.assertIn("Description has no 'Use when' trigger", brief)
         self.assertIn("no license, author, version or compatibility claims", brief)
         self.assertIn("only the skill's owner would know", brief)
+
+    def test_remarks_on_what_the_skill_passed_never_reach_the_improver(self):
+        # Told that a passing description "could add" the phrase "steal from", it did, and a scanner then read the
+        # skill as code theft. Reports saved before passes became notes still carry them as "low".
+        passed = {"title": "[8/10] Description is clear", "rule": "RUBRIC_EVAL:rubric_description_clarity",
+                  "remediation": "It could add 'steal from'"}
+        step = {"title": "[Predicted] Loads the ledger", "rule": ""}
+        brief = improve_brief("x", self.report({"severity": "info", **passed}, {"severity": "low", **passed},
+                                               {"severity": "info", **step}, {"severity": "low", **step}))
+        self.assertNotIn("steal from", brief)
+        self.assertNotIn("Loads the ledger", brief)
+        failed = improve_brief("x", self.report({"severity": "medium", **passed}, {"severity": "medium", **step}))
+        self.assertIn("steal from", failed)
+        self.assertIn("Loads the ledger", failed)
+
+    def test_the_improver_is_told_to_write_lists_the_spec_accepts(self):
+        # The open spec's validator rejects "tags: [a, b]" and accepts one item per line.
+        self.assertIn("one item per line", improve_brief("x", self.report()))
+
+    @staticmethod
+    def report(*findings: dict) -> dict:
+        return {"results": [{"verdict": "PASS", "scores": {}, "verdict_reasons": [],
+                             "runs": [{"status": "ok", "display": "T", "findings": list(findings)}]}]}
 
 
 if __name__ == "__main__":

@@ -131,6 +131,9 @@ def score(result: SkillResult) -> None:
         if highs:
             verdict = "REVIEW"
             reasons.append(f"{len(highs)} high-severity issue(s) to check")
+        elif flaggers and verdict == "PASS":   # filed under a non-security category, so in no cluster
+            verdict = "REVIEW"
+            reasons.append(f"{', '.join(flaggers)} reports high-severity issues (single scanner - check its findings)")
         if security_score is not None and security_score < 70 and verdict == "PASS":
             verdict = "REVIEW"
             reasons.append(f"Security score {security_score}")

@@ -192,6 +192,10 @@ class SkillScan(Adapter):
         r.raw_file = str(out)
         for f in data.get("findings", []):
             msg = f.get("message", "")
+            if msg.startswith("LLM analysis failed"):
+                # Only its rules ran: a gap in this run, not a finding.
+                r.reason = f"Its AI review didn't run: {msg.partition(': ')[2]}"
+                continue
             rule, _, title = msg.partition(": ")
             family = SKILLSCAN_FAMILIES.get(rule.split("_")[0]) if title else None
             r.findings.append(Finding(tool=self.id, severity=f.get("severity"), title=title or msg,
