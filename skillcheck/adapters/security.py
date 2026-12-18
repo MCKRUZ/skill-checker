@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 
-from ..models import Finding, Skill, ToolRun, categorize
+from ..models import Finding, Skill, ToolRun, categorize, norm_severity
 from ..runner import load_json, run, short_err, which
 from .base import Adapter, Context
 
@@ -190,22 +191,32 @@ class SkillScan(Adapter):
         out = ctx.raw_path(skill, self.id)
         out.write_text(json.dumps(data, indent=1), encoding="utf-8")
         r.raw_file = str(out)
+        notes = 0
         for f in data.get("findings", []):
-            msg = f.get("message", "")
+            msg, severity = f.get("message", ""), norm_severity(f.get("severity"))
             if msg.startswith("LLM analysis failed"):
-                # Only its rules ran: a gap in this run, not a finding.
-                r.reason = f"Its AI review didn't run: {msg.partition(': ')[2]}"
+                r.reason = ai_review_gap(msg.partition(": ")[2])
+                continue
+            if f.get("analyzer") == "llm":
+                # Its AI raises different small worries on every run of one unchanged skill: only serious ones count.
+                if severity in ("medium", "low"):
+                    severity, notes = "info", notes + 1
+                r.findings.append(Finding(self.id, severity, msg, categorize(msg, f.get("evidence")), message=msg,
+                                          file="SKILL.md", line=f.get("line"), evidence=f.get("evidence") or ""))
                 continue
             rule, _, title = msg.partition(": ")
             family = SKILLSCAN_FAMILIES.get(rule.split("_")[0]) if title else None
-            r.findings.append(Finding(tool=self.id, severity=f.get("severity"), title=title or msg,
+            r.findings.append(Finding(tool=self.id, severity=severity, title=title or msg,
                                       category=family or categorize(msg, f.get("evidence")),
                                       rule=rule if title else "",
                                       message=msg, file="SKILL.md", line=f.get("line"),
                                       evidence=f.get("evidence") or ""))
-        risk = data.get("risk_score")
+        risk, passed = data.get("risk_score"), data.get("passed")
+        if notes and risk is not None:   # its own total includes the small worries
+            risk = min(10.0, sum(SKILLSCAN_WEIGHTS[f.severity] for f in r.findings))
+            passed = risk < float(data.get("threshold") or 6.0)
         r.score = None if risk is None else max(0.0, 100.0 - float(risk) * 10)
-        r.verdict = "pass" if data.get("passed") else "fail"
+        r.verdict = "pass" if passed else "fail"
         r.metrics = {"risk_score_0_10": risk}
         return r
 
@@ -214,6 +225,18 @@ class SkillScan(Adapter):
 # guessing from its wording.
 SKILLSCAN_FAMILIES = {"PROMPT": "prompt_injection", "CRED": "credential_access", "EXFIL": "exfiltration",
                       "SSRF": "network", "SUPPLY": "supply_chain", "UNI": "obfuscation"}
+SKILLSCAN_WEIGHTS = {"critical": 4.0, "high": 2.0, "medium": 1.0, "low": 0.25, "info": 0.0}   # its scorer.py
+
+
+def ai_review_gap(error: str) -> str:
+    """What SkillScan's "LLM analysis failed" means. It can't parse an AI reply of "[]" (no findings) followed by a
+    comment, and calls that a failure: extra text starting by character 4 leaves room for nothing but an empty list."""
+    extra = re.search(r"^Extra data: .*\(char (\d+)\)", error)
+    if extra and int(extra[1]) <= 4:
+        return "Its AI review found nothing to report."
+    return f"Its AI review gave no usable answer: {error}"
+
+
 PREDICT_FAILED = ("Prediction failed for scenario", "No LLM provider available for prediction")
 
 

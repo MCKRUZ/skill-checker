@@ -220,6 +220,49 @@ class NotAProblemTest(unittest.TestCase):
         self.assertEqual(["info", "medium", "high", "critical"], [f.severity for f in run.findings])
 
 
+class SkillScanAiReviewTest(unittest.TestCase):
+    """SkillScan's AI review raised different small worries on every run of one unchanged skill (2026-12-18), so its
+    medium and low remarks are notes. Its serious ones, and everything its fixed rules find, still count."""
+
+    def audit(self, *findings: tuple[str, str, str], risk: float = 0, passed: bool = True) -> object:
+        report = {"findings": [{"analyzer": who, "source": who, "severity": sev, "message": msg}
+                               for who, sev, msg in findings],
+                  "risk_score": risk, "threshold": 6.0, "passed": passed}
+        folder = Path(tempfile.mkdtemp())
+        with mock.patch.object(security, "run", lambda cmd, **kw: ProcResult(0, json.dumps(report), "", 0.1)), \
+                mock.patch.object(security.SkillScan, "binary", lambda self: "skillscan"):
+            return security.SkillScan().run(Skill(name="s", path=str(folder), rel="s"), Context(out_dir=folder))
+
+    def test_only_the_ai_reviews_small_worries_become_notes(self):
+        levels = ("CRITICAL", "HIGH", "MEDIUM", "LOW")
+        ai = self.audit(*[("llm", s, "A worry") for s in levels])
+        self.assertEqual(["critical", "high", "info", "info"], [f.severity for f in ai.findings])
+        rules = self.audit(*[("static", s, "UNI_001: Odd spacing") for s in levels])
+        self.assertEqual(["critical", "high", "medium", "low"], [f.severity for f in rules.findings])
+
+    def test_its_score_and_verdict_leave_the_notes_out(self):
+        # Six small worries alone made the row a red "fail" with nothing listed to explain it.
+        worries = [("llm", "MEDIUM", "A worry")] * 7
+        run = self.audit(*worries, risk=7, passed=False)
+        self.assertEqual(("pass", 100.0), (run.verdict, run.score))
+        run = self.audit(*worries, *[("llm", "HIGH", "Steals keys")] * 3, risk=10, passed=False)
+        self.assertEqual(("fail", 40.0), (run.verdict, run.score))
+
+    def test_an_ai_remark_keeps_its_whole_sentence(self):
+        run = self.audit(("llm", "HIGH", "Exfiltration concern: sends keys away"))
+        self.assertEqual("Exfiltration concern: sends keys away", run.findings[0].title)
+
+    def test_nothing_found_is_not_reported_as_a_failed_review(self):
+        # The reply "[]" plus a comment can't be parsed by SkillScan, which calls the review failed.
+        clean = self.audit(("llm", "INFO", "LLM analysis failed: Extra data: line 2 column 1 (char 3)"))
+        self.assertEqual("Its AI review found nothing to report.", clean.reason)
+        for error in ("Extra data: line 28 column 1 (char 1553)", "Client error '401 Unauthorized'"):
+            run = self.audit(("llm", "INFO", f"LLM analysis failed: {error}"))
+            self.assertIn("no usable answer", run.reason)
+            self.assertIn(error, run.reason)
+            self.assertEqual([], run.findings)
+
+
 class SpecValidatorTest(unittest.TestCase):
     def test_each_error_is_one_finding_however_many_lines_it_takes(self):
         said = ('Validation failed for C:\\x:\n  - Invalid YAML in frontmatter: While scanning\n'
