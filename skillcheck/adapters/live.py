@@ -57,7 +57,16 @@ def _t3_not_a_verdict(data: dict, part: dict) -> str:
                 "so this result says nothing about the skill")
     if data.get("partial") or part.get("execution_status") != "succeeded":
         return "Only part of the run worked: " + (_t3_errors(part) or "some test runs did not finish")
+    measured = _t3_measured(part)
+    if measured.get("precision") not in ("low", "adequate"):
+        n = measured.get("n_cases") or 0
+        return f"Only {n} test{'' if n == 1 else 's'} ran, too few for SkillEvaluator to measure a difference"
     return ""
+
+
+def _t3_measured(part: dict) -> dict:
+    """How many tests the lift rests on, and whether SkillEvaluator calls that enough ("precision")."""
+    return (part.get("lift_uncertainty") or {}).get("effectiveness") or {}
 
 
 def _t3_errors(part: dict) -> str:
@@ -102,23 +111,32 @@ class SkillEvaluatorT3(Adapter):
         return ok, why
 
     def run(self, skill: Skill, ctx: Context) -> ToolRun:
+        work = Path(tempfile.mkdtemp(prefix="se-t3-"))
+        try:
+            # `--autopilot` writes its tests into the skill it is given, so it gets a copy under the same name.
+            copy = work / "skill" / Path(skill.path).resolve().name
+            shutil.copytree(skill.path, copy, symlinks=True)
+            (work / "results").mkdir()
+            return self._evaluate(skill, ctx, str(copy), work / "results")
+        finally:
+            remove_tree(work)
+
+    def _evaluate(self, skill: Skill, ctx: Context, target: str, results: Path) -> ToolRun:
         r = self.new_run()
-        results = Path(tempfile.mkdtemp(prefix="se-t3-"))
         agent = self._agent()
-        cmd = [self.binary(), "tier3", "evaluate", skill.path, "--autopilot", "--agents", agent,
+        cmd = [self.binary(), "tier3", "evaluate", target, "--autopilot", "--agents", agent,
                "--env-mode", "docker", "--n-attempts", os.environ.get("SKILLCHECK_T3_ATTEMPTS", "1"),
                "--max-cases", os.environ.get("SKILLCHECK_T3_CASES", "3"), "--results-dir", str(results),
                "--progress", "plain"]
         for flag, var, default in T3_LIMITS:
             cmd += [flag, os.environ.get(var, default)]
-        launch = skillevaluator_launch(skill.path)
+        launch = skillevaluator_launch(target)
         launch = {**launch, "env": {**launch["env"], **anthropic_provider_env(ctx), **self._key_file_env()}}
         stall = int(os.environ.get("SKILLCHECK_T3_STALL", T3_STALL_MINUTES))
         res = stream(cmd, timeout=int(os.environ.get("SKILLCHECK_T3_TIMEOUT", "3600")), cancel=ctx.cancel,
                      stall_timeout=60 * stall, **launch)
         if res.stalled:
             r.status, r.reason = "error", f"No progress for {stall} minutes, so it was stopped."
-            remove_tree(results)
             return r
         if "not installed" in (res.stderr + res.stdout).lower() and "tier3" in (res.stderr + res.stdout).lower():
             r.status, r.reason = "skipped", 'Tier 3 extras missing: uv tool install --python 3.13 "skillevaluator[tier3]"'
@@ -128,7 +146,6 @@ class SkillEvaluatorT3(Adapter):
             out = ctx.raw_path(skill, self.id)
             shutil.copy(path, out)
             r.raw_file = str(out)
-        remove_tree(results)
         overall = (part.get("lift") or {}).get("overall") or {}
         if not isinstance(overall.get("delta"), (int, float)):
             r.status = "error"
@@ -137,7 +154,7 @@ class SkillEvaluatorT3(Adapter):
         lift_pts = round(overall["delta"] * 100, 1)                         # fraction -> points
         r.metrics = {"with_skill": overall.get("with_skill"), "without_skill": overall.get("without_skill"),
                      "agent": agent, "model": part.get("model"),
-                     "cases": ((part.get("lift_uncertainty") or {}).get("effectiveness") or {}).get("n_cases")}
+                     "cases": _t3_measured(part).get("n_cases")}
         r.reason = _t3_not_a_verdict(data, part)
         if r.reason:
             r.verdict = "incomplete"

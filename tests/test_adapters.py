@@ -418,7 +418,7 @@ def tier3_result(with_skill: float, without_skill: float, mode: str = "llm", **a
             "lift": {"security": {"with_skill": 1.0, "without_skill": 1.0, "delta": 0.0, "direction": "flat"},
                      "accuracy": {**arms, "delta": delta, "direction": "flat"},
                      "basis": {"pairing": "same_cases_per_metric"}, "overall": {**arms, "delta": delta}},
-            "lift_uncertainty": {"effectiveness": {"estimate": delta, "n_cases": 2}}, **agent}}}
+            "lift_uncertainty": {"effectiveness": {"estimate": delta, "n_cases": 6, "precision": "low"}}, **agent}}}
 
 
 class Tier3ResultTest(unittest.TestCase):
@@ -453,7 +453,7 @@ class Tier3ResultTest(unittest.TestCase):
                 self.assertEqual(points, r.metrics["skill_lift_points"])
                 self.assertEqual(50 + points, r.score)
                 self.assertEqual(rules, [f.rule for f in r.findings])
-                self.assertEqual(2, r.metrics["cases"])
+                self.assertEqual(6, r.metrics["cases"])
                 self.assertTrue(Path(r.raw_file).is_file())
 
     def test_a_run_on_the_generic_starter_test_is_not_a_judgement_of_the_skill(self):
@@ -464,6 +464,40 @@ class Tier3ResultTest(unittest.TestCase):
             self.assertEqual(("ok", "incomplete", None, []), (r.status, r.verdict, r.score, r.findings))
             self.assertIn("generic", r.reason)
             self.assertNotIn("skill_lift_points", r.metrics)                # the report prints this as a measurement
+
+    def test_too_few_tests_for_skillevaluator_to_measure_is_not_a_verdict(self):
+        # One unlucky test must not mark a skill as harmful. SkillEvaluator says itself when there were too few.
+        one = {"lift_uncertainty": {"effectiveness": {"n_cases": 1, "precision": "insufficient"}}}
+        for with_skill in (1.0, 0.2):
+            r = self.run_with(tier3_result(with_skill, 0.9, **one))
+            self.assertEqual(("ok", "incomplete", None, []), (r.status, r.verdict, r.score, r.findings))
+            self.assertIn("1 test", r.reason)
+
+    def test_a_run_never_changes_the_skill_it_tests(self):
+        # `--autopilot` writes evals/evals.json into the skill it is given. The app passes its saved version and the
+        # command line passes the real folder, so SkillEvaluator must get a copy, under the same folder name.
+        folder = Path(tempfile.mkdtemp()) / "my-skill"
+        folder.mkdir()
+        (folder / "SKILL.md").write_text("---\nname: my-skill\n---\nDo it.\n", encoding="utf-8")
+        given = []
+
+        def fake_stream(cmd, **kw):
+            target = Path(cmd[cmd.index("evaluate") + 1])
+            given.append((target, (target / "SKILL.md").is_file()))
+            (target / "evals").mkdir()
+            return ProcResult(1, "", "boom", 1.0)
+
+        ctx = Context(out_dir=Path(tempfile.mkdtemp()), live=True, anthropic_key="sk-test",
+                      only={live.SkillEvaluatorT3.id})
+        cls = live.SkillEvaluatorT3
+        with mock.patch.object(live, "stream", fake_stream), mock.patch.object(cls, "binary", lambda self: "se"), \
+                mock.patch.object(live, "_docker", lambda: True):
+            cls().execute(Skill(name="my-skill", path=str(folder), rel="my-skill"), ctx)
+        target, had_skill_md = given[0]
+        self.assertEqual(["SKILL.md"], [f.name for f in folder.iterdir()])
+        self.assertTrue(had_skill_md)
+        self.assertEqual("my-skill", target.name)
+        self.assertFalse(target.exists(), "the copy is cleaned up")
 
     def test_a_run_that_only_partly_worked_is_not_scored_either(self):
         r = self.run_with(tier3_result(0.2, 1.0, execution_status="failed", execution_errors=["1 trial timed out"]))
