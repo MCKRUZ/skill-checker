@@ -128,7 +128,8 @@ saved under `raw/` next to the report.
 
 Environment: `GITHUB_TOKEN`, `SKILLS_SH_TOKEN`, `SNYK_TOKEN`, `ANTHROPIC_API_KEY`, `SKILL_SCANNER_LLM_API_KEY`,
 `VIRUSTOTAL_API_KEY` (adds VirusTotal to Cisco), `NVIDIA_API_KEY` / `OPENAI_API_KEY` (Tier 2),
-`SKILLCHECK_MODEL` (trigger test, default `claude-haiku-5-5`), `SKILLCHECK_T3_CASES` / `_ATTEMPTS` / `_AGENT`,
+`SKILLCHECK_MODEL` (trigger test, default `claude-haiku-5-5`), `SKILLCHECK_T3_CASES` (default 10) / `_ATTEMPTS` / `_AGENT`,
+`SKILLCHECK_T3_TEST_MODEL` (writes the Tier 3 tests, default `claude-opus-5-5`),
 `SKILLCHECK_TOOL_PATH` (extra folders to look for tool executables), `SKILLCHECK_OFFLINE=1`.
 
 ## Adding a tool

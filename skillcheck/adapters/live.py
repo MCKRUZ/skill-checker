@@ -18,6 +18,7 @@ from ..models import Finding, Skill, ToolRun
 from ..claude_cli import locked_args
 from ..runner import docker_available, load_json, remove_tree, short_err, stream, which
 from .base import Adapter, Context
+from .lift_tests import TestsNotWritten, has_tests, write_tests
 from .quality import anthropic_provider_env, skillevaluator_launch
 from .security import generic_findings
 
@@ -27,9 +28,10 @@ _docker_ok: bool | None = None
 # goes quiet. Starting harbor.exe froze the machine twice on 2026-12-18 (Avast's sandbox scan got stuck on it), even for
 # `--version`: never start it. launch_guard makes SkillEvaluator run harbor through its python instead.
 T3_STALL_MINUTES = 15
+T3_CASES = "10"             # SkillEvaluator's own minimum for an adequate answer; each runs with and without the skill
 T3_LIMITS = (("--n-concurrent", "SKILLCHECK_T3_CONCURRENT", "1"), ("--override-cpus", "SKILLCHECK_T3_CPUS", "2"),
              ("--override-memory-mb", "SKILLCHECK_T3_MEMORY_MB", "4096"),
-             ("--max-agent-tokens", "SKILLCHECK_T3_MAX_TOKENS", "1500000"))
+             ("--max-agent-tokens", "SKILLCHECK_T3_MAX_TOKENS", "3000000"))
 
 
 def _docker() -> bool:
@@ -56,7 +58,7 @@ def _t3_not_a_verdict(data: dict, part: dict) -> str:
         return ("SkillEvaluator could not write a test for this skill and used its generic one, "
                 "so this result says nothing about the skill")
     if data.get("partial") or part.get("execution_status") != "succeeded":
-        return "Only part of the run worked: " + (_t3_errors(part) or "some test runs did not finish")
+        return "Only part of the run worked: " + (_t3_errors(data, part) or "some test runs did not finish")
     measured = _t3_measured(part)
     if measured.get("precision") not in ("low", "adequate"):
         n = measured.get("n_cases") or 0
@@ -69,8 +71,10 @@ def _t3_measured(part: dict) -> dict:
     return (part.get("lift_uncertainty") or {}).get("effectiveness") or {}
 
 
-def _t3_errors(part: dict) -> str:
-    return "; ".join(str(e) for e in (part.get("execution_errors") or [])[:2])[:300]
+def _t3_errors(data: dict, part: dict) -> str:
+    limit = (data.get("budget") or {}).get("exhausted_limit")
+    notes = [f"it reached its {str(limit).replace('_', ' ')} limit"] if limit else []
+    return "; ".join(notes + [str(e) for e in (part.get("execution_errors") or [])[:2]])[:300]
 
 
 class SkillEvaluatorT3(Adapter):
@@ -83,7 +87,7 @@ class SkillEvaluatorT3(Adapter):
     opt_in = "live"
     explicit_start = True
     env_any = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "NVIDIA_INFERENCE_KEY", "NVIDIA_API_KEY")
-    description = "Runs an agent on generated tasks with and without the skill in Docker; reports Skill Lift."
+    description = "Runs an agent on 10 test tasks with and without the skill in Docker; reports Skill Lift."
 
     def env_ok(self, ctx: Context | None) -> bool:
         return bool(ctx and ctx.anthropic_key) or super().env_ok(ctx)
@@ -102,6 +106,10 @@ class SkillEvaluatorT3(Adapter):
     def _agent() -> str:
         return os.environ.get("SKILLCHECK_T3_AGENT", "claude-code")
 
+    @staticmethod
+    def _cases() -> int:
+        return int(os.environ.get("SKILLCHECK_T3_CASES", T3_CASES))
+
     def available(self, ctx: Context) -> tuple[bool, str]:
         ok, why = super().available(ctx)
         if ok and self._agent() == "claude-code" and not (ctx.anthropic_key or os.environ.get("ANTHROPIC_API_KEY")):
@@ -113,11 +121,17 @@ class SkillEvaluatorT3(Adapter):
     def run(self, skill: Skill, ctx: Context) -> ToolRun:
         work = Path(tempfile.mkdtemp(prefix="se-t3-"))
         try:
-            # `--autopilot` writes its tests into the skill it is given, so it gets a copy under the same name.
+            # The tests go inside the skill, so SkillEvaluator gets a copy under the same name.
             copy = work / "skill" / Path(skill.path).resolve().name
             shutil.copytree(skill.path, copy, symlinks=True)
             (work / "results").mkdir()
+            if not has_tests(copy):
+                write_tests(copy, skill, ctx.anthropic_key or os.environ.get("ANTHROPIC_API_KEY", ""), self._cases())
             return self._evaluate(skill, ctx, str(copy), work / "results")
+        except TestsNotWritten as e:
+            r = self.new_run()
+            r.status, r.reason = "error", f"No agent was started, because the tests could not be written: {e}"
+            return r
         finally:
             remove_tree(work)
 
@@ -126,14 +140,14 @@ class SkillEvaluatorT3(Adapter):
         agent = self._agent()
         cmd = [self.binary(), "tier3", "evaluate", target, "--autopilot", "--agents", agent,
                "--env-mode", "docker", "--n-attempts", os.environ.get("SKILLCHECK_T3_ATTEMPTS", "1"),
-               "--max-cases", os.environ.get("SKILLCHECK_T3_CASES", "3"), "--results-dir", str(results),
+               "--max-cases", str(self._cases()), "--results-dir", str(results),
                "--progress", "plain"]
         for flag, var, default in T3_LIMITS:
             cmd += [flag, os.environ.get(var, default)]
         launch = skillevaluator_launch(target)
         launch = {**launch, "env": {**launch["env"], **anthropic_provider_env(ctx), **self._key_file_env()}}
         stall = int(os.environ.get("SKILLCHECK_T3_STALL", T3_STALL_MINUTES))
-        res = stream(cmd, timeout=int(os.environ.get("SKILLCHECK_T3_TIMEOUT", "3600")), cancel=ctx.cancel,
+        res = stream(cmd, timeout=int(os.environ.get("SKILLCHECK_T3_TIMEOUT", "7200")), cancel=ctx.cancel,
                      stall_timeout=60 * stall, **launch)
         if res.stalled:
             r.status, r.reason = "error", f"No progress for {stall} minutes, so it was stopped."
@@ -149,7 +163,7 @@ class SkillEvaluatorT3(Adapter):
         overall = (part.get("lift") or {}).get("overall") or {}
         if not isinstance(overall.get("delta"), (int, float)):
             r.status = "error"
-            r.reason = _t3_errors(part) or short_err(res) or "Tier 3 finished without an overall Skill Lift"
+            r.reason = _t3_errors(data, part) or short_err(res) or "Tier 3 finished without an overall Skill Lift"
             return r
         lift_pts = round(overall["delta"] * 100, 1)                         # fraction -> points
         r.metrics = {"with_skill": overall.get("with_skill"), "without_skill": overall.get("without_skill"),

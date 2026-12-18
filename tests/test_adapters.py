@@ -269,7 +269,8 @@ class Tier3KeyTest(unittest.TestCase):
 
         cls = live.SkillEvaluatorT3
         with mock.patch.object(live, "stream", fake_stream), mock.patch.object(cls, "binary", lambda self: "se"), \
-                mock.patch.object(live, "_docker", lambda: True), mock.patch.dict("os.environ", {}, clear=False):
+                mock.patch.object(live, "_docker", lambda: True), mock.patch.object(live, "write_tests"), \
+                mock.patch.dict("os.environ", {}, clear=False):
             for name in self.KEYS:
                 os.environ.pop(name, None)
             os.environ.update(machine)
@@ -336,7 +337,7 @@ class Tier3GuardTest(unittest.TestCase):
 
         cls = live.SkillEvaluatorT3
         with mock.patch.object(live, "stream", fake_stream), mock.patch.object(cls, "binary", lambda self: "se"), \
-                mock.patch.object(live, "_docker", lambda: True):
+                mock.patch.object(live, "_docker", lambda: True), mock.patch.object(live, "write_tests"):
             return cls().execute(self.skill, self.ctx)
 
     def test_docker_checkers_never_start_as_part_of_an_ordinary_check(self):
@@ -370,8 +371,8 @@ class Tier3GuardTest(unittest.TestCase):
         self.assertEqual("1", value("--n-concurrent"))
         self.assertEqual("2", value("--override-cpus"))
         self.assertEqual("4096", value("--override-memory-mb"))
-        self.assertEqual("1500000", value("--max-agent-tokens"))
-        self.assertEqual("3", value("--max-cases"))
+        self.assertEqual("3000000", value("--max-agent-tokens"))
+        self.assertEqual("10", value("--max-cases"))
 
     def test_the_run_is_stopped_when_silent_and_by_the_cancel_button(self):
         self.execute()
@@ -439,7 +440,7 @@ class Tier3ResultTest(unittest.TestCase):
                       only={live.SkillEvaluatorT3.id})
         cls = live.SkillEvaluatorT3
         with mock.patch.object(live, "stream", fake_stream), mock.patch.object(cls, "binary", lambda self: "se"), \
-                mock.patch.object(live, "_docker", lambda: True):
+                mock.patch.object(live, "_docker", lambda: True), mock.patch.object(live, "write_tests"):
             return cls().execute(Skill(name="s", path=tempfile.mkdtemp(), rel="s"), ctx)
 
     def test_a_finished_run_reports_skillevaluators_own_overall_lift(self):
@@ -474,11 +475,9 @@ class Tier3ResultTest(unittest.TestCase):
             self.assertIn("1 test", r.reason)
 
     def test_a_run_never_changes_the_skill_it_tests(self):
-        # `--autopilot` writes evals/evals.json into the skill it is given. The app passes its saved version and the
-        # command line passes the real folder, so SkillEvaluator must get a copy, under the same folder name.
-        folder = Path(tempfile.mkdtemp()) / "my-skill"
-        folder.mkdir()
-        (folder / "SKILL.md").write_text("---\nname: my-skill\n---\nDo it.\n", encoding="utf-8")
+        # The tests go in evals/evals.json inside the skill. The app passes its saved version and the command line
+        # passes the real folder, so everything must happen in a copy, under the same folder name.
+        folder = self.my_skill()
         given = []
 
         def fake_stream(cmd, **kw):
@@ -491,13 +490,58 @@ class Tier3ResultTest(unittest.TestCase):
                       only={live.SkillEvaluatorT3.id})
         cls = live.SkillEvaluatorT3
         with mock.patch.object(live, "stream", fake_stream), mock.patch.object(cls, "binary", lambda self: "se"), \
-                mock.patch.object(live, "_docker", lambda: True):
+                mock.patch.object(live, "_docker", lambda: True), mock.patch.object(live, "write_tests") as write:
             cls().execute(Skill(name="my-skill", path=str(folder), rel="my-skill"), ctx)
+        write.assert_called_once_with(given[0][0], mock.ANY, "sk-test", 10)
         target, had_skill_md = given[0]
         self.assertEqual(["SKILL.md"], [f.name for f in folder.iterdir()])
         self.assertTrue(had_skill_md)
         self.assertEqual("my-skill", target.name)
         self.assertFalse(target.exists(), "the copy is cleaned up")
+
+    @staticmethod
+    def my_skill() -> Path:
+        folder = Path(tempfile.mkdtemp()) / "my-skill"
+        folder.mkdir()
+        (folder / "SKILL.md").write_text("---\nname: my-skill\n---\nDo it.\n", encoding="utf-8")
+        return folder
+
+    def start(self, folder: Path, write) -> tuple:
+        """(result, the commands started) for a run whose test writer is `write`."""
+        started = []
+
+        def fake_stream(cmd, **kw):
+            started.append(cmd)
+            return ProcResult(1, "", "boom", 1.0)
+
+        ctx = Context(out_dir=Path(tempfile.mkdtemp()), live=True, anthropic_key="sk-test",
+                      only={live.SkillEvaluatorT3.id})
+        cls = live.SkillEvaluatorT3
+        with mock.patch.object(live, "stream", fake_stream), mock.patch.object(cls, "binary", lambda self: "se"), \
+                mock.patch.object(live, "_docker", lambda: True), mock.patch.object(live, "write_tests", write):
+            return cls().execute(Skill(name="my-skill", path=str(folder), rel="my-skill"), ctx), started
+
+    def test_a_skills_own_tests_are_used_instead_of_written_ones(self):
+        folder = self.my_skill()
+        (folder / "evals").mkdir()
+        (folder / "evals" / "evals.json").write_text("[]", encoding="utf-8")
+        write = mock.Mock()
+        _, started = self.start(folder, write)
+        write.assert_not_called()
+        self.assertEqual(1, len(started))
+
+    def test_no_agent_starts_when_the_tests_could_not_be_written(self):
+        # Otherwise SkillEvaluator writes its own single test and the agents' cost buys an "incomplete".
+        write = mock.Mock(side_effect=live.TestsNotWritten("Claude wrote 4 of 9 tests"))
+        r, started = self.start(self.my_skill(), write)
+        self.assertEqual([], started)
+        self.assertEqual("error", r.status)
+        self.assertIn("Claude wrote 4 of 9 tests", r.reason)
+
+    def test_a_run_stopped_by_its_token_limit_says_so(self):
+        for extra in ({}, {"lift": {}}):
+            result = {**tier3_result(1.0, 0.5, **extra), "partial": True, "budget": {"exhausted_limit": "agent_tokens"}}
+            self.assertIn("agent tokens limit", self.run_with(result).reason)
 
     def test_a_run_that_only_partly_worked_is_not_scored_either(self):
         r = self.run_with(tier3_result(0.2, 1.0, execution_status="failed", execution_errors=["1 trial timed out"]))
