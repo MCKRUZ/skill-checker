@@ -145,6 +145,27 @@ class CheckQueueTest(unittest.TestCase):
         for run in runs.values():
             self.assertEqual("skipped", run["status"])
             self.assertIn("only when you start it", run["reason"])
+        # The skill page offers Run… from the report's tool list: only where a start by hand would really run.
+        tools = {t["id"]: t for t in json.loads(reports[0].read_text(encoding="utf-8"))["tools"]}
+        self.assertTrue(all(tools[cls.id]["startable"] for cls in docker_checkers))
+
+    def test_run_is_not_offered_for_a_docker_checker_that_would_be_skipped_anyway(self):
+        from skillcheck import adapters
+        from skillcheck.adapters import live
+        docker_checkers = [live.SkillScanTest, live.SkillEvaluatorT3]
+        patches = [mock.patch.object(adapters, "ALL_ADAPTERS", docker_checkers),
+                   mock.patch.object(live, "_docker", lambda: True),
+                   mock.patch.object(checks, "write_html", lambda data, path: None)]
+        patches += [mock.patch.object(cls, "binary", lambda self: "x") for cls in docker_checkers]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        self.service.settings.update({"llm": False, "live": False})     # live checks off: a start would skip too
+        self.service.checks_start({"skill_id": self.skills[0]["id"]})
+        self.wait_until(lambda: all(j.status != "running" for j in self.service.jobs._jobs.values()))
+        report = next((self.tmp / "home").rglob("report.json"))
+        tools = {t["id"]: t for t in json.loads(report.read_text(encoding="utf-8"))["tools"]}
+        self.assertFalse(any(tools[cls.id]["startable"] for cls in docker_checkers))
 
     def test_a_check_cancelled_while_it_waits_ends_cancelled_without_a_check(self):
         with mock.patch.object(checks, "run_check", self.fake_check), \

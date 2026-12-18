@@ -331,8 +331,9 @@ export interface Report {
   readonly generated_at: string;
   readonly results: readonly SkillResult[];
   readonly environment: Readonly<Record<string, unknown>>;
-  /** Every checker the run knew about; `explicit_start` ones run only when started by hand. */
-  readonly tools?: ReadonlyArray<{ readonly id: string; readonly explicit_start?: boolean }>;
+  /** Every checker the run knew about. `startable`: skipped only because it runs when started by hand, and a
+   * start by hand would really run it (agent runs in Docker). */
+  readonly tools?: ReadonlyArray<{ readonly id: string; readonly startable?: boolean }>;
 }
 
 export interface ToolInfo {

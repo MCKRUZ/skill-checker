@@ -85,7 +85,7 @@ export class SkillPage {
   protected readonly progress = computed(() => this.activity.checkFor(this.id()));
   /** Checkers in the open report that run only when started by hand. */
   protected readonly startable = computed(() =>
-    (this.report()?.report.tools ?? []).filter((t) => t.explicit_start).map((t) => t.id),
+    (this.report()?.report.tools ?? []).filter((t) => t.startable).map((t) => t.id),
   );
   /** The job working on this skill, or a workflow run that has it queued. */
   protected readonly job = computed(

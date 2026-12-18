@@ -5,6 +5,7 @@ desktop app can stream them live. Event names: check.message, check.started, che
 check.tool_done, check.skill_scored."""
 from __future__ import annotations
 
+import dataclasses
 import os
 import platform
 import sys
@@ -127,8 +128,12 @@ def run_check(targets: list[str], ctx: Context, mode: str | None = None, refresh
     comp = compare_skills(skills) if mode == "compare" and len(skills) >= 2 else {}
     tool_info = [a.info(ctx) for a in adapters]
     for t in tool_info:
-        ok, why = next(a for a in adapters if a.id == t["id"]).available(ctx)
+        a = next(a for a in adapters if a.id == t["id"])
+        ok, why = a.available(ctx)
         t["will_run"], t["why_not"] = ok, why
+        # Run… is offered only where starting this one checker by hand would really run it.
+        t["startable"] = bool(a.explicit_start and not ok
+                              and a.available(dataclasses.replace(ctx, only={a.id}))[0])
     env = {"skillcheck": __version__, "python": sys.version.split()[0], "platform": platform.platform(),
            "llm": ctx.llm, "live": ctx.live, "upload": ctx.upload,
            "docker": docker_available() if ctx.live else None,
