@@ -17,6 +17,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Generator
 
+from . import launch_guard
+
 # Child processes never get a console window: the desktop app has none, so each would pop one up.
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 
@@ -48,7 +50,8 @@ def which(name: str) -> str | None:
 # ---------------------------------------------------------------- uv tool launchers
 # On Windows uv puts every tool behind a small unsigned .exe launcher. Antivirus can hold such launchers at
 # process start indefinitely (seen with Avast: one thread stuck "Initialized", 0 CPU), while the tool's own
-# python.exe runs normally. So uv tools are run through their environment's interpreter instead.
+# python.exe runs normally. So uv tools are run through their environment's interpreter instead, with launch_guard in
+# it so that they start no launcher either.
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$")
 
 
@@ -94,7 +97,7 @@ def _bootstrap(module: str, attr: str) -> str:
     point's return value is the exit code."""
     head, _, rest = attr.partition(".")
     tail = f".{rest}" if rest else ""
-    return (f"import sys\nsys.argv = sys.argv[1:]\nfrom {module} import {head} as _entry\n"
+    return (launch_guard.PREAMBLE + f"sys.argv = sys.argv[1:]\nfrom {module} import {head} as _entry\n"
             f"sys.exit(_entry{tail}())\n")
 
 
@@ -118,7 +121,7 @@ def write_shims(folder: Path, entry_points: dict[str, tuple[str, str, str]]) -> 
         head, _, rest = attr.partition(".")
         tail = f".{rest}" if rest else ""
         # Drop the shim folder from sys.path first, or `import <tool>` would load this shim instead of the tool.
-        script = (f"import sys\ndel sys.path[0]\nsys.argv[0] = {name!r}\nfrom {module} import {head} as _entry\n"
+        script = ("import sys\ndel sys.path[0]\n" + launch_guard.PREAMBLE + f"sys.argv[0] = {name!r}\nfrom {module} import {head} as _entry\n"
                   f"sys.exit(_entry{tail}())\n")
         batch = f'@echo off\r\n"{py}" "%~dp0{name}.py" %*\r\n'
         for path, text in ((folder / f"{name}.py", script), (folder / f"{name}.cmd", batch)):
@@ -138,12 +141,6 @@ def shim_dir() -> Path | None:
     return folder
 
 
-def tool_python(name: str) -> str | None:
-    """The python of the uv tool environment that provides the console script `name`, if any."""
-    hit = _entry_points().get(name.lower())
-    return hit[0] if hit else None
-
-
 def refresh_tools() -> None:
     """Forget cached tool locations (after installing a tool)."""
     _entry_points.cache_clear()
@@ -161,10 +158,9 @@ class ProcResult:
     stalled: bool = False      # killed for printing nothing for its stall limit (see stream)
 
 
-def _prepare(cmd: list[str], env: dict | None, shims: bool = True,
-             direct: bool = True) -> tuple[list[str], dict]:
+def _prepare(cmd: list[str], env: dict | None, shims: bool = True) -> tuple[list[str], dict]:
     """The command and environment a child starts with. `shims` puts the batch-file shims first on PATH, for
-    tools that start other tools by name. `direct` runs a uv tool through its python instead of its launcher."""
+    tools that start other tools by name. A tool behind a launcher runs through its python instead."""
     full_env = dict(os.environ)
     full_env.update({"NO_COLOR": "1", "PYTHONIOENCODING": "utf-8", "TERM": "dumb", "COLUMNS": "200"})
     for key, value in (env or {}).items():
@@ -173,7 +169,7 @@ def _prepare(cmd: list[str], env: dict | None, shims: bool = True,
         else:
             full_env[key] = value
     if os.name == "nt":
-        cmd = direct_command(cmd) if direct else cmd
+        cmd = launch_guard.redirect(direct_command(cmd))
         folder = shim_dir() if shims else None
         if folder:
             full_env["PATH"] = str(folder) + os.pathsep + full_env.get("PATH", "")
@@ -252,9 +248,14 @@ def tree_has_cmd_syntax(folder: str | Path) -> bool:
     return False
 
 
-def _batch_refusal(cmd: list[str]) -> str | None:
-    """Why `cmd` must not run, if it hands cmd.exe syntax to a batch file; otherwise None."""
-    if os.name != "nt" or not cmd or not cmd[0].lower().endswith((".cmd", ".bat")):
+def _refusal(cmd: list[str]) -> str | None:
+    """Why `cmd` must not run: it would start a tool's launcher, or hand cmd.exe syntax to a batch file. Otherwise
+    None."""
+    if os.name != "nt" or not cmd:
+        return None
+    if launcher := launch_guard.refusal(cmd[0]):
+        return launcher
+    if not cmd[0].lower().endswith((".cmd", ".bat")):
         return None
     for arg in cmd[1:]:
         bad = sorted(_CMD_SYNTAX.intersection(arg))
@@ -299,7 +300,7 @@ def run(cmd: list[str], timeout: int = 300, cwd: str | None = None, env: dict | 
     """Run a tool to completion. `env` values of None remove that variable from the child's environment."""
     start = time.time()
     cmd, full_env = _prepare(cmd, env, shims)
-    refusal = _batch_refusal(cmd)
+    refusal = _refusal(cmd)
     if refusal:
         return ProcResult(-3, "", refusal, 0.0)
     try:
@@ -331,8 +332,8 @@ def conversation(cmd: list[str], *, cwd: str | None = None,
     window. It is tracked like run()'s children, and it and everything it started are killed when the block ends.
     `cmd[0]` is looked up on the child's PATH, so `npx` finds `npx.cmd`. Raises OSError if it can't start."""
     cmd, full_env = _prepare(cmd, env, shims=False)
-    cmd = [shutil.which(cmd[0], path=full_env.get("PATH")) or cmd[0], *cmd[1:]]
-    refusal = _batch_refusal(cmd)
+    cmd = launch_guard.redirect([shutil.which(cmd[0], path=full_env.get("PATH")) or cmd[0], *cmd[1:]])
+    refusal = _refusal(cmd)
     if refusal:
         raise PermissionError(refusal)
     p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=cwd,
@@ -377,15 +378,13 @@ def _kill_tree(p: subprocess.Popen) -> None:
 
 def stream(cmd: list[str], *, input_text: str = "", timeout: int = 900, cwd: str | None = None,
            env: dict | None = None, shims: bool = True, cancel: threading.Event | None = None,
-           on_line: Callable[[str], None] | None = None, stall_timeout: float | None = None,
-           direct: bool = True) -> ProcResult:
+           on_line: Callable[[str], None] | None = None, stall_timeout: float | None = None) -> ProcResult:
     """Run a long child process: write `input_text` to its stdin, hand each stdout line to `on_line` as it
     arrives, and kill the whole process tree on timeout, when `cancel` is set, or when it prints nothing on
-    stdout or stderr for `stall_timeout` seconds. `direct=False` starts cmd[0] itself even if it is a uv tool's
-    launcher."""
+    stdout or stderr for `stall_timeout` seconds."""
     start = time.time()
-    cmd, full_env = _prepare(cmd, env, shims, direct)
-    refusal = _batch_refusal(cmd)
+    cmd, full_env = _prepare(cmd, env, shims)
+    refusal = _refusal(cmd)
     if refusal:
         return ProcResult(-3, "", refusal, 0.0)
     try:

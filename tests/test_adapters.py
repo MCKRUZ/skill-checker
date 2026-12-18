@@ -264,14 +264,11 @@ class Tier3KeyTest(unittest.TestCase):
         ctx.only = {live.SkillEvaluatorT3.id}
 
         def fake_stream(cmd, **kw):
-            if "--version" in cmd:
-                return ProcResult(0, "harbor 0.27.0", "", 0.1)
             launches.append(kw.get("env") or {})
             return ProcResult(1, "", "boom", 0.1)
 
         cls = live.SkillEvaluatorT3
         with mock.patch.object(live, "stream", fake_stream), mock.patch.object(cls, "binary", lambda self: "se"), \
-                mock.patch.object(cls, "_harbor_path", staticmethod(lambda: Path("harbor.exe"))), \
                 mock.patch.object(live, "_docker", lambda: True), mock.patch.dict("os.environ", {}, clear=False):
             for name in self.KEYS:
                 os.environ.pop(name, None)
@@ -324,7 +321,7 @@ class Tier3KeyTest(unittest.TestCase):
 class Tier3GuardTest(unittest.TestCase):
     """On 2026-12-18 a Tier 3 run started harbor.exe, Avast held it in its sandbox, and the machine had to be reset.
     Docker checkers must never start on their own, must be stopped when they go silent, and must be held to small
-    load limits; and harbor must prove it can start before the real run."""
+    load limits. (tests/test_launch_guard.py covers keeping harbor.exe itself from starting.)"""
 
     def setUp(self):
         self.ctx = Context(out_dir=Path(tempfile.mkdtemp()), live=True, anthropic_key="sk-test",
@@ -332,14 +329,13 @@ class Tier3GuardTest(unittest.TestCase):
         self.skill = Skill(name="s", path=tempfile.mkdtemp(), rel="s")
         self.calls: list[tuple[list, dict]] = []
 
-    def execute(self, probe: ProcResult, main: ProcResult | None = None):
+    def execute(self, result: ProcResult | None = None):
         def fake_stream(cmd, **kw):
             self.calls.append((list(cmd), kw))
-            return probe if "--version" in cmd else (main or ProcResult(1, "", "boom", 0.1))
+            return result or ProcResult(1, "", "boom", 0.1)
 
         cls = live.SkillEvaluatorT3
         with mock.patch.object(live, "stream", fake_stream), mock.patch.object(cls, "binary", lambda self: "se"), \
-                mock.patch.object(cls, "_harbor_path", staticmethod(lambda: Path("C:/tools/se/Scripts/harbor.exe"))), \
                 mock.patch.object(live, "_docker", lambda: True):
             return cls().execute(self.skill, self.ctx)
 
@@ -366,7 +362,7 @@ class Tier3GuardTest(unittest.TestCase):
         self.assertIn("Live evaluation is off", why)
 
     def test_every_run_is_held_to_one_agent_at_a_time_and_small_limits(self):
-        self.execute(ProcResult(0, "harbor 0.27.0", "", 0.1))
+        self.execute()
         cmd = self.calls[-1][0]
 
         def value(flag):
@@ -378,39 +374,20 @@ class Tier3GuardTest(unittest.TestCase):
         self.assertEqual("3", value("--max-cases"))
 
     def test_the_run_is_stopped_when_silent_and_by_the_cancel_button(self):
-        self.execute(ProcResult(0, "harbor 0.27.0", "", 0.1))
+        self.execute()
         kw = self.calls[-1][1]
         self.assertEqual(15 * 60, kw.get("stall_timeout"))
         self.assertIs(self.ctx.cancel, kw.get("cancel"))
 
-    def test_harbor_that_will_not_start_skips_tier3_and_names_the_file_for_an_exception(self):
-        stuck = ProcResult(-1, "", "no output for 60s", 60.0, stalled=True)
-        r = self.execute(stuck)
-        self.assertEqual("skipped", r.status)
-        self.assertIn("Avast", r.reason)
-        self.assertIn(str(Path("C:/tools/se/Scripts/harbor.exe")), r.reason)
-        self.assertEqual(1, len(self.calls), "the real Tier 3 run must not start")
-
-    def test_the_start_up_check_runs_the_harbor_file_itself_not_its_python(self):
-        self.execute(ProcResult(0, "harbor 0.27.0", "", 0.1))
-        cmd, kw = self.calls[0]
-        self.assertEqual([str(Path("C:/tools/se/Scripts/harbor.exe")), "--version"], cmd)
-        self.assertFalse(kw.get("direct", True))
-        self.assertTrue(kw.get("stall_timeout"))
+    def test_tier3_starts_nothing_but_skillevaluator(self):
+        # A start-up check of harbor.exe froze the machine by itself, so there must not be one.
+        self.execute()
+        self.assertEqual(["se"], [cmd[0] for cmd, _ in self.calls])
 
     def test_a_stalled_run_says_what_happened(self):
-        r = self.execute(ProcResult(0, "harbor 0.27.0", "", 0.1),
-                         ProcResult(-1, "", "no output for 900s", 900.0, stalled=True))
+        r = self.execute(ProcResult(-1, "", "no output for 900s", 900.0, stalled=True))
         self.assertEqual("error", r.status)
         self.assertIn("No progress for 15 minutes", r.reason)
-
-    def test_harbor_is_looked_for_beside_skillevaluators_python(self):
-        scripts = Path(tempfile.mkdtemp())
-        (scripts / "python.exe").write_text("")
-        (scripts / "harbor.exe").write_text("")
-        with mock.patch.object(live, "tool_python", lambda name: str(scripts / "python.exe") if name == "skillevaluator"
-                               else None):
-            self.assertEqual(scripts / "harbor.exe", live.SkillEvaluatorT3._harbor_path())
 
     def test_the_skillscan_sandbox_test_is_also_stopped_when_silent_and_by_the_cancel_button(self):
         calls = []

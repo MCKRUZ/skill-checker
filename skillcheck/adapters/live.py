@@ -16,15 +16,16 @@ from pathlib import Path
 
 from ..models import Finding, Skill, ToolRun
 from ..claude_cli import locked_args
-from ..runner import docker_available, load_json, remove_tree, short_err, stream, tool_python, which
+from ..runner import docker_available, load_json, remove_tree, short_err, stream, which
 from .base import Adapter, Context
 from .quality import anthropic_provider_env, skillevaluator_launch
 from .security import generic_findings
 
 _docker_ok: bool | None = None
 
-# Tier 3 runs Claude Code agents in Docker. On 2026-12-18 one run left the machine needing a hard reset (Avast
-# held SkillEvaluator's harbor.exe in its sandbox), so every run is small, watched, and stopped when it goes quiet.
+# Tier 3 runs Claude Code agents in Docker through NVIDIA's harbor, so every run is small, watched, and stopped when it
+# goes quiet. Starting harbor.exe froze the machine twice on 2026-12-18 (Avast's sandbox scan got stuck on it), even for
+# `--version`: never start it. launch_guard makes SkillEvaluator run harbor through its python instead.
 T3_STALL_MINUTES = 15
 T3_LIMITS = (("--n-concurrent", "SKILLCHECK_T3_CONCURRENT", "1"), ("--override-cpus", "SKILLCHECK_T3_CPUS", "2"),
              ("--override-memory-mb", "SKILLCHECK_T3_MEMORY_MB", "4096"),
@@ -79,30 +80,6 @@ class SkillEvaluatorT3(Adapter):
         return {"SKILLEVALUATOR_OUTPUT_PROVENANCE_KEY_FILE": str(home / "skillevaluator" / "output-provenance.key")}
 
     @staticmethod
-    def _harbor_path() -> Path | None:
-        """The harbor launcher SkillEvaluator will start: the one beside the python it runs on. Nothing lets
-        SkillEvaluator start harbor another way, so this is the file an antivirus exception has to name."""
-        py = tool_python("skillevaluator")
-        if not py:
-            return None
-        return next((p for p in (Path(py).parent / n for n in ("harbor", "harbor.exe", "harbor.cmd")) if p.exists()),
-                    None)
-
-    def _harbor_problem(self, ctx: Context) -> str:
-        """Why harbor can't be trusted to start, or "" when it starts. It is started exactly as SkillEvaluator will
-        start it, so an antivirus that holds the launcher holds this check too, for a minute instead of the run."""
-        harbor = self._harbor_path()
-        if harbor is None:
-            return ("Can't find the harbor launcher Tier 3 needs: "
-                    'uv tool install --python 3.13 "skillevaluator[tier3]"')
-        res = stream([str(harbor), "--version"], timeout=60, stall_timeout=60, cancel=ctx.cancel, shims=False,
-                     direct=False)
-        if res.rc == 0:
-            return ""
-        return (f"harbor.exe didn't start (Avast may be sandboxing it): add an antivirus exception for {harbor}. "
-                f"{short_err(res)}").strip()
-
-    @staticmethod
     def _agent() -> str:
         return os.environ.get("SKILLCHECK_T3_AGENT", "claude-code")
 
@@ -116,10 +93,6 @@ class SkillEvaluatorT3(Adapter):
 
     def run(self, skill: Skill, ctx: Context) -> ToolRun:
         r = self.new_run()
-        problem = self._harbor_problem(ctx)
-        if problem:
-            r.status, r.reason = "skipped", problem
-            return r
         results = Path(tempfile.mkdtemp(prefix="se-t3-"))
         agent = self._agent()
         cmd = [self.binary(), "tier3", "evaluate", skill.path, "--autopilot", "--agents", agent,
@@ -134,9 +107,7 @@ class SkillEvaluatorT3(Adapter):
         res = stream(cmd, timeout=int(os.environ.get("SKILLCHECK_T3_TIMEOUT", "3600")), cancel=ctx.cancel,
                      stall_timeout=60 * stall, **launch)
         if res.stalled:
-            r.status, r.reason = "error", (f"No progress for {stall} minutes, so it was stopped. If Avast is "
-                                           "sandboxing harbor.exe, add an antivirus exception for "
-                                           f"{self._harbor_path()}.")
+            r.status, r.reason = "error", f"No progress for {stall} minutes, so it was stopped."
             remove_tree(results)
             return r
         if "not installed" in (res.stderr + res.stdout).lower() and "tier3" in (res.stderr + res.stdout).lower():

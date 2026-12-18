@@ -61,15 +61,6 @@ class StreamTest(unittest.TestCase):
         self.assertFalse(res.stalled)
         self.assertEqual(res.rc, 0)
 
-    def test_direct_false_starts_the_program_named_rather_than_its_python(self):
-        # The harbor start-up check must start the very launcher SkillEvaluator will start, not route around it.
-        fake = {Path(sys.executable).name.lower().removesuffix(".exe"): (sys.executable, "builtins", "print")}
-        with mock.patch.object(runner, "_entry_points", lambda: fake):
-            routed = stream([sys.executable, "-c", "print('as is')"], timeout=30)
-            as_is = stream([sys.executable, "-c", "print('as is')"], timeout=30, direct=False)
-        self.assertNotIn("as is", routed.stdout)
-        self.assertIn("as is", as_is.stdout)
-
     def test_missing_program_is_reported_not_raised(self):
         res = stream(["definitely-not-a-real-program-xyz"], timeout=5)
         self.assertEqual(res.rc, -2)

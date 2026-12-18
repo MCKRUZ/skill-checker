@@ -135,14 +135,11 @@ class SkillEvaluatorScannerTest(unittest.TestCase):
             seen = []
 
             def fake_run(cmd, timeout=300, cwd=None, env=None, shims=True, **_):
-                if "--version" in cmd:      # Tier 3's harbor start-up check: never start the real harbor here
-                    return ProcResult(0, "harbor 0.27.0", "", 0.1)
                 seen.append((env or {}, shims))
                 return ProcResult(1, "", "boom", 0.1)
 
             with mock.patch.object(quality, "shim_dir", return_value=shims), \
-                    mock.patch.object(quality, "run", fake_run), mock.patch.object(live, "stream", fake_run), \
-                    mock.patch.object(live.SkillEvaluatorT3, "_harbor_path", staticmethod(lambda: Path("harbor.exe"))):
+                    mock.patch.object(quality, "run", fake_run), mock.patch.object(live, "stream", fake_run):
                 for cls in (quality.SkillEvaluatorT1, quality.SkillEvaluatorT2, live.SkillEvaluatorT3):
                     with mock.patch.object(cls, "binary", return_value="skillevaluator"):
                         cls().run(skill, Context(out_dir=root))

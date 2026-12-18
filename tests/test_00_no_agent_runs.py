@@ -9,12 +9,12 @@ _REAL_POPEN = subprocess.Popen
 
 
 def is_agent_run(cmd: object) -> bool:
-    """harbor itself, or SkillEvaluator asked for a Tier 3 evaluation (directly or through its python)."""
+    """harbor or SkillEvaluator asked for a Tier 3 evaluation, started directly or through python."""
     args = [str(a) for a in cmd] if isinstance(cmd, (list, tuple)) else str(cmd).split()
     if not args:
         return False
     names = [Path(a).name.lower().removesuffix(".exe").removesuffix(".cmd") for a in args]
-    return names[0] == "harbor" or ("tier3" in names and "evaluate" in names)
+    return "harbor" in names or ("tier3" in names and "evaluate" in names)
 
 
 class _GuardedPopen(_REAL_POPEN):  # type: ignore[misc, valid-type]
@@ -32,6 +32,8 @@ class NoAgentRunsTest(unittest.TestCase):
     def test_starting_harbor_fails_the_test_instead_of_running(self):
         with self.assertRaises(AssertionError):
             subprocess.Popen([r"C:\nowhere\Scripts\harbor.exe", "--version"])
+        with self.assertRaises(AssertionError):
+            subprocess.Popen(["python", "-c", "...", r"C:\nowhere\Scripts\harbor.exe", "--version"])
 
     def test_a_tier3_evaluation_through_skillevaluators_python_is_refused_too(self):
         with self.assertRaises(AssertionError):
