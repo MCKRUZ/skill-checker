@@ -91,8 +91,8 @@ class Checks:
         job.emit("check.created", {"check": check_id, "version": version_id, "skill_id": version["skill_id"]})
 
         ctx = Context(out_dir=out, llm=opts["llm"], live=opts["live"], upload=opts["upload"],
-                      anthropic_key=anthropic_key() if opts["llm"] else "",
-                      openrouter_key=openrouter_key() if opts["llm"] else "",
+                      anthropic_key=anthropic_key() if opts["llm"] or opts["live"] else "",
+                      openrouter_key=openrouter_key() if opts["llm"] or opts["live"] else "",
                       timeout=opts["timeout"], only=set(opts["only"]), skip=set(opts["skip"]))
         ctx.cancel = job.cancel
         ctx.extra_adapters = recipe_adapters(self.recipes_dir)

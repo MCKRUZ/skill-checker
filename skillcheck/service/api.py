@@ -216,8 +216,8 @@ class Service:
     def tools_list(self, _p: dict) -> list[dict]:
         s = self.settings.all()
         ctx = Context(out_dir=self.home, llm=s["llm"], live=s["live"], upload=s["upload"],
-                      anthropic_key=anthropic_key() if s["llm"] else "",
-                      openrouter_key=openrouter_key() if s["llm"] else "")
+                      anthropic_key=anthropic_key() if s["llm"] or s["live"] else "",
+                      openrouter_key=openrouter_key() if s["llm"] or s["live"] else "")
         rows = []
         builtin = {cls.id for cls in ALL_ADAPTERS}
         adapters = [cls() for cls in ALL_ADAPTERS] + [a for a in recipe_adapters(self.recipes.folder)

@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 from skillcheck.adapters import Context
-from skillcheck.adapters import quality, security
+from skillcheck.adapters import live, quality, security
 from skillcheck.models import Skill
 from skillcheck.runner import ProcResult
 
@@ -250,3 +250,55 @@ class AnthropicKeyTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Tier3KeyTest(unittest.TestCase):
+    """Tier 3 runs Claude Code on test tasks. Without the key in its launch, NVIDIA's tool falls back to whatever
+    provider key the machine has (a dead OpenAI one here) and refuses to start."""
+    KEYS = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "NVIDIA_API_KEY", "NVIDIA_INFERENCE_KEY", "SKILL_EVAL_LLM_PROVIDER",
+            "SKILLCHECK_T3_AGENT")
+
+    def launch(self, ctx: Context, machine: dict) -> dict:
+        out_dir = Path(tempfile.mkdtemp())
+        launches = []
+
+        def fake_run(cmd, **kw):
+            launches.append(kw.get("env") or {})
+            return ProcResult(1, "", "boom", 0.1)
+
+        cls = live.SkillEvaluatorT3
+        with mock.patch.object(live, "run", fake_run), mock.patch.object(cls, "binary", lambda self: "se"), \
+                mock.patch.object(live, "_docker", lambda: True), mock.patch.dict("os.environ", {}, clear=False):
+            for name in self.KEYS:
+                os.environ.pop(name, None)
+            os.environ.update(machine)
+            self.assertEqual((True, ""), cls().available(ctx))
+            self.assertTrue(cls().info(ctx)["env_ok"])
+            cls().execute(Skill(name="s", path=str(out_dir), rel="s"), ctx)
+            self.assertEqual(machine.get("ANTHROPIC_API_KEY"), os.environ.get("ANTHROPIC_API_KEY"))
+        return launches[0]
+
+    def test_tier3_gets_the_anthropic_key_and_uses_anthropic_even_with_another_providers_key_on_the_machine(self):
+        ctx = Context(out_dir=Path(tempfile.mkdtemp()), live=True, anthropic_key="sk-test")
+        env = self.launch(ctx, {"OPENAI_API_KEY": "dead-openai"})
+        self.assertEqual("sk-test", env.get("ANTHROPIC_API_KEY"))
+        self.assertEqual("anthropic", env.get("SKILL_EVAL_LLM_PROVIDER"))
+
+    def test_tier3_keeps_a_provider_chosen_on_the_machine(self):
+        ctx = Context(out_dir=Path(tempfile.mkdtemp()), live=True, anthropic_key="sk-test")
+        env = self.launch(ctx, {"SKILL_EVAL_LLM_PROVIDER": "nv_build", "NVIDIA_API_KEY": "nv"})
+        self.assertEqual("nv_build", env.get("SKILL_EVAL_LLM_PROVIDER"))
+        self.assertEqual("sk-test", env.get("ANTHROPIC_API_KEY"))
+
+    def test_tier3_without_any_anthropic_key_says_so_before_it_runs(self):
+        ctx = Context(out_dir=Path(tempfile.mkdtemp()), live=True)
+        cls = live.SkillEvaluatorT3
+        with mock.patch.object(cls, "binary", lambda self: "se"), mock.patch.object(live, "_docker", lambda: True), \
+                mock.patch.dict("os.environ", {}, clear=False):
+            for name in self.KEYS:
+                os.environ.pop(name, None)
+            os.environ["OPENAI_API_KEY"] = "dead-openai"
+            ok, why = cls().available(ctx)
+        self.assertFalse(ok)
+        self.assertIn("Anthropic", why)
+

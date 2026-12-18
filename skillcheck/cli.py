@@ -73,8 +73,8 @@ def cmd_check(args: argparse.Namespace) -> int:
     out = Path(args.out or Path.home() / ".skillcheck" / "reports" / f"{stamp}-{slug}").expanduser()
     out.mkdir(parents=True, exist_ok=True)
     ctx = Context(out_dir=out, llm=args.llm, live=args.live, upload=args.allow_upload, timeout=args.timeout,
-                  anthropic_key=anthropic_key() if args.llm else "",
-                  openrouter_key=openrouter_key() if args.llm else "",
+                  anthropic_key=anthropic_key() if args.llm or args.live else "",
+                  openrouter_key=openrouter_key() if args.llm or args.live else "",
                   only=set(filter(None, (args.only or "").split(","))),
                   skip=set(filter(None, (args.skip or "").split(","))))
     ctx.extra_adapters = recipe_adapters(app_home() / "recipes")

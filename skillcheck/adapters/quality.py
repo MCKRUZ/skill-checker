@@ -36,6 +36,15 @@ def skillevaluator_launch(skill_dir: str) -> dict:
             "shims": True}
 
 
+def anthropic_provider_env(ctx: Context) -> dict:
+    """The Anthropic key for a SkillEvaluator launch, with the provider named outright: given several providers' keys,
+    SkillEvaluator refuses to choose, and given one dead key it picks that. A provider set on the machine still wins."""
+    if not ctx.anthropic_key:
+        return {}
+    return {"ANTHROPIC_API_KEY": ctx.anthropic_key,
+            "SKILL_EVAL_LLM_PROVIDER": os.environ.get("SKILL_EVAL_LLM_PROVIDER") or "anthropic"}
+
+
 QUALITY_CHECK_CATEGORY = {"quality_discoverability": "discoverability", "quality_efficiency": "efficiency",
                           "description_trigger": "discoverability", "rubric_description_clarity": "discoverability",
                           "rubric_trigger_simulation": "discoverability"}
@@ -155,10 +164,8 @@ class SkillEvaluatorT1(Adapter):
         launch = skillevaluator_launch(skill.path)
         if not ctx.llm:
             cmd.append("--no-llm")
-        elif ctx.anthropic_key:
-            # Named outright: with another provider's key also set, SkillEvaluator refuses to choose.
-            launch["env"] = {**launch["env"], "ANTHROPIC_API_KEY": ctx.anthropic_key,
-                             "SKILL_EVAL_LLM_PROVIDER": os.environ.get("SKILL_EVAL_LLM_PROVIDER") or "anthropic"}
+        else:
+            launch["env"] = {**launch["env"], **anthropic_provider_env(ctx)}
         res = run(cmd, timeout=max(ctx.timeout, 600), **launch)
         reports = list(outdir.rglob("*tier1*.json")) or list(outdir.rglob("*.json"))
         data = load_json(reports[0]) if reports else None
@@ -239,11 +246,8 @@ class SkillEvaluatorT2(Adapter):
                "SKILL_EVAL_EMBEDDING_API_KEY": ctx.openrouter_key,
                "SKILL_EVAL_EMBEDDING_BASE_URL": "https://openrouter.ai/api/v1",
                "SKILL_EVAL_EMBEDDING_MODEL": "openai/text-embedding-3-small"}
-        if ctx.anthropic_key:
-            # Tier 2 refuses to start without a chat provider, though its dedup check only embeds.
-            env.update({"ANTHROPIC_API_KEY": ctx.anthropic_key,
-                        "SKILL_EVAL_LLM_PROVIDER": os.environ.get("SKILL_EVAL_LLM_PROVIDER") or "anthropic"})
-        return env
+        # Tier 2 refuses to start without a chat provider, though its dedup check only embeds.
+        return {**env, **anthropic_provider_env(ctx)}
 
     def run(self, skill: Skill, ctx: Context) -> ToolRun:
         r = self.new_run()

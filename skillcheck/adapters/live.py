@@ -18,7 +18,7 @@ from ..models import Finding, Skill, ToolRun
 from ..claude_cli import locked_args
 from ..runner import docker_available, load_json, remove_tree, run, short_err, stream, which
 from .base import Adapter, Context
-from .quality import skillevaluator_launch
+from .quality import anthropic_provider_env, skillevaluator_launch
 from .security import generic_findings
 
 _docker_ok: bool | None = None
@@ -57,8 +57,17 @@ class SkillEvaluatorT3(Adapter):
     env_any = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "NVIDIA_INFERENCE_KEY", "NVIDIA_API_KEY")
     description = "Runs an agent on generated tasks with and without the skill in Docker; reports Skill Lift."
 
+    def env_ok(self, ctx: Context | None) -> bool:
+        return bool(ctx and ctx.anthropic_key) or super().env_ok(ctx)
+
+    @staticmethod
+    def _agent() -> str:
+        return os.environ.get("SKILLCHECK_T3_AGENT", "claude-code")
+
     def available(self, ctx: Context) -> tuple[bool, str]:
         ok, why = super().available(ctx)
+        if ok and self._agent() == "claude-code" and not (ctx.anthropic_key or os.environ.get("ANTHROPIC_API_KEY")):
+            return False, "Needs an Anthropic key: Claude Code does the test tasks"
         if ok and not _docker():
             return False, "Docker is not running"
         return ok, why
@@ -66,13 +75,14 @@ class SkillEvaluatorT3(Adapter):
     def run(self, skill: Skill, ctx: Context) -> ToolRun:
         r = self.new_run()
         results = Path(tempfile.mkdtemp(prefix="se-t3-"))
-        agent = os.environ.get("SKILLCHECK_T3_AGENT", "claude-code")
+        agent = self._agent()
         cmd = [self.binary(), "tier3", "evaluate", skill.path, "--autopilot", "--agents", agent,
                "--env-mode", "docker", "--n-attempts", os.environ.get("SKILLCHECK_T3_ATTEMPTS", "1"),
                "--max-cases", os.environ.get("SKILLCHECK_T3_CASES", "3"), "--results-dir", str(results),
                "--progress", "plain"]
-        res = run(cmd, timeout=int(os.environ.get("SKILLCHECK_T3_TIMEOUT", "3600")),
-                  **skillevaluator_launch(skill.path))
+        launch = skillevaluator_launch(skill.path)
+        launch = {**launch, "env": {**launch["env"], **anthropic_provider_env(ctx)}}
+        res = run(cmd, timeout=int(os.environ.get("SKILLCHECK_T3_TIMEOUT", "3600")), **launch)
         if "not installed" in (res.stderr + res.stdout).lower() and "tier3" in (res.stderr + res.stdout).lower():
             r.status, r.reason = "skipped", 'Tier 3 extras missing: uv tool install --python 3.13 "skillevaluator[tier3]"'
             return r
