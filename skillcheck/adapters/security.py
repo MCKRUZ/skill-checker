@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 from pathlib import Path
 
 from ..models import Finding, Skill, ToolRun, categorize, norm_severity
@@ -194,10 +193,13 @@ class SkillScan(Adapter):
         notes = 0
         for f in data.get("findings", []):
             msg, severity = f.get("message", ""), norm_severity(f.get("severity"))
-            if msg.startswith("LLM analysis failed"):
-                r.reason = ai_review_gap(msg.partition(": ")[2])
-                continue
             if f.get("analyzer") == "llm":
+                if severity == "info" and msg.startswith("LLM analysis failed"):
+                    # It often says this of a "nothing found" with a comment after it, but real findings after it
+                    # fail the same way, so this is a gap in the run and never a clean result.
+                    r.reason = ("Its AI review's answer couldn't be read, so only its fixed rules count here: "
+                                + msg.partition(": ")[2])
+                    continue
                 # Its AI raises different small worries on every run of one unchanged skill: only serious ones count.
                 if severity in ("medium", "low"):
                     severity, notes = "info", notes + 1
@@ -226,17 +228,6 @@ class SkillScan(Adapter):
 SKILLSCAN_FAMILIES = {"PROMPT": "prompt_injection", "CRED": "credential_access", "EXFIL": "exfiltration",
                       "SSRF": "network", "SUPPLY": "supply_chain", "UNI": "obfuscation"}
 SKILLSCAN_WEIGHTS = {"critical": 4.0, "high": 2.0, "medium": 1.0, "low": 0.25, "info": 0.0}   # its scorer.py
-
-
-def ai_review_gap(error: str) -> str:
-    """What SkillScan's "LLM analysis failed" means. It can't parse an AI reply of "[]" (no findings) followed by a
-    comment, and calls that a failure: extra text starting by character 4 leaves room for nothing but an empty list."""
-    extra = re.search(r"^Extra data: .*\(char (\d+)\)", error)
-    if extra and int(extra[1]) <= 4:
-        return "Its AI review found nothing to report."
-    return f"Its AI review gave no usable answer: {error}"
-
-
 PREDICT_FAILED = ("Prediction failed for scenario", "No LLM provider available for prediction")
 
 

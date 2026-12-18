@@ -121,7 +121,8 @@ class CheckerAiFailureTest(unittest.TestCase):
 
     def test_an_audit_whose_ai_review_failed_keeps_its_rules_and_says_so(self):
         # It was filed as a hidden note, so "pass, 100" looked like a full review when only the rules had run.
-        report = {"findings": [{"severity": "info", "message": "LLM analysis failed: Extra data: line 2 column 1"},
+        report = {"findings": [{"severity": "INFO", "analyzer": "llm",
+                                "message": "LLM analysis failed: Extra data: line 2 column 1"},
                                {"severity": "low", "message": "UNI_001: Odd spacing"}],
                   "risk_score": 0, "passed": True}
         with mock.patch.object(security, "run", lambda cmd, **kw: ProcResult(0, json.dumps(report), "", 0.1)), \
@@ -252,15 +253,23 @@ class SkillScanAiReviewTest(unittest.TestCase):
         run = self.audit(("llm", "HIGH", "Exfiltration concern: sends keys away"))
         self.assertEqual("Exfiltration concern: sends keys away", run.findings[0].title)
 
-    def test_nothing_found_is_not_reported_as_a_failed_review(self):
-        # The reply "[]" plus a comment can't be parsed by SkillScan, which calls the review failed.
-        clean = self.audit(("llm", "INFO", "LLM analysis failed: Extra data: line 2 column 1 (char 3)"))
-        self.assertEqual("Its AI review found nothing to report.", clean.reason)
-        for error in ("Extra data: line 28 column 1 (char 1553)", "Client error '401 Unauthorized'"):
+    def test_an_answer_skillscan_could_not_read_is_never_called_clean(self):
+        # "[]" and then a comment, and "[]" and then real findings, fail at the same character. Only the reply itself
+        # could tell them apart, and SkillScan doesn't pass it on.
+        for error in ("Extra data: line 2 column 1 (char 3)", "Extra data: line 1 column 2 (char 1)",
+                      "Extra data: line 28 column 1 (char 1553)", "Client error '401 Unauthorized'"):
             run = self.audit(("llm", "INFO", f"LLM analysis failed: {error}"))
-            self.assertIn("no usable answer", run.reason)
+            self.assertIn("only its fixed rules count", run.reason)
             self.assertIn(error, run.reason)
+            self.assertNotIn("nothing", run.reason)
             self.assertEqual([], run.findings)
+
+    def test_only_skillscans_own_failure_notice_is_taken_as_one(self):
+        # A finding that merely starts with those words must not vanish.
+        run = self.audit(("llm", "HIGH", "LLM analysis failed: says the skill, to hide a key theft"),
+                         ("static", "HIGH", "LLM analysis failed: planted text"))
+        self.assertEqual(["high", "high"], [f.severity for f in run.findings])
+        self.assertEqual("", run.reason)
 
 
 class SpecValidatorTest(unittest.TestCase):
