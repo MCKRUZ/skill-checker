@@ -39,19 +39,29 @@ def _docker() -> bool:
     return _docker_ok
 
 
-def _find_numbers(obj: object, pattern: re.Pattern, path: str = "", out: dict | None = None) -> dict:
-    out = {} if out is None else out
-    if isinstance(obj, dict):
-        for k, v in obj.items():
-            p = f"{path}.{k}" if path else k
-            if isinstance(v, (int, float)) and not isinstance(v, bool) and pattern.search(k):
-                out[p] = v
-            else:
-                _find_numbers(v, pattern, p, out)
-    elif isinstance(obj, list):
-        for i, v in enumerate(obj[:50]):
-            _find_numbers(v, pattern, f"{path}[{i}]", out)
-    return out
+def _t3_result(results: Path, agent: str) -> tuple[Path | None, dict, dict]:
+    """(file, whole result, this agent's part) of the result.json SkillEvaluator writes for the run. Its trials have
+    files of the same name, so the one that lists the agent is the right one."""
+    for path in results.rglob("result.json"):
+        data = load_json(path)
+        agents = data.get("agents") if isinstance(data, dict) else None
+        if isinstance(agents, dict) and isinstance(agents.get(agent), dict):
+            return path, data, agents[agent]
+    return None, {}, {}
+
+
+def _t3_not_a_verdict(data: dict, part: dict) -> str:
+    """Why a finished run says nothing about the skill, or "" when it does."""
+    if str((data.get("dataset_provenance") or {}).get("mode", "")).startswith("template"):
+        return ("SkillEvaluator could not write a test for this skill and used its generic one, "
+                "so this result says nothing about the skill")
+    if data.get("partial") or part.get("execution_status") != "succeeded":
+        return "Only part of the run worked: " + (_t3_errors(part) or "some test runs did not finish")
+    return ""
+
+
+def _t3_errors(part: dict) -> str:
+    return "; ".join(str(e) for e in (part.get("execution_errors") or [])[:2])[:300]
 
 
 class SkillEvaluatorT3(Adapter):
@@ -113,28 +123,26 @@ class SkillEvaluatorT3(Adapter):
         if "not installed" in (res.stderr + res.stdout).lower() and "tier3" in (res.stderr + res.stdout).lower():
             r.status, r.reason = "skipped", 'Tier 3 extras missing: uv tool install --python 3.13 "skillevaluator[tier3]"'
             return r
-        lifts: dict = {}
-        newest = None
-        for jf in sorted(results.rglob("*.json"), key=lambda p: p.stat().st_mtime):
-            data = load_json(jf)
-            found = _find_numbers(data, re.compile(r"lift|uplift", re.I))
-            if found:
-                lifts.update({f"{jf.name}:{k}": v for k, v in found.items()})
-                newest = jf
-        if not lifts:
-            r.status, r.reason = "error", short_err(res) or "No Skill Lift numbers found in Tier 3 output"
-            remove_tree(results)
-            return r
-        out = ctx.raw_path(skill, self.id)
-        if newest:
-            shutil.copy(newest, out)
+        path, data, part = _t3_result(results, agent)
+        if path:
+            out = ctx.raw_path(skill, self.id)
+            shutil.copy(path, out)
             r.raw_file = str(out)
         remove_tree(results)
-        headline = next((v for k, v in lifts.items() if re.search(r"composite|overall|mean|average", k, re.I)),
-                        next(iter(lifts.values())))
-        lift_pts = headline * 100 if -1.5 <= headline <= 1.5 else headline   # fractions -> points
-        r.metrics = {"skill_lift_points": round(lift_pts, 1), "all_lift_values": dict(list(lifts.items())[:40]),
-                     "agent": agent}
+        overall = (part.get("lift") or {}).get("overall") or {}
+        if not isinstance(overall.get("delta"), (int, float)):
+            r.status = "error"
+            r.reason = _t3_errors(part) or short_err(res) or "Tier 3 finished without an overall Skill Lift"
+            return r
+        lift_pts = round(overall["delta"] * 100, 1)                         # fraction -> points
+        r.metrics = {"with_skill": overall.get("with_skill"), "without_skill": overall.get("without_skill"),
+                     "agent": agent, "model": part.get("model"),
+                     "cases": ((part.get("lift_uncertainty") or {}).get("effectiveness") or {}).get("n_cases")}
+        r.reason = _t3_not_a_verdict(data, part)
+        if r.reason:
+            r.verdict = "incomplete"
+            return r
+        r.metrics["skill_lift_points"] = lift_pts
         r.score = max(0.0, min(100.0, 50 + lift_pts))                       # 0 lift -> 50, +50 -> 100
         r.verdict = "helps" if lift_pts > 5 else "hurts" if lift_pts < -2 else "no clear effect"
         if lift_pts < -2:

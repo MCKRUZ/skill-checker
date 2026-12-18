@@ -404,3 +404,77 @@ class Tier3GuardTest(unittest.TestCase):
         self.assertEqual(15 * 60, calls[0].get("stall_timeout"))
         self.assertIs(ctx.cancel, calls[0].get("cancel"))
         self.assertIn("No progress for 15 minutes", r.reason)
+
+
+def tier3_result(with_skill: float, without_skill: float, mode: str = "llm", **agent) -> dict:
+    """SkillEvaluator's result.json, cut down from the first run that finished (2026-12-18). Its lift numbers sit under
+    `delta`, so nothing called "lift" holds a number itself."""
+    arms = {"with_skill": with_skill, "without_skill": without_skill}
+    delta = round(with_skill - without_skill, 4)
+    return {
+        "execution_status": "succeeded", "partial": False, "dataset_provenance": {"mode": mode},
+        "agents": {"claude-code": {
+            "model": "claude-opus-5-5", "execution_status": "succeeded", "execution_errors": [],
+            "lift": {"security": {"with_skill": 1.0, "without_skill": 1.0, "delta": 0.0, "direction": "flat"},
+                     "accuracy": {**arms, "delta": delta, "direction": "flat"},
+                     "basis": {"pairing": "same_cases_per_metric"}, "overall": {**arms, "delta": delta}},
+            "lift_uncertainty": {"effectiveness": {"estimate": delta, "n_cases": 2}}, **agent}}}
+
+
+class Tier3ResultTest(unittest.TestCase):
+    """The first Tier 3 run that finished was shown as an error, because its result was searched for key names."""
+
+    def run_with(self, result: dict | None, rc: int = 0, stderr: str = ""):
+        def fake_stream(cmd, **kw):
+            if result is not None:
+                run = Path(cmd[cmd.index("--results-dir") + 1]) / "s" / "20261218_185513"
+                trial = run / "claude-code" / "with-skill" / "trials" / "s-001"
+                trial.mkdir(parents=True)
+                (run / "result.json").write_text(json.dumps(result), encoding="utf-8")
+                # A per-trial file with the same name, written later, is not the result.
+                (trial / "result.json").write_text(json.dumps({"reward": 1.0, "lift": 0.5}), encoding="utf-8")
+            return ProcResult(rc, "", stderr, 280.0)
+
+        ctx = Context(out_dir=Path(tempfile.mkdtemp()), live=True, anthropic_key="sk-test",
+                      only={live.SkillEvaluatorT3.id})
+        cls = live.SkillEvaluatorT3
+        with mock.patch.object(live, "stream", fake_stream), mock.patch.object(cls, "binary", lambda self: "se"), \
+                mock.patch.object(live, "_docker", lambda: True):
+            return cls().execute(Skill(name="s", path=tempfile.mkdtemp(), rel="s"), ctx)
+
+    def test_a_finished_run_reports_skillevaluators_own_overall_lift(self):
+        for with_skill, without_skill, points, verdict, rules in (
+                (1.0, 1.0, 0.0, "no clear effect", ["flat-lift"]),
+                (0.9, 0.6, 30.0, "helps", []),
+                (0.5, 0.8, -30.0, "hurts", ["negative-lift"])):
+            with self.subTest(verdict):
+                r = self.run_with(tier3_result(with_skill, without_skill))
+                self.assertEqual(("ok", verdict), (r.status, r.verdict), r.reason)
+                self.assertEqual(points, r.metrics["skill_lift_points"])
+                self.assertEqual(50 + points, r.score)
+                self.assertEqual(rules, [f.rule for f in r.findings])
+                self.assertEqual(2, r.metrics["cases"])
+                self.assertTrue(Path(r.raw_file).is_file())
+
+    def test_a_run_on_the_generic_starter_test_is_not_a_judgement_of_the_skill(self):
+        # SkillEvaluator falls back to one generic test when it can't write one about the skill. Whatever it scored,
+        # it must not move the skill's score, raise a finding or count as "hurts".
+        for with_skill in (1.0, 0.2):
+            r = self.run_with(tier3_result(with_skill, 1.0, mode="template_fallback"))
+            self.assertEqual(("ok", "incomplete", None, []), (r.status, r.verdict, r.score, r.findings))
+            self.assertIn("generic", r.reason)
+            self.assertNotIn("skill_lift_points", r.metrics)                # the report prints this as a measurement
+
+    def test_a_run_that_only_partly_worked_is_not_scored_either(self):
+        r = self.run_with(tier3_result(0.2, 1.0, execution_status="failed", execution_errors=["1 trial timed out"]))
+        self.assertEqual(("ok", "incomplete", None, []), (r.status, r.verdict, r.score, r.findings))
+        self.assertIn("1 trial timed out", r.reason)
+
+    def test_a_run_with_no_overall_lift_is_an_error_that_says_why(self):
+        no_lift = tier3_result(1.0, 1.0, lift={}, execution_status="failed", execution_errors=["Docker build failed"])
+        r = self.run_with(no_lift, rc=1)
+        self.assertEqual("error", r.status)
+        self.assertIn("Docker build failed", r.reason)
+        r = self.run_with(None, rc=1, stderr="boom")
+        self.assertEqual("error", r.status)
+        self.assertIn("boom", r.reason)
