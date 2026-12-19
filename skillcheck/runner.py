@@ -378,10 +378,11 @@ def _kill_tree(p: subprocess.Popen) -> None:
 
 def stream(cmd: list[str], *, input_text: str = "", timeout: int = 900, cwd: str | None = None,
            env: dict | None = None, shims: bool = True, cancel: threading.Event | None = None,
-           on_line: Callable[[str], None] | None = None, stall_timeout: float | None = None) -> ProcResult:
+           on_line: Callable[[str], None] | None = None, stall_timeout: float | None = None,
+           max_output: int | None = None) -> ProcResult:
     """Run a long child process: write `input_text` to its stdin, hand each stdout line to `on_line` as it
-    arrives, and kill the whole process tree on timeout, when `cancel` is set, or when it prints nothing on
-    stdout or stderr for `stall_timeout` seconds."""
+    arrives, and kill the whole process tree on timeout, when `cancel` is set, when it prints nothing on stdout or
+    stderr for `stall_timeout` seconds, or when it has printed more than `max_output` characters."""
     start = time.time()
     cmd, full_env = _prepare(cmd, env, shims)
     refusal = _refusal(cmd)
@@ -395,18 +396,22 @@ def stream(cmd: list[str], *, input_text: str = "", timeout: int = 900, cwd: str
         return ProcResult(-2, "", str(e), time.time() - start)
     _track(p)
     try:
-        return _follow(p, start, input_text, timeout, cancel, on_line, stall_timeout)
+        return _follow(p, start, input_text, timeout, cancel, on_line, stall_timeout, max_output)
     finally:
         _untrack(p)
 
 
 def _follow(p: subprocess.Popen, start: float, input_text: str, timeout: int, cancel: threading.Event | None,
-            on_line: Callable[[str], None] | None, stall_timeout: float | None = None) -> ProcResult:
+            on_line: Callable[[str], None] | None, stall_timeout: float | None = None,
+            max_output: int | None = None) -> ProcResult:
     pin, pout, perr = p.stdin, p.stdout, p.stderr
     assert pin is not None and pout is not None and perr is not None
     out: list[str] = []
     err: list[str] = []
     heard = [time.time()]        # when the child last printed anything
+    printed = [0, 0]             # characters on stdout and stderr
+    # With a limit, a line is read in pieces, since one endless line would otherwise be held whole.
+    piece = -1 if max_output is None else 65536
 
     def feed() -> None:
         try:
@@ -416,21 +421,23 @@ def _follow(p: subprocess.Popen, start: float, input_text: str, timeout: int, ca
             pass  # the child exited before reading its input; its exit code says why
 
     def read_out() -> None:
-        for line in pout:
+        while line := pout.readline(piece):
             heard[0] = time.time()
+            printed[0] += len(line)
             out.append(line)
             if on_line:
                 on_line(line.rstrip("\r\n"))
 
     def read_err() -> None:
-        for line in perr:
+        while line := perr.readline(piece):
             heard[0] = time.time()
+            printed[1] += len(line)
             err.append(line)
 
     threads = [threading.Thread(target=f, daemon=True) for f in (feed, read_out, read_err)]
     for t in threads:
         t.start()
-    timed_out = cancelled = stalled = False
+    timed_out = cancelled = stalled = flooded = False
     while p.poll() is None:
         if cancel is not None and cancel.wait(0.25):
             cancelled = True
@@ -440,7 +447,9 @@ def _follow(p: subprocess.Popen, start: float, input_text: str, timeout: int, ca
             timed_out = True
         elif stall_timeout is not None and time.time() - heard[0] > stall_timeout:
             stalled = True
-        if cancelled or timed_out or stalled:
+        elif max_output is not None and sum(printed) > max_output:
+            flooded = True
+        if cancelled or timed_out or stalled or flooded:
             _kill_tree(p)
             break
     for t in threads:
@@ -449,7 +458,8 @@ def _follow(p: subprocess.Popen, start: float, input_text: str, timeout: int, ca
         f.close()
     stderr = "".join(err) + (f"\ntimed out after {timeout}s" if timed_out else "")
     stderr += f"\nno output for {stall_timeout:g}s" if stalled and stall_timeout is not None else ""
-    rc = -1 if timed_out or cancelled or stalled else p.returncode
+    stderr += f"\nstopped after printing over {max_output} characters" if flooded else ""
+    rc = -1 if timed_out or cancelled or stalled or flooded else p.returncode
     return ProcResult(rc, "".join(out), stderr, time.time() - start, timed_out=timed_out, cancelled=cancelled,
                       stalled=stalled)
 

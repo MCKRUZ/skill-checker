@@ -1,0 +1,251 @@
+"""The sealed box's promises, checked on the exact Docker commands it gives: nothing of this machine goes in, nothing
+gets out except to Claude, the key stays outside, and nothing is left behind. No test starts a container."""
+import base64
+import contextlib
+import io
+import json
+import os
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+from skillcheck.runner import ProcResult
+from skillcheck.sandbox import box, entry
+
+KEY = "real-key-never-on-a-command-line"
+JOB = box.BoxJob(command=["waza", "run"], files={"skill/SKILL.md": b"hello"}, outputs=["results.json"])
+
+
+def reply(**extra) -> str:
+    outputs = {"results.json": base64.b64encode(b'{"ok": true}').decode()}
+    return json.dumps({"rc": 0, "timed_out": False, "outputs": outputs, **extra}) + "\n"
+
+
+class BoxTest(unittest.TestCase):
+    """Replaces Docker with a recorder. `relay_says` is what the relay prints; `work` is what the work run returns."""
+
+    def setUp(self):
+        self.commands: list[list[str]] = []
+        self.relay_stdin = io.BytesIO()
+        self.relay_says = [{"ready": True}, {"calls": 1, "spent_usd": 0.02, "stopped": ""}]
+        self.work = ProcResult(0, reply(), "log", 1.0)
+        self.fail_on = ""
+        self.work_input = ""
+        self.work_options: dict = {}
+        for name, fake in (("run", self._run), ("stream", self._stream), ("conversation", self._conversation),
+                           ("which", lambda _name: "docker")):
+            patch = mock.patch.object(box, name, fake)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def _run(self, cmd, timeout=0):
+        self.commands.append(cmd)
+        failed = self.fail_on and self.fail_on in " ".join(cmd)
+        return ProcResult(1 if failed else 0, "", "boom" if failed else "", 0.0)
+
+    def _stream(self, cmd, *, input_text="", cancel=None, **options):
+        self.commands.append(cmd)
+        self.work_input, self.work_options = input_text, options
+        result = self.work(cancel) if callable(self.work) else self.work
+        time.sleep(0.05)                     # lets the relay's events arrive first, as they do in a real run
+        return result
+
+    @contextlib.contextmanager
+    def _conversation(self, cmd):
+        self.commands.append(cmd)
+        lines = [json.dumps(e).encode() + b"\n" for e in self.relay_says]
+        yield SimpleNamespace(stdin=self.relay_stdin, stdout=iter(lines))
+
+    def go(self, **options):
+        return box.run_job(JOB, **{"key": KEY, "limit_usd": 2.0, **options})
+
+    def command(self, *words: str) -> list[str]:
+        return next(c for c in self.commands if c[1:1 + len(words)] == list(words))
+
+    def assert_nothing_left(self):
+        removed = [c[-1] for c in self.commands if c[1:3] in (["rm", "--force"], ["network", "rm"])]
+        made = [c[c.index("--name") + 1] for c in self.commands if "--name" in c]
+        networks = [c[-1] for c in self.commands if c[1:3] == ["network", "create"]]
+        self.assertEqual(sorted(removed), sorted(made + networks))
+
+    def test_a_run_returns_its_results_and_what_it_cost(self):
+        heard = []
+        result = self.go(on_call=lambda calls, spent: heard.append((calls, spent)))
+        self.assertEqual((result.rc, result.files), (0, {"results.json": b'{"ok": true}'}))
+        self.assertEqual((result.calls, result.spent_usd, heard), (1, 0.02, [(1, 0.02)]))
+        self.assert_nothing_left()
+
+    def test_no_container_shares_a_folder_a_port_or_extra_privileges_with_this_machine(self):
+        self.go()
+        containers = [self.command("run"), self.command("create")]
+        for cmd in containers:
+            text = " ".join(cmd)
+            for banned in ("--volume", "-v", "--mount", "--publish", "-p", "--privileged", "--device", "--cap-add",
+                           "--add-host", "--env-file"):
+                self.assertNotIn(banned, cmd)
+            for needed in ("--read-only", "--cap-drop ALL", "--security-opt no-new-privileges", "--user 10001:10001",
+                           "--pids-limit 512", "--pull never", "--rm", "--log-driver none"):
+                self.assertIn(needed, text)
+        work = " ".join(self.command("run"))
+        self.assertIn("--cpus 2 --memory 4g --memory-swap 4g", work)
+        self.assertNotIn("docker.sock", work)
+
+    def test_the_work_container_is_only_on_the_private_network(self):
+        self.go()
+        made = self.command("network", "create")
+        self.assertIn("--internal", made)
+        self.assertIn("com.docker.network.bridge.gateway_mode_ipv4=isolated", made)
+        work = self.command("run")
+        self.assertEqual([work[i + 1] for i, w in enumerate(work) if w == "--network"], [made[-1]])
+        joined = [c for c in self.commands if c[1:3] == ["network", "connect"]]
+        self.assertEqual([c[-2:] for c in joined], [["bridge", f"{made[-1]}-relay"]])
+
+    def test_the_key_reaches_only_the_relay_and_only_through_its_stdin(self):
+        self.go()
+        self.assertEqual(json.loads(self.relay_stdin.getvalue())["key"], KEY)
+        self.assertNotIn(KEY, json.dumps(self.commands))
+        self.assertNotIn(KEY, self.work_input)
+
+    def test_a_practice_run_needs_no_key_and_its_relay_has_no_internet(self):
+        self.go(key="", practice=True)
+        self.assertFalse([c for c in self.commands if c[1:3] == ["network", "connect"]])
+        self.assertTrue(json.loads(self.relay_stdin.getvalue())["replay"])
+        with self.assertRaisesRegex(box.BoxError, "key"):
+            self.go(key="")
+
+    def test_nothing_is_left_behind_whatever_goes_wrong(self):
+        cases = {
+            "network": {"fail_on": "network connect"},
+            "relay never ready": {"relay_says": []},
+            "tool crashed": {"work": ProcResult(125, "", "no such image", 0.1)},
+            "not our answer": {"work": ProcResult(0, "hello\n", "", 0.1)},
+            "silent": {"work": ProcResult(-1, "", "", 0.1, stalled=True)},
+        }
+        for name, change in cases.items():
+            with self.subTest(name):
+                self.commands, self.relay_stdin = [], io.BytesIO()
+                with mock.patch.multiple(self, **change), self.assertRaises(box.BoxError):
+                    self.go()
+                self.assert_nothing_left()
+
+    def test_cancelling_ends_the_run_and_clears_up(self):
+        cancel = threading.Event()
+
+        def work(over):
+            cancel.set()
+            self.assertTrue(over.wait(5))    # the cancel reaches the container's own stop signal
+            return ProcResult(-1, "", "", 0.1, cancelled=True)
+
+        self.work = work
+        with self.assertRaisesRegex(box.BoxError, "Cancelled"):
+            self.go(cancel=cancel)
+        self.assert_nothing_left()
+
+    def test_reaching_the_spending_limit_ends_the_run_and_says_so(self):
+        self.relay_says[1]["stopped"] = "the $2.00 spending limit was reached"
+
+        def work(over):
+            self.assertTrue(over.wait(5))
+            return ProcResult(-1, "", "", 0.1, cancelled=True)
+
+        self.work = work
+        result = self.go()
+        self.assertIn("spending limit", result.stopped)
+        self.assertEqual((result.rc, result.files), (-1, {}))
+
+    def test_only_results_that_were_asked_for_come_back(self):
+        good = base64.b64encode(b"x").decode()
+        for outputs in ({"../../evil.exe": good}, {"results.json": "not base64!"}, {"results.json": 7}, "text", None):
+            with self.subTest(outputs):
+                self.work = ProcResult(0, reply(outputs=outputs), "", 0.1)
+                self.relay_stdin = io.BytesIO()
+                self.assertEqual(self.go().files, {})
+        with mock.patch.object(box, "MAX_FILE", 3):
+            self.work, self.relay_stdin = ProcResult(0, reply(), "", 0.1), io.BytesIO()
+            self.assertEqual(self.go().files, {})
+
+    def test_the_amount_a_run_may_print_is_limited(self):
+        self.go()
+        self.assertEqual(self.work_options["max_output"], box.MAX_PRINTED)
+
+    def test_clearing_up_after_a_crash_never_touches_a_run_in_progress_or_other_containers(self):
+        box.sweep()
+        for cmd in self.commands:
+            self.assertIn("prune", cmd)      # prune takes only stopped containers and unused networks
+            self.assertIn(f"label={box.LABEL}", cmd)
+
+
+class FolderTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name) / "skill"
+        (self.folder / "refs").mkdir(parents=True)
+        (self.folder / "SKILL.md").write_bytes(b"a")
+        (self.folder / "refs" / "x.md").write_bytes(b"b")
+
+    def test_files_keep_their_places_and_git_history_stays_out(self):
+        (self.folder / ".git").mkdir()
+        (self.folder / ".git" / "config").write_bytes(b"c")
+        self.assertEqual(box.folder_files(self.folder, "skill"), {"skill/SKILL.md": b"a", "skill/refs/x.md": b"b"})
+
+    def test_a_link_is_refused_because_it_could_bring_in_any_file_on_this_machine(self):
+        with mock.patch.object(box, "is_link", lambda p: p.name == "refs"):
+            with self.assertRaisesRegex(box.BoxError, "link"):
+                box.folder_files(self.folder, "skill")
+
+    def test_a_huge_skill_is_refused(self):
+        with mock.patch.object(box, "MAX_INPUT", 1), self.assertRaisesRegex(box.BoxError, "too large"):
+            box.folder_files(self.folder, "skill")
+
+
+class ImageTest(unittest.TestCase):
+    def test_a_changed_recipe_never_runs_from_an_old_build(self):
+        before = box.image_tag()
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in box.RECIPE:
+                (Path(tmp) / name).write_bytes((box.FOLDER / name).read_bytes())
+            with mock.patch.object(box, "FOLDER", Path(tmp)):
+                self.assertEqual(box.image_tag(), before)
+                (Path(tmp) / "relay.py").write_bytes(b"changed")
+                self.assertNotEqual(box.image_tag(), before)
+
+    def test_building_removes_older_builds_and_nothing_else(self):
+        removed = []
+
+        def run(cmd, timeout=0):
+            if cmd[1:3] == ["image", "rm"]:
+                removed.append(cmd[-1])
+            return ProcResult(0, f"skillcheck-box:old\n{box.image_tag()}\n", "", 0.0)
+
+        with mock.patch.multiple(box, run=run, which=lambda _name: "docker",
+                                 stream=lambda *_a, **_k: ProcResult(0, "", "", 0.0)):
+            box.build()
+        self.assertEqual(removed, ["skillcheck-box:old"])
+
+    def test_everything_downloaded_into_the_box_is_pinned(self):
+        lines = (box.FOLDER / "Dockerfile").read_text(encoding="utf-8").replace("\\\n", " ").splitlines()
+        for line in lines:
+            if line.startswith("FROM "):
+                self.assertRegex(line, r"@sha256:[0-9a-f]{64}")
+            if line.startswith("ADD "):
+                self.assertRegex(line, r"sha256:[0-9a-f]{64}|\.git#[0-9a-f]{40}|\.tgz ")
+        self.assertIn("sha512sum -c", "\n".join(lines))
+
+
+class EntryTest(unittest.TestCase):
+    def test_results_are_the_newest_match_and_never_anything_huge(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(entry, "WORK", Path(tmp)):
+            for age, name in ((200, "a"), (100, "b")):
+                (Path(tmp) / name).mkdir()
+                report = Path(tmp) / name / "report.json"
+                report.write_bytes(name.encode())
+                os.utime(report, (time.time() - age,) * 2)
+            self.assertEqual(entry.collect(["*/report.json", "gone.json"]),
+                             {"*/report.json": base64.b64encode(b"b").decode()})
+            with mock.patch.object(entry, "MAX_OUTPUT", 0):
+                self.assertEqual(entry.collect(["*/report.json"]), {})

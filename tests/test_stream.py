@@ -61,6 +61,17 @@ class StreamTest(unittest.TestCase):
         self.assertFalse(res.stalled)
         self.assertEqual(res.rc, 0)
 
+    def test_a_child_that_never_stops_printing_is_killed_at_the_output_limit(self):
+        # One endless line counts too: a tool run on a stranger's skill must not be able to fill this machine's memory.
+        for where in ("stdout", "stderr"):
+            with self.subTest(where):
+                endless = f"import sys\nwhile True:\n    sys.{where}.write('x' * 1000)\n"
+                start = time.time()
+                res = stream([sys.executable, "-c", endless], timeout=120, max_output=200_000)
+                self.assertLess(time.time() - start, 20)
+                self.assertEqual(res.rc, -1)
+                self.assertIn("stopped after printing over 200000 characters", res.stderr)
+
     def test_missing_program_is_reported_not_raised(self):
         res = stream(["definitely-not-a-real-program-xyz"], timeout=5)
         self.assertEqual(res.rc, -2)

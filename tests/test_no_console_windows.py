@@ -8,6 +8,8 @@ import unittest
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parent.parent / "skillcheck"
+# Runs only inside the sealed box, a Linux container: it has no windows, and its children die with it.
+IN_THE_BOX = PACKAGE / "sandbox" / "entry.py"
 SPAWNERS = {"run", "call", "check_call", "check_output", "Popen"}
 
 
@@ -26,7 +28,7 @@ def _spawn_calls_without_flags(tree: ast.AST) -> list[int]:
 class NoConsoleWindowsTest(unittest.TestCase):
     def test_every_subprocess_call_hides_its_window(self):
         offenders = []
-        modules = sorted(PACKAGE.rglob("*.py"))
+        modules = sorted(set(PACKAGE.rglob("*.py")) - {IN_THE_BOX})
         self.assertGreater(len(modules), 10)
         for path in modules:
             for line in _spawn_calls_without_flags(ast.parse(path.read_text(encoding="utf-8"))):

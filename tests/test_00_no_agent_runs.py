@@ -1,7 +1,7 @@
 """No test may start NVIDIA's harbor or a real Tier 3 run: on 2026-12-18 one such run left this machine needing a
 hard reset. Test discovery imports this module first (it sorts first), and importing it makes every later attempt
-to start either one fail the test loudly instead of running. The same goes for a real call to Claude's API, which
-costs money."""
+to start either one fail the test loudly instead of running. The same goes for waza, SkillOpt, any Docker container,
+and a real call to Claude's API, which costs money."""
 import subprocess
 import unittest
 import urllib.request
@@ -11,12 +11,16 @@ _REAL_POPEN = subprocess.Popen
 
 
 def is_agent_run(cmd: object) -> bool:
-    """harbor or SkillEvaluator asked for a Tier 3 evaluation, started directly or through python."""
+    """harbor, waza, SkillOpt, a Docker container or image build, or SkillEvaluator asked for a Tier 3 evaluation,
+    started directly or through python."""
     args = [str(a) for a in cmd] if isinstance(cmd, (list, tuple)) else str(cmd).split()
     if not args:
         return False
     names = [Path(a).name.lower().removesuffix(".exe").removesuffix(".cmd") for a in args]
-    return "harbor" in names or ("tier3" in names and "evaluate" in names)
+    docker = names[0] == "docker" and bool({"run", "create", "start", "exec", "build", "compose"} & set(names[1:]))
+    skillopt = any(n.split(".")[0] == "skillopt_sleep" for n in names)
+    return (docker or skillopt or "harbor" in names or any(n.startswith("waza") for n in names)
+            or ("tier3" in names and "evaluate" in names))
 
 
 class _GuardedPopen(_REAL_POPEN):  # type: ignore[misc, valid-type]
@@ -53,10 +57,17 @@ class NoAgentRunsTest(unittest.TestCase):
         with self.assertRaises(AssertionError):
             subprocess.Popen(["python", "-c", "...", "skillevaluator", "tier3", "evaluate", "C:/skill"])
 
+    def test_waza_skillopt_and_docker_containers_are_refused_too(self):
+        for cmd in (["waza-windows-amd64.exe", "run", "eval.yaml"], ["python", "-m", "skillopt_sleep", "run"],
+                    ["docker", "run", "x"], [r"C:\Docker\docker.exe", "start", "x"], ["docker", "build", "."]):
+            with self.subTest(cmd), self.assertRaises(AssertionError):
+                subprocess.Popen(cmd)
+
     def test_a_paid_call_to_claude_fails_the_test_instead_of_being_made(self):
         with self.assertRaises(AssertionError):
             urllib.request.urlopen("https://api.anthropic.com/v1/messages")
 
     def test_other_programs_still_start(self):
         self.assertFalse(is_agent_run(["python", "-c", "print(1)"]))
+        self.assertFalse(is_agent_run(["docker", "info"]))
         self.assertFalse(is_agent_run(["skillevaluator", "tier1", "C:/skill"]))

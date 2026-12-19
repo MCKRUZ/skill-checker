@@ -1,0 +1,284 @@
+"""The sealed box: runs waza or SkillOpt in a throwaway Docker container.
+
+The work container shares no folder with this machine, has no internet and no home network, and never holds the API
+key. Its one connection is to the relay container (relay.py), which passes Claude requests on and enforces the
+spending limit. Both containers, and the private network between them, are gone when a run ends."""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import queue
+import secrets
+import subprocess
+import threading
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from ..runner import ProcResult, conversation, is_link, run, short_err, stream, which
+
+FOLDER = Path(__file__).parent
+RECIPE = ("Dockerfile", "relay.py", "entry.py")
+LABEL = "skillcheck.box=1"
+MAX_INPUT = 32 * 1024 * 1024
+MAX_FILE = 8 * 1024 * 1024
+MAX_PRINTED = 64 * 1024 * 1024
+
+# What both containers give up. /tmp is memory, not disk, so a run can't fill this machine's drive.
+LOCKED = ["--rm", "-i", "--init", "--pull", "never", "--label", LABEL, "--read-only", "--cap-drop", "ALL",
+          "--security-opt", "no-new-privileges", "--user", "10001:10001", "--pids-limit", "512",
+          "--log-driver", "none"]
+
+
+class BoxError(Exception):
+    """The run couldn't be done, in words for the person reading the report."""
+
+
+@dataclass(frozen=True)
+class BoxJob:
+    command: list[str]
+    files: dict[str, bytes]                  # path inside the box -> contents
+    outputs: list[str]                       # result files to bring back; a pattern brings back its newest match
+    env: dict[str, str] = field(default_factory=dict)
+    timeout: int = 1800
+    stall_timeout: int = 600
+
+
+@dataclass
+class BoxResult:
+    rc: int
+    files: dict[str, bytes]
+    log: str
+    duration: float
+    spent_usd: float = 0.0
+    calls: int = 0
+    stopped: str = ""                        # why the relay ended the run early, if it did
+    refused: list[str] = field(default_factory=list)
+
+
+@dataclass
+class _Meter:
+    """The relay's own running account, kept on this side of the wall."""
+    spent_usd: float = 0.0
+    calls: int = 0
+    stopped: str = ""
+    refused: list[str] = field(default_factory=list)
+
+
+def image_tag() -> str:
+    """Names the image after the files it is built from, so a changed recipe is never run from an old build."""
+    digest = hashlib.sha256()
+    for name in RECIPE:
+        digest.update((FOLDER / name).read_bytes().replace(b"\r\n", b"\n"))
+    return f"skillcheck-box:{digest.hexdigest()[:16]}"
+
+
+def _docker() -> str:
+    docker = which("docker")
+    if not docker:
+        raise BoxError("Docker isn't installed")
+    return docker
+
+
+def available() -> tuple[bool, str]:
+    try:
+        docker = _docker()
+    except BoxError as e:
+        return False, str(e)
+    if run([docker, "info", "--format", "{{.OSType}}"], timeout=20).stdout.strip() != "linux":
+        return False, "Docker isn't running"
+    if run([docker, "image", "inspect", "--format", "ok", image_tag()], timeout=20).rc:
+        return False, "The sealed box isn't built yet: build it in Settings"
+    return True, ""
+
+
+def build(on_line: Callable[[str], None] | None = None, cancel: threading.Event | None = None) -> None:
+    """Build the image. Downloads the pinned tools into Docker; nothing is installed on this machine."""
+    res = stream([_docker(), "build", "--platform", "linux/amd64", "--progress", "plain", "--label", LABEL,
+                  "--tag", image_tag(), str(FOLDER)], timeout=3600, cancel=cancel,
+                 on_line=on_line)
+    if res.cancelled:
+        raise BoxError("Cancelled")
+    if res.rc:
+        raise BoxError(f"The sealed box couldn't be built: {short_err(res)}")
+    # An older build is never used again and takes up to 700 MB. Docker refuses to remove one a run still uses.
+    listed = run([_docker(), "images", "--format", "{{.Repository}}:{{.Tag}}", "skillcheck-box"], timeout=30)
+    for old in set(listed.stdout.split()) - {image_tag()}:
+        run([_docker(), "image", "rm", old], timeout=60)
+
+
+def sweep() -> None:
+    """Clear what a crash left behind. Docker's prune only takes stopped containers and unused networks, so a run in
+    progress, here or in another window, is never touched."""
+    if docker := which("docker"):
+        for kind in ("container", "network"):
+            run([docker, kind, "prune", "--force", "--filter", f"label={LABEL}"], timeout=60)
+
+
+def folder_files(folder: Path, prefix: str) -> dict[str, bytes]:
+    """A folder's files, keyed by where they go in the box. A link could bring in a file from anywhere on this
+    machine, so one is refused rather than followed."""
+    found: dict[str, bytes] = {}
+    total, pending = 0, [folder]
+    while pending:
+        here = pending.pop()
+        if is_link(here):
+            raise BoxError(f"{here.name} is a link, so this skill can't go into the sealed box")
+        if here.is_dir():
+            if here.name != ".git":
+                pending.extend(here.iterdir())
+            continue
+        total += here.stat().st_size
+        if total > MAX_INPUT:
+            raise BoxError("The skill is too large for the sealed box (over 32 MB)")
+        found[f"{prefix}/{here.relative_to(folder).as_posix()}"] = here.read_bytes()
+    return found
+
+
+def run_job(job: BoxJob, *, key: str, limit_usd: float, cancel: threading.Event | None = None,
+            on_call: Callable[[int, float], None] | None = None, practice: bool = False) -> BoxResult:
+    """Run one job in the box. `on_call` hears the number of AI calls and the dollars spent after each one.
+    `practice` answers from a script instead of Claude: free, and needs no key."""
+    if not key and not practice:
+        raise BoxError("An Anthropic API key is needed")
+    docker, name, token = _docker(), f"skillcheck-{secrets.token_hex(6)}", secrets.token_urlsafe(32)
+    over = threading.Event()                 # set when the person cancels or the relay stops the run
+    with _network(docker, name), _relay(docker, name, token, key, limit_usd, practice, over, on_call) as meter:
+        with _linked(cancel, over):
+            res = _work(docker, name, token, job, over)
+    if cancel is not None and cancel.is_set():
+        raise BoxError("Cancelled")
+    reply = _reply(res)
+    if reply is None and not meter.stopped:
+        why = "it ran out of time" if res.timed_out else "it went silent" if res.stalled else short_err(res)
+        raise BoxError(f"The run in the sealed box failed: {why}")
+    reply = reply or {}
+    return BoxResult(rc=reply.get("rc", -1), files=_results(reply, job.outputs), log=res.stderr,
+                     duration=res.duration, spent_usd=meter.spent_usd, calls=meter.calls, stopped=meter.stopped,
+                     refused=meter.refused)
+
+
+@contextmanager
+def _network(docker: str, name: str) -> Iterator[None]:
+    """A network with no way out, not even to this machine."""
+    made = run([docker, "network", "create", "--internal", "--label", LABEL,
+                "--opt", "com.docker.network.bridge.gateway_mode_ipv4=isolated", name], timeout=60)
+    if made.rc:
+        raise BoxError(f"Docker couldn't make the private network: {short_err(made)}")
+    try:
+        yield
+    finally:
+        run([docker, "network", "rm", "--force", name], timeout=60)
+
+
+@contextmanager
+def _relay(docker: str, name: str, token: str, key: str, limit_usd: float, practice: bool,
+           over: threading.Event, on_call: Callable[[int, float], None] | None) -> Iterator[_Meter]:
+    box = f"{name}-relay"
+    made = run([docker, "create", *LOCKED, "--name", box, "--network", name, "--network-alias", "relay",
+                "--cpus", "1", "--memory", "512m", "--entrypoint", "python", image_tag(), "/box/relay.py"], timeout=60)
+    try:
+        # Only the relay of a real run is joined to a network that has internet.
+        if not made.rc and not practice:
+            made = run([docker, "network", "connect", "bridge", box], timeout=60)
+        if made.rc:
+            raise BoxError(f"Docker couldn't start the relay: {short_err(made)}")
+        meter, ready = _Meter(), queue.Queue[bool]()
+        config = {"token": token, "key": key, "limit_usd": limit_usd, "replay": practice}
+        with conversation([docker, "start", "--attach", "--interactive", box]) as child:
+            threading.Thread(target=_listen, args=(child, meter, ready, over, on_call), daemon=True).start()
+            assert child.stdin is not None
+            child.stdin.write(json.dumps(config).encode() + b"\n")
+            child.stdin.flush()
+            try:
+                started = ready.get(timeout=60)
+            except queue.Empty:
+                started = False
+            if not started:
+                raise BoxError("The relay didn't start")
+            yield meter
+    finally:
+        run([docker, "rm", "--force", box], timeout=60)
+
+
+def _listen(child: subprocess.Popen, meter: _Meter, ready: queue.Queue, over: threading.Event,
+            on_call: Callable[[int, float], None] | None) -> None:
+    assert child.stdout is not None
+    try:
+        for line in child.stdout:
+            event = json.loads(line)
+            if event.get("ready"):
+                ready.put(True)
+            elif "refused" in event:
+                meter.refused.append(event["refused"])
+            else:
+                meter.calls, meter.spent_usd = event["calls"], event["spent_usd"]
+                meter.stopped = event["stopped"]
+                if meter.stopped:
+                    over.set()
+                if on_call:
+                    on_call(meter.calls, meter.spent_usd)
+    except (ValueError, OSError):
+        pass                                 # the pipe was closed, or the relay crashed: no ready, or no more calls
+    ready.put(False)
+
+
+@contextmanager
+def _linked(cancel: threading.Event | None, over: threading.Event) -> Iterator[None]:
+    """While the block runs, `cancel` sets `over` too."""
+    done = threading.Event()
+
+    def watch() -> None:
+        while cancel is not None and not done.wait(0.25):
+            if cancel.is_set():
+                over.set()
+                return
+
+    threading.Thread(target=watch, daemon=True).start()
+    try:
+        yield
+    finally:
+        done.set()
+
+
+def _work(docker: str, name: str, token: str, job: BoxJob, over: threading.Event) -> ProcResult:
+    box = f"{name}-work"
+    relay = "http://relay:8080"
+    env = {"ANTHROPIC_BASE_URL": relay, "ANTHROPIC_API_KEY": token, "COPILOT_BASE_URL": relay,
+           "COPILOT_PROVIDER": "anthropic", "COPILOT_API_KEY": token, **job.env}
+    cmd = [docker, "run", *LOCKED, "--name", box, "--network", name, "--cpus", "2", "--memory", "4g",
+           "--memory-swap", "4g", "--tmpfs", "/tmp:rw,exec,nosuid,nodev,size=2g,mode=1777"]
+    for key, value in env.items():
+        cmd += ["--env", f"{key}={value}"]
+    order = {"files": {path: base64.b64encode(data).decode() for path, data in job.files.items()},
+             "command": job.command, "outputs": job.outputs, "timeout": job.timeout}
+    try:
+        return stream([*cmd, image_tag()], input_text=json.dumps(order) + "\n", timeout=job.timeout + 60,
+                      cancel=over, stall_timeout=job.stall_timeout, max_output=MAX_PRINTED)
+    finally:
+        run([docker, "rm", "--force", box], timeout=60)
+
+
+def _reply(res: ProcResult) -> dict | None:
+    lines = res.stdout.strip().splitlines()
+    try:
+        reply = json.loads(lines[-1]) if lines else None
+    except ValueError:
+        return None
+    return reply if isinstance(reply, dict) and isinstance(reply.get("rc"), int) else None
+
+
+def _results(reply: dict, wanted: list[str]) -> dict[str, bytes]:
+    """The result files. They come from the box, so only names that were asked for are taken, as plain data."""
+    found: dict[str, bytes] = {}
+    outputs = reply.get("outputs")
+    for name in wanted:
+        text = outputs.get(name) if isinstance(outputs, dict) else None
+        if isinstance(text, str) and len(text) <= MAX_FILE * 4 // 3 + 4:
+            try:
+                found[name] = base64.b64decode(text, validate=True)
+            except ValueError:
+                continue
+    return found

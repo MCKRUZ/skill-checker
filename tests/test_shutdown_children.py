@@ -40,9 +40,10 @@ if __name__ == "__main__":
 
 class EveryChildGoesThroughTheRunnerTest(unittest.TestCase):
     """stop_all_children() can only end what the runner started. This walks every engine module's AST (not a grep)
-    for a direct subprocess call; the CLI's tool installer and the runner itself are the only places allowed one."""
+    for a direct subprocess call; the CLI's tool installer and the runner itself are the only places allowed one, with
+    the sealed box's starter script, which runs in a Linux container and never in the engine."""
 
-    ALLOWED = {"runner.py", "cli.py"}
+    ALLOWED = {"runner.py", "cli.py", "sandbox/entry.py"}
 
     def test_no_engine_module_starts_a_process_itself(self):
         import ast
@@ -51,7 +52,7 @@ class EveryChildGoesThroughTheRunnerTest(unittest.TestCase):
         package = Path(runner.__file__).resolve().parent
         offenders = []
         for path in sorted(package.rglob("*.py")):
-            if path.name in self.ALLOWED and path.parent == package:
+            if path.relative_to(package).as_posix() in self.ALLOWED:
                 continue
             for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and \

@@ -19,3 +19,4 @@ include = ["skillcheck*"]
 
 [tool.setuptools.package-data]
 "skillcheck.report" = ["template.html"]
+"skillcheck.sandbox" = ["Dockerfile"]
