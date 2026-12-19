@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .sandbox import box
-from .skill_tasks import SkillTasks, waza_files
+from .skill_tasks import SkillTasks, waza_files, waza_prompts
 
 MAX_UNGRADED = 1
 CLEAR = 2                                    # tasks of difference; one is within what chance does
@@ -30,7 +30,7 @@ def score(folder: Path, name: str, tasks: SkillTasks, *, key: str, limit_usd: fl
     # waza puts the skill in front of the AI under this heading. The relay, outside the box, notes which tasks it came
     # with and which it didn't.
     seen = {"watch": f"Base directory for this skill: {box.WORK}/skills/{safe}",
-            "prompts": [t.prompt for t in tasks.tasks]}
+            "prompts": waza_prompts(tasks)}
     step("Rehearsing for free")
     trial = box.run_job(job, key="", limit_usd=1.0, cancel=cancel, practice=True, **seen)
     _read(trial, tasks)

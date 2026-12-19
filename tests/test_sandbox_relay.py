@@ -280,6 +280,13 @@ class RelayTest(unittest.TestCase):
         ask("Say two", system=[skill])
         self.assertEqual((self.events[-1]["with"], self.events[-1]["without"]), ([0, 1], [1]))
 
+    def test_the_judge_reading_a_task_does_not_pass_for_the_ai_doing_it_without_the_skill(self):
+        # waza's judge is shown the task and the answer, never the skill, whichever half the answer came from.
+        self.start(FakeClaude(streamed(10, 5)), watch="Base directory for this skill: x", prompts=("Say one",))
+        self.post(body(messages=[{"role": "user", "content": "## Task\nSay one\n## Candidate output\none"}],
+                       tools=[{"name": "set_waza_grade_pass", "input_schema": {"type": "object"}}]))
+        self.assertEqual((self.events[-1]["with"], self.events[-1]["without"]), ([], []))
+
     def test_nothing_is_noted_when_nothing_is_watched_for(self):
         self.start(FakeClaude(streamed(10, 5)))
         self.post(body())

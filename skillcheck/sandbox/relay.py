@@ -26,6 +26,7 @@ MAX_REFUSALS = 50
 LAST_CALL_WAIT = 30           # seconds a call still running gets to finish, and be counted, when the run ends
 MAX_LIFE = 2 * 60 * 60        # seconds; longer than any run is allowed
 HIDDEN_INPUT = 2000           # tokens Claude's side may add to a request, such as its own words about tools
+JUDGES_TOOL = "set_waza_grade_pass"
 SHORTEST_ANSWER = 1000        # tokens; with money for less than this, the run ends instead
 PATHS = ("/v1/messages", "/v1/messages?beta=true")
 FORWARDED = ("anthropic-version", "content-type")
@@ -240,6 +241,11 @@ def send_to_claude(path: str, data: bytes, headers: dict) -> Upstream:
     return Upstream(reply.status, reply.getheader("content-type", ""), reply)
 
 
+def _judging(data: dict) -> bool:
+    """waza's judge reads each task too, always without the skill, so it would pass for the AI doing it without."""
+    return any(tool.get("name") == JUDGES_TOOL for tool in data.get("tools") or [])
+
+
 def _inside(text: str) -> str:
     """How a text looks inside a request."""
     return json.dumps(text.strip())[1:-1]
@@ -299,7 +305,7 @@ def make_server(address: tuple[str, int], token: str, key: str, ledger: Ledger, 
                 if not data["max_tokens"]:
                     return self._fail(403, f"stopped: {ledger.stopped}")
                 checked = json.dumps(data)
-                seen = {n for n, prompt in enumerate(asked) if prompt in checked}
+                seen = {n for n, prompt in enumerate(asked) if prompt in checked and not _judging(data)}
                 if marker and marker in checked:
                     ledger.with_ |= seen
                 else:
@@ -378,7 +384,7 @@ def _line(asked: str) -> str:
 def replay(_path: str, raw: bytes, _headers: dict) -> Upstream:
     """A scripted answer in place of Claude's, for the free practice run."""
     data = json.loads(raw)
-    grade = next((t["name"] for t in data.get("tools") or [] if t["name"] == "set_waza_grade_pass"), None)
+    grade = JUDGES_TOOL if _judging(data) else None
     if grade and "tool_result" not in json.dumps(data["messages"][-1]):
         block = {"type": "tool_use", "id": "toolu_practice", "name": grade, "input": {}}
         delta, stop = {"type": "input_json_delta", "partial_json": "{}"}, "tool_use"

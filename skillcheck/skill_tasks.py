@@ -185,6 +185,11 @@ def _checklist(task: SkillTask) -> str:
     return "\n".join(f"- {_clean(check)}" for check in task.checks)
 
 
+def waza_prompts(tasks: SkillTasks) -> list[str]:
+    """What waza asks the AI to do, word for word."""
+    return [_clean(t.prompt) for t in tasks.tasks]
+
+
 def waza_files(tasks: SkillTasks, folder: str) -> dict[str, bytes]:
     """waza's test plan. It reads YAML, and JSON is YAML. The judge isn't told which half it is grading."""
     files = {"eval.yaml": _json({
@@ -193,13 +198,13 @@ def waza_files(tasks: SkillTasks, folder: str) -> dict[str, bytes]:
                    "model": WORKER, "judge_model": WORKER, "skill_directories": ["skills"]},
         "metrics": [{"name": "task_completion", "weight": 1.0, "threshold": 0.5}],
         "tasks": ["tasks/*.yaml"]})}
-    for task in tasks.tasks:
+    for task, prompt in zip(tasks.tasks, waza_prompts(tasks), strict=True):
         judge = (f"A good answer: {_clean(task.expected)}\n\n"
                  f"Check the answer against each line:\n{_checklist(task)}\n\n"
                  "For each line, call set_waza_grade_pass if the answer meets it, or set_waza_grade_fail with a short "
                  "reason if it doesn't. Grade every line once.")
         files[f"tasks/{task.id}.yaml"] = _json({
-            "id": task.id, "name": task.id, "inputs": {"prompt": _clean(task.prompt)},
+            "id": task.id, "name": task.id, "inputs": {"prompt": prompt},
             "graders": [{"name": "checklist", "type": "prompt", "config": {"prompt": judge, "model": WORKER}}]})
     return files
 

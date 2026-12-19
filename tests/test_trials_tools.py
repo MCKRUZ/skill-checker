@@ -97,6 +97,15 @@ class WazaTest(ToolTest):
         self.assertEqual([(j["practice"], j["key"]) for j in fake.jobs], [(True, ""), (False, "sk")])
         self.assertEqual(fake.jobs[1]["limit"], 2.0)
 
+    def test_the_relay_looks_for_each_task_exactly_as_waza_is_given_it(self):
+        odd = SkillTask("t01", "Fix\u200b this\x07 memo", "Done", ("It is fixed",), True, "learn")
+        tasks, fake = SkillTasks((odd, *TASKS.tasks[1:])), self.results((True,) * 4, (True,) * 4)
+        self.use(fake)
+        waza.score(self.folder, "my-skill", tasks, key="sk", limit_usd=2.0, cancel=threading.Event(),
+                   step=self.steps.append)
+        given = json.loads(fake.jobs[0]["job"].files["tasks/t01.yaml"])["inputs"]["prompt"]
+        self.assertEqual(fake.jobs[0]["prompts"][0], given)
+
     def test_a_skill_that_never_reaches_the_ai_stops_before_any_money_is_spent(self):
         fake = self.results((True,) * 4, (True,) * 4)
         fake.rehearsal = {"seen_with": frozenset()}
