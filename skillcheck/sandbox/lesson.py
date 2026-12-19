@@ -2,13 +2,14 @@
 proposal sit an exam SkillOpt never received. Reports raw scores; skillcheck decides, outside the box."""
 from __future__ import annotations
 
+import contextlib
 import glob
 import json
 import os
-import subprocess
 import sys
 from pathlib import Path
 
+from skillopt_sleep.__main__ import main as skillopt
 from skillopt_sleep.backend import get_backend
 from skillopt_sleep.replay import replay_one
 from skillopt_sleep.types import TaskRecord
@@ -19,12 +20,11 @@ TRIES = 3                                    # an AI answers differently each ti
 
 
 def learn(model: str) -> int:
-    return subprocess.run(
-        [sys.executable, "-m", "skillopt_sleep", "run", "--backend", "claude", "--model", model, "--project", WORK,
-         "--claude-home", f"{WORK}/home/.claude", "--target-skill-path", f"{WORK}/skill/SKILL.md",
-         "--tasks-file", f"{WORK}/study.json", "--edit-budget", "4", "--progress",
-         "--preferences", Path("hints.txt").read_text(encoding="utf-8")],
-        stdout=sys.stderr, check=False).returncode
+    with contextlib.redirect_stdout(sys.stderr):
+        return skillopt(
+            ["run", "--backend", "claude", "--model", model, "--project", WORK, "--claude-home", f"{WORK}/home/.claude",
+             "--target-skill-path", f"{WORK}/skill/SKILL.md", "--tasks-file", f"{WORK}/study.json",
+             "--edit-budget", "4", "--progress", "--preferences", Path("hints.txt").read_text(encoding="utf-8")])
 
 
 def failed_calls() -> list[str]:
