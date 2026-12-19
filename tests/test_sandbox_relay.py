@@ -2,10 +2,12 @@
 code in the box reach the internet, use the key for something else, or spend past the limit unnoticed."""
 import io
 import json
+import socket
 import threading
 import unittest
 import urllib.error
 import urllib.request
+from unittest import mock
 
 from skillcheck.sandbox import relay
 
@@ -52,10 +54,12 @@ class RelayTest(unittest.TestCase):
         self.url = f"http://127.0.0.1:{server.server_address[1]}"
         return ledger
 
-    def post(self, data: dict | bytes, path: str = "/v1/messages", token: str = TOKEN) -> tuple[int, str]:
+    def post(self, data: dict | bytes, path: str = "/v1/messages", token: str = TOKEN,
+             beta: str = "") -> tuple[int, str]:
         raw = data if isinstance(data, bytes) else json.dumps(data).encode()
         req = urllib.request.Request(self.url + path, raw, {"x-api-key": token, "content-type": "application/json",
-                                                            "anthropic-version": "2023-06-01", "x-sneaky": "1"})
+                                                            "anthropic-version": "2023-06-01", "x-sneaky": "1",
+                                                            "anthropic-beta": beta})
         try:
             with urllib.request.urlopen(req, timeout=10) as r:
                 return r.status, r.read().decode()
@@ -129,6 +133,13 @@ class RelayTest(unittest.TestCase):
             "unreadable housekeeping": body(context_management={"edits": "x"}),
             "linked image": body(messages=[{"role": "user", "content": [url_image]}]),
             "linked image inside a tool result": body(messages=[{"role": "user", "content": [nested]}]),
+            "one name given twice, read differently by each side":
+                b'{"model": "claude-fable-5-2", "max_tokens": 9, "messages": [], "model": "claude-sonnet-5-5"}',
+            "not a real number": b'{"model": "claude-sonnet-5-5", "max_tokens": NaN, "messages": []}',
+            "no answer length": {"model": SONNET, "messages": []},
+            "odd shapes": body(tools=7),
+            "model that isn't a name": body(model=["claude-sonnet-5-5"]),
+            "nested without end": b'{"model": "claude-sonnet-5-5", "max_tokens": 9, "messages": ' + b"[" * 100_000,
             "not json": b"nope",
             "not an object": b"[]",
         }
@@ -162,6 +173,59 @@ class RelayTest(unittest.TestCase):
         self.post(body(temperature=1))
         self.post(body(temperature=0.2))
         self.assertEqual([json.loads(sent[1]).get("temperature") for sent in claude.seen], [None, 0.2])
+
+    def test_claude_gets_exactly_the_request_that_was_checked(self):
+        claude = FakeClaude(streamed(1, 1))
+        self.start(claude)
+        raw = b'{ "model":"claude-sonnet-5-5",\n "max_tokens": 9, "messages": [] }'
+        self.post(raw)
+        self.assertEqual(claude.seen[0][1], json.dumps(json.loads(raw)).encode())
+
+    def test_only_known_beta_switches_are_passed_on(self):
+        claude = FakeClaude(streamed(1, 1))
+        self.start(claude)
+        self.post(body(), beta="claude-code-20250219, mcp-client-2025-11-20,effort-2025-11-24")
+        self.assertEqual(claude.seen[0][2]["anthropic-beta"], "claude-code-20250219,effort-2025-11-24")
+
+    def test_a_call_that_is_cut_off_is_still_owned_up_to(self):
+        # The worst case is reported before the call is sent, so ending the run in the middle can't hide its cost.
+        during = []
+
+        def claude(_path, _data, _headers):
+            during.append(dict(self.events[-1]))
+            return relay.Upstream(200, "text/event-stream", io.BytesIO(streamed(10, 10)))
+
+        self.start(claude)
+        self.post(body(max_tokens=50_000))
+        self.assertGreater(during[0]["unsettled_usd"], 0.5)       # 50,000 tokens at $10 per million, and the request
+        self.assertEqual(self.events[-1]["unsettled_usd"], 0)
+
+    def test_a_cost_that_is_never_learned_stays_on_the_bill_as_unsettled(self):
+        self.start(FakeClaude(b"<html>", kind="application/json"))
+        self.post(body(max_tokens=50_000))
+        self.assertGreater(self.events[-1]["unsettled_usd"], 0.5)
+
+    def test_a_call_that_never_left_is_free_but_one_that_may_have_arrived_is_not(self):
+        for error, stopped in ((relay.NotSent("no network"), False), (ConnectionResetError("cut off"), True)):
+            with self.subTest(error):
+                ledger = self.start(mock.Mock(side_effect=error))
+                self.assertEqual(self.post(body())[0], 502)
+                self.assertEqual((bool(ledger.stopped), bool(ledger.unsettled)), (stopped, stopped))
+
+    def test_a_flood_of_refused_requests_stops_the_run_and_the_reports(self):
+        ledger = self.start(FakeClaude(streamed(1, 1)))
+        for _ in range(relay.MAX_REFUSALS + 5):
+            self.post(b"nope")
+        self.assertIn("refused", ledger.stopped)
+        self.assertLessEqual(len(self.events), relay.MAX_REFUSALS + 1)
+
+    def test_a_nonsense_length_is_refused_without_reading_on(self):
+        self.start(FakeClaude(streamed(1, 1)))
+        for length in ("-1", "lots"):
+            with socket.create_connection(("127.0.0.1", int(self.url.rsplit(":", 1)[1])), 5) as s:
+                s.sendall(f"POST /v1/messages HTTP/1.1\r\nx-api-key: {TOKEN}\r\ncontent-length: {length}\r\n\r\n"
+                          .encode())
+                self.assertIn(b" 400 ", s.recv(200))
 
     def test_a_tool_the_box_runs_itself_is_allowed(self):
         claude = FakeClaude(streamed(1, 1))

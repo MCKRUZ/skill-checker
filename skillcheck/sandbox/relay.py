@@ -21,8 +21,13 @@ from typing import IO, NamedTuple
 PORT = 8080
 HOST = "api.anthropic.com"
 MAX_BODY = 32 * 1024 * 1024
+MAX_REFUSALS = 50
+LAST_CALL_WAIT = 30           # seconds a call still running gets to finish, and be counted, when the run ends
 PATHS = ("/v1/messages", "/v1/messages?beta=true")
-FORWARDED = ("anthropic-version", "anthropic-beta", "content-type")
+FORWARDED = ("anthropic-version", "content-type")
+# The beta switches waza's agent and Claude Code send. Any other is left out, since it could turn on something new.
+BETAS = ("claude-code-", "context-management-", "effort-", "interleaved-thinking-", "per-turn-control-",
+         "thinking-binding-controls-", "thinking-token-count-")
 
 # Dollars per million tokens: input, output, cache read, 5-minute cache write, 1-hour cache write.
 # Checked 2026-12-18 against platform.claude.com/docs/en/about-claude/pricing.md. A model not listed is refused.
@@ -54,22 +59,54 @@ def cost(model: str, usage: dict) -> float:
             + short * write_5m + (written - short) * write_1h) / 1_000_000
 
 
+def worst_cost(model: str, size: int, max_tokens: int) -> float:
+    """The most a call is likely to cost: the longest answer it allows, and two characters to a token."""
+    return cost(model, {"input_tokens": 0, "output_tokens": max_tokens, "cache_creation_input_tokens": size // 2})
+
+
 class Ledger:
-    """What the run has spent, and why it was stopped if it was."""
+    """What the run has spent, and why it was stopped if it was. One call runs at a time (`turn`), so the limit can be
+    passed by one call at most. Each call's worst case is reported before it is sent: if the run ends in the middle,
+    the last report still owns up to it."""
 
     def __init__(self, limit: float, report: Callable[[dict], None]) -> None:
-        self.limit, self.report = limit, report
-        self.spent, self.calls, self.stopped = 0.0, 0, ""
+        self.limit, self._report = limit, report
+        self.spent, self.unsettled, self.calls, self.stopped = 0.0, 0.0, 0, ""
+        self.turn = threading.Lock()
+        self._refusals = 0
+        self._refusing = threading.Lock()
+
+    def _tell(self) -> None:
+        self._report({"calls": self.calls, "spent_usd": round(self.spent, 6),
+                      "unsettled_usd": round(self.unsettled, 6), "stopped": self.stopped})
+
+    def open(self, model: str, size: int, max_tokens: int) -> None:
+        self.unsettled = worst_cost(model, size, max_tokens)
+        self._tell()
+
+    def not_billed(self) -> None:
+        self.unsettled = 0.0
+        self._tell()
 
     def charge(self, model: str, usage: dict | None) -> None:
         self.calls += 1
         if usage is None:
             self.stopped = "a reply's usage couldn't be read, so its cost is unknown"
         else:
+            self.unsettled = 0.0
             self.spent += cost(model, usage)
             if self.spent >= self.limit:
                 self.stopped = f"the ${self.limit:.2f} spending limit was reached"
-        self.report({"calls": self.calls, "spent_usd": round(self.spent, 6), "stopped": self.stopped})
+        self._tell()
+
+    def refuse(self, why: str) -> None:
+        with self._refusing:
+            self._refusals += 1
+            if self._refusals < MAX_REFUSALS:
+                self._report({"refused": why})
+            elif self._refusals == MAX_REFUSALS:
+                self.stopped = f"{MAX_REFUSALS} requests were refused"
+                self._tell()
 
 
 class Meter:
@@ -113,6 +150,17 @@ class Meter:
         return usage if all(isinstance(n, int) for n in counts) else None
 
 
+def _once_each(pairs: list[tuple[str, object]]) -> dict:
+    data = dict(pairs)
+    if len(data) != len(pairs):
+        raise ValueError("a name is given twice")       # two readers could each pick a different one
+    return data
+
+
+def _no_constants(name: str) -> None:
+    raise ValueError(f"{name} isn't JSON")
+
+
 def _has_linked_source(node: object) -> bool:
     if isinstance(node, dict):
         source = node.get("source")
@@ -125,15 +173,19 @@ def _has_linked_source(node: object) -> bool:
 def refusal(raw: bytes) -> tuple[str, dict]:
     """Why a request must not be passed on ("" when it may be), and the request."""
     try:
-        data = json.loads(raw)
-    except ValueError:
-        return "the request isn't JSON", {}
-    if not isinstance(data, dict):
-        return "the request isn't an object", {}
+        data = json.loads(raw.decode("utf-8"), object_pairs_hook=_once_each, parse_constant=_no_constants)
+        return _refusal(data)
+    except (ValueError, TypeError, AttributeError, RecursionError):
+        return "the request isn't in a form that can be checked", {}
+
+
+def _refusal(data: dict) -> tuple[str, dict]:
     if unknown := sorted(set(data) - FIELDS):
         return f"not allowed in the sealed box: {', '.join(unknown)[:200]}", data
     if data.get("model") not in PRICES:
         return f"no price is known for model {str(data.get('model'))[:80]!r}", data
+    if type(data.get("max_tokens")) is not int or data["max_tokens"] < 1:
+        return "the request doesn't say how long the answer may be", data
     for tool in data.get("tools") or []:
         if not isinstance(tool, dict) or tool.get("type", "custom") != "custom":
             return "tools that Anthropic runs are not allowed in the sealed box", data
@@ -147,17 +199,25 @@ def refusal(raw: bytes) -> tuple[str, dict]:
     return "", data
 
 
+class NotSent(OSError):
+    """Claude couldn't be reached at all, so the call can't have cost anything."""
+
+
 def send_to_claude(path: str, data: bytes, headers: dict) -> Upstream:
     link = http.client.HTTPSConnection(HOST, timeout=600)
+    try:
+        link.connect()
+    except OSError as e:
+        raise NotSent(type(e).__name__) from e
     link.request("POST", path, data, headers)
     reply = link.getresponse()
     return Upstream(reply.status, reply.getheader("content-type", ""), reply)
 
 
 def make_server(address: tuple[str, int], token: str, key: str, ledger: Ledger, send: Sender) -> ThreadingHTTPServer:
-    one_at_a_time = threading.Lock()         # so the limit can be passed by one call at most, never by several
-
     class Handler(BaseHTTPRequestHandler):
+        timeout = 120                        # a box that stops reading or sending can't hold a call open
+
         def log_message(self, format: str, *args: object) -> None:
             pass
 
@@ -177,33 +237,44 @@ def make_server(address: tuple[str, int], token: str, key: str, ledger: Ledger, 
             self.end_headers()
 
         def do_POST(self) -> None:
-            size = int(self.headers.get("content-length") or 0)
-            if size > MAX_BODY:
+            length = self.headers.get("content-length") or "0"
+            size = int(length) if length.isascii() and length.isdigit() and len(length) < 12 else -1
+            if not 0 <= size <= MAX_BODY:
                 self.close_connection = True
-                return self._fail(413, "the request is too large")
+                return self._fail(400, "the request's length is missing, wrong or over 32 MB")
             raw = self.rfile.read(size)
             if self.path not in PATHS:
                 return self._fail(404, "only Claude's messages address is available in the sealed box")
             bearer = (self.headers.get("authorization") or "").removeprefix("Bearer ")
             if token not in (self.headers.get("x-api-key"), bearer):
                 return self._fail(401, "wrong token")
+            if ledger.stopped:
+                return self._fail(403, f"stopped: {ledger.stopped}")
             why, data = refusal(raw)
             if why:
-                ledger.report({"refused": why})
+                ledger.refuse(why)
                 return self._fail(400, why)
             if data.get("temperature") == 1:            # the default, which newer models reject when it is spelled out
                 del data["temperature"]
-                raw = json.dumps(data).encode()
-            with one_at_a_time:
+            with ledger.turn:
                 if ledger.stopped:
                     return self._fail(403, f"stopped: {ledger.stopped}")
-                self._pass_on(raw, data["model"])
+                # Written out again from what was checked, so Claude can't read the original in some other way.
+                self._pass_on(json.dumps(data).encode(), data["model"], data["max_tokens"])
 
-        def _pass_on(self, raw: bytes, model: str) -> None:
+        def _pass_on(self, raw: bytes, model: str, max_tokens: int) -> None:
             headers = {k: v for k in FORWARDED if (v := self.headers.get(k))}
+            betas = [b.strip() for b in (self.headers.get("anthropic-beta") or "").split(",")]
+            if known := ",".join(b for b in betas if b.startswith(BETAS)):
+                headers["anthropic-beta"] = known
+            ledger.open(model, len(raw), max_tokens)
             try:
                 up = send(self.path, raw, {**headers, "x-api-key": key})
-            except OSError as e:
+            except NotSent as e:
+                ledger.not_billed()
+                return self._fail(502, f"Claude couldn't be reached: {e}")
+            except (OSError, http.client.HTTPException) as e:
+                ledger.charge(model, None)              # it may have arrived, so it can't be called free
                 return self._fail(502, f"Claude couldn't be reached: {type(e).__name__}")
             meter = Meter(up.kind)
             self.close_connection = True
@@ -219,6 +290,8 @@ def make_server(address: tuple[str, int], token: str, key: str, ledger: Ledger, 
                 up.body.close()
             if up.status == 200:
                 ledger.charge(model, meter.usage())
+            else:
+                ledger.not_billed()
 
         def _write(self, chunk: bytes | None, up: Upstream) -> bool:
             try:
@@ -234,8 +307,13 @@ def make_server(address: tuple[str, int], token: str, key: str, ledger: Ledger, 
             except OSError:
                 return False
 
-    server = ThreadingHTTPServer(address, Handler)
-    server.daemon_threads = True
+    class Server(ThreadingHTTPServer):
+        daemon_threads = True
+
+        def handle_error(self, request: object, client_address: object) -> None:
+            pass                             # a dropped connection; nobody reads what would be printed here
+
+    server = Server(address, Handler)
     return server
 
 
@@ -275,11 +353,12 @@ def main() -> None:
             print(json.dumps(event), flush=True)
 
     send = replay if config.get("replay") else send_to_claude
-    server = make_server(("0.0.0.0", PORT), config["token"], config.get("key", ""),
-                         Ledger(float(config["limit_usd"]), report), send)
+    ledger = Ledger(float(config["limit_usd"]), report)
+    server = make_server(("0.0.0.0", PORT), config["token"], config.get("key", ""), ledger, send)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     report({"ready": True})
     sys.stdin.read()                                        # returns when skillcheck lets go, or is gone
+    ledger.turn.acquire(timeout=LAST_CALL_WAIT)             # kept, so no other call starts
 
 
 if __name__ == "__main__":

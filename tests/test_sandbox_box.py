@@ -10,7 +10,6 @@ import threading
 import time
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from unittest import mock
 
 from skillcheck.runner import ProcResult
@@ -25,15 +24,47 @@ def reply(**extra) -> str:
     return json.dumps({"rc": 0, "timed_out": False, "outputs": outputs, **extra}) + "\n"
 
 
+def account(calls: int, spent: float, unsettled: float = 0.0, stopped: str = "") -> dict:
+    return {"calls": calls, "spent_usd": spent, "unsettled_usd": unsettled, "stopped": stopped}
+
+
+class FakeRelay:
+    """Prints what it is told to, then stays up until its stdin closes, as the real one does. `last` is printed on
+    the way out, and `dies` makes it end by itself."""
+
+    def __init__(self, says: list[dict], last: list[dict], dies: bool) -> None:
+        self.closed, self.heard, relay = threading.Event(), b"", self
+
+        class Stdin(io.BytesIO):
+            def close(self) -> None:
+                relay.heard = relay.heard or self.getvalue()
+                relay.closed.set()
+                super().close()
+
+        self.stdin = Stdin()
+        self.stdout = self._lines(says, last, dies)
+
+    def _lines(self, says, last, dies):
+        yield from (json.dumps(e).encode() + b"\n" for e in says)
+        if not dies:
+            self.closed.wait(10)
+            yield from (json.dumps(e).encode() + b"\n" for e in last)
+
+    def wait(self, timeout=None):
+        return 0
+
+
 class BoxTest(unittest.TestCase):
     """Replaces Docker with a recorder. `relay_says` is what the relay prints; `work` is what the work run returns."""
 
     def setUp(self):
         self.commands: list[list[str]] = []
-        self.relay_stdin = io.BytesIO()
-        self.relay_says = [{"ready": True}, {"calls": 1, "spent_usd": 0.02, "stopped": ""}]
+        self.relay_says = [{"ready": True}, account(1, 0.02)]
+        self.relay_last: list[dict] = []
+        self.relay_dies = False
         self.work = ProcResult(0, reply(), "log", 1.0)
         self.fail_on = ""
+        self.docker_version = "29.10.1 linux"
         self.work_input = ""
         self.work_options: dict = {}
         for name, fake in (("run", self._run), ("stream", self._stream), ("conversation", self._conversation),
@@ -44,6 +75,8 @@ class BoxTest(unittest.TestCase):
 
     def _run(self, cmd, timeout=0):
         self.commands.append(cmd)
+        if cmd[1] == "version":
+            return ProcResult(0, self.docker_version, "", 0.0)
         failed = self.fail_on and self.fail_on in " ".join(cmd)
         return ProcResult(1 if failed else 0, "", "boom" if failed else "", 0.0)
 
@@ -57,8 +90,11 @@ class BoxTest(unittest.TestCase):
     @contextlib.contextmanager
     def _conversation(self, cmd):
         self.commands.append(cmd)
-        lines = [json.dumps(e).encode() + b"\n" for e in self.relay_says]
-        yield SimpleNamespace(stdin=self.relay_stdin, stdout=iter(lines))
+        self.relay = FakeRelay(self.relay_says, self.relay_last, self.relay_dies)
+        try:
+            yield self.relay
+        finally:
+            self.relay.closed.set()
 
     def go(self, **options):
         return box.run_job(JOB, **{"key": KEY, "limit_usd": 2.0, **options})
@@ -106,14 +142,14 @@ class BoxTest(unittest.TestCase):
 
     def test_the_key_reaches_only_the_relay_and_only_through_its_stdin(self):
         self.go()
-        self.assertEqual(json.loads(self.relay_stdin.getvalue())["key"], KEY)
+        self.assertEqual(json.loads(self.relay.heard)["key"], KEY)
         self.assertNotIn(KEY, json.dumps(self.commands))
         self.assertNotIn(KEY, self.work_input)
 
     def test_a_practice_run_needs_no_key_and_its_relay_has_no_internet(self):
         self.go(key="", practice=True)
         self.assertFalse([c for c in self.commands if c[1:3] == ["network", "connect"]])
-        self.assertTrue(json.loads(self.relay_stdin.getvalue())["replay"])
+        self.assertTrue(json.loads(self.relay.heard)["replay"])
         with self.assertRaisesRegex(box.BoxError, "key"):
             self.go(key="")
 
@@ -124,10 +160,12 @@ class BoxTest(unittest.TestCase):
             "tool crashed": {"work": ProcResult(125, "", "no such image", 0.1)},
             "not our answer": {"work": ProcResult(0, "hello\n", "", 0.1)},
             "silent": {"work": ProcResult(-1, "", "", 0.1, stalled=True)},
+            "an answer from a run that was killed": {"work": ProcResult(-1, reply(), "", 0.1, timed_out=True)},
+            "an answer from a starter that crashed": {"work": ProcResult(137, reply(), "", 0.1)},
         }
         for name, change in cases.items():
             with self.subTest(name):
-                self.commands, self.relay_stdin = [], io.BytesIO()
+                self.commands = []
                 with mock.patch.multiple(self, **change), self.assertRaises(box.BoxError):
                     self.go()
                 self.assert_nothing_left()
@@ -157,15 +195,50 @@ class BoxTest(unittest.TestCase):
         self.assertIn("spending limit", result.stopped)
         self.assertEqual((result.rc, result.files), (-1, {}))
 
+    def test_a_call_still_running_when_the_run_ends_is_on_the_bill(self):
+        self.relay_last = [account(2, 0.05, unsettled=0.6)]
+        result = self.go()
+        self.assertEqual((result.calls, result.spent_usd, result.unsettled_usd), (2, 0.05, 0.6))
+
+    def test_a_cancelled_or_failed_run_still_says_what_it_cost(self):
+        self.work = ProcResult(1, "", "crashed", 0.1)
+        self.relay_last = [account(2, 0.05, unsettled=0.6)]
+        with self.assertRaisesRegex(box.BoxError, r"\$0\.05.*up to \$0\.60"):
+            self.go()
+
+    def test_a_relay_that_dies_stops_the_run_since_spending_is_no_longer_watched(self):
+        self.relay_dies = True
+
+        def work(over):
+            self.assertTrue(over.wait(5))
+            return ProcResult(-1, "", "", 0.1, cancelled=True)
+
+        self.work = work
+        self.assertIn("relay", self.go().stopped)
+
+    def test_a_flood_of_refusals_is_not_all_kept(self):
+        self.relay_says = [{"ready": True}, *({"refused": "x"} for _ in range(5000))]
+        self.assertLessEqual(len(self.go().refused), 50)
+
+    def test_docker_too_old_to_seal_the_network_is_refused(self):
+        # Older versions leave the private network an address on this machine, and may ignore the switch silently.
+        for version, fine in (("27.5.1 linux", False), ("28.0.0 linux", True), ("29.1.0 windows", False), ("", False)):
+            with self.subTest(version):
+                self.docker_version, self.commands = version, []
+                self.assertEqual(box.available()[0], fine)
+                if not fine:
+                    with self.assertRaises(box.BoxError):
+                        self.go()
+                    self.assertFalse([c for c in self.commands if c[1] in ("run", "create", "network")])
+
     def test_only_results_that_were_asked_for_come_back(self):
         good = base64.b64encode(b"x").decode()
         for outputs in ({"../../evil.exe": good}, {"results.json": "not base64!"}, {"results.json": 7}, "text", None):
             with self.subTest(outputs):
                 self.work = ProcResult(0, reply(outputs=outputs), "", 0.1)
-                self.relay_stdin = io.BytesIO()
                 self.assertEqual(self.go().files, {})
         with mock.patch.object(box, "MAX_FILE", 3):
-            self.work, self.relay_stdin = ProcResult(0, reply(), "", 0.1), io.BytesIO()
+            self.work = ProcResult(0, reply(), "", 0.1)
             self.assertEqual(self.go().files, {})
 
     def test_the_amount_a_run_may_print_is_limited(self):

@@ -25,9 +25,11 @@ LABEL = "skillcheck.box=1"
 MAX_INPUT = 32 * 1024 * 1024
 MAX_FILE = 8 * 1024 * 1024
 MAX_PRINTED = 64 * 1024 * 1024
+MAX_REFUSED = 50
+OLDEST_DOCKER = 28                           # the first that can give a private network no address on this machine
 
 # What both containers give up. /tmp is memory, not disk, so a run can't fill this machine's drive.
-LOCKED = ["--rm", "-i", "--init", "--pull", "never", "--label", LABEL, "--read-only", "--cap-drop", "ALL",
+LOCKED = ["--rm", "-i", "--pull", "never", "--label", LABEL, "--read-only", "--cap-drop", "ALL",
           "--security-opt", "no-new-privileges", "--user", "10001:10001", "--pids-limit", "512",
           "--log-driver", "none"]
 
@@ -53,6 +55,7 @@ class BoxResult:
     log: str
     duration: float
     spent_usd: float = 0.0
+    unsettled_usd: float = 0.0               # the most that calls cut off in the middle may have cost on top
     calls: int = 0
     stopped: str = ""                        # why the relay ended the run early, if it did
     refused: list[str] = field(default_factory=list)
@@ -62,9 +65,17 @@ class BoxResult:
 class _Meter:
     """The relay's own running account, kept on this side of the wall."""
     spent_usd: float = 0.0
+    unsettled_usd: float = 0.0
     calls: int = 0
     stopped: str = ""
     refused: list[str] = field(default_factory=list)
+    finished: bool = False                   # the run is over, so the relay is meant to stop
+
+    def bill(self) -> str:
+        if not self.calls and not self.unsettled_usd:
+            return ""
+        rest = f", and up to ${self.unsettled_usd:.2f} for a call that was cut off" if self.unsettled_usd else ""
+        return f" (it cost ${self.spent_usd:.2f}{rest})"
 
 
 def image_tag() -> str:
@@ -87,8 +98,13 @@ def available() -> tuple[bool, str]:
         docker = _docker()
     except BoxError as e:
         return False, str(e)
-    if run([docker, "info", "--format", "{{.OSType}}"], timeout=20).stdout.strip() != "linux":
-        return False, "Docker isn't running"
+    version, _, system = run([docker, "version", "--format", "{{.Server.Version}} {{.Server.Os}}"],
+                             timeout=20).stdout.strip().partition(" ")
+    if system != "linux":
+        return False, "Docker isn't running" if not system else "Docker is set to Windows containers, not Linux"
+    major = version.split(".")[0]
+    if not major.isdigit() or int(major) < OLDEST_DOCKER:
+        return False, f"Docker {version} can't seal the box: version {OLDEST_DOCKER} or newer is needed"
     if run([docker, "image", "inspect", "--format", "ok", image_tag()], timeout=20).rc:
         return False, "The sealed box isn't built yet: build it in Settings"
     return True, ""
@@ -143,21 +159,24 @@ def run_job(job: BoxJob, *, key: str, limit_usd: float, cancel: threading.Event 
     `practice` answers from a script instead of Claude: free, and needs no key."""
     if not key and not practice:
         raise BoxError("An Anthropic API key is needed")
+    ready, why = available()
+    if not ready:
+        raise BoxError(why)
     docker, name, token = _docker(), f"skillcheck-{secrets.token_hex(6)}", secrets.token_urlsafe(32)
     over = threading.Event()                 # set when the person cancels or the relay stops the run
     with _network(docker, name), _relay(docker, name, token, key, limit_usd, practice, over, on_call) as meter:
         with _linked(cancel, over):
             res = _work(docker, name, token, job, over)
     if cancel is not None and cancel.is_set():
-        raise BoxError("Cancelled")
+        raise BoxError(f"Cancelled{meter.bill()}")
     reply = _reply(res)
     if reply is None and not meter.stopped:
         why = "it ran out of time" if res.timed_out else "it went silent" if res.stalled else short_err(res)
-        raise BoxError(f"The run in the sealed box failed: {why}")
+        raise BoxError(f"The run in the sealed box failed: {why}{meter.bill()}")
     reply = reply or {}
     return BoxResult(rc=reply.get("rc", -1), files=_results(reply, job.outputs), log=res.stderr,
-                     duration=res.duration, spent_usd=meter.spent_usd, calls=meter.calls, stopped=meter.stopped,
-                     refused=meter.refused)
+                     duration=res.duration, spent_usd=meter.spent_usd, unsettled_usd=meter.unsettled_usd,
+                     calls=meter.calls, stopped=meter.stopped, refused=meter.refused)
 
 
 @contextmanager
@@ -188,7 +207,8 @@ def _relay(docker: str, name: str, token: str, key: str, limit_usd: float, pract
         meter, ready = _Meter(), queue.Queue[bool]()
         config = {"token": token, "key": key, "limit_usd": limit_usd, "replay": practice}
         with conversation([docker, "start", "--attach", "--interactive", box]) as child:
-            threading.Thread(target=_listen, args=(child, meter, ready, over, on_call), daemon=True).start()
+            listener = threading.Thread(target=_listen, args=(child, meter, ready, over, on_call), daemon=True)
+            listener.start()
             assert child.stdin is not None
             child.stdin.write(json.dumps(config).encode() + b"\n")
             child.stdin.flush()
@@ -198,7 +218,13 @@ def _relay(docker: str, name: str, token: str, key: str, limit_usd: float, pract
                 started = False
             if not started:
                 raise BoxError("The relay didn't start")
-            yield meter
+            try:
+                yield meter
+            finally:
+                # Letting go of its stdin asks the relay to finish the call it is on and give the final account.
+                meter.finished = True
+                child.stdin.close()
+                listener.join(45)
     finally:
         run([docker, "rm", "--force", box], timeout=60)
 
@@ -212,16 +238,21 @@ def _listen(child: subprocess.Popen, meter: _Meter, ready: queue.Queue, over: th
             if event.get("ready"):
                 ready.put(True)
             elif "refused" in event:
-                meter.refused.append(event["refused"])
+                if len(meter.refused) < MAX_REFUSED:
+                    meter.refused.append(event["refused"])
             else:
+                heard = meter.calls
                 meter.calls, meter.spent_usd = event["calls"], event["spent_usd"]
-                meter.stopped = event["stopped"]
+                meter.unsettled_usd, meter.stopped = event["unsettled_usd"], event["stopped"]
                 if meter.stopped:
                     over.set()
-                if on_call:
+                if on_call and meter.calls > heard:
                     on_call(meter.calls, meter.spent_usd)
     except (ValueError, OSError):
-        pass                                 # the pipe was closed, or the relay crashed: no ready, or no more calls
+        pass                                 # the pipe was closed, or the relay crashed
+    if not meter.finished and not meter.stopped:
+        meter.stopped = "the relay ended by itself, so spending was no longer watched"
+        over.set()
     ready.put(False)
 
 
@@ -262,9 +293,11 @@ def _work(docker: str, name: str, token: str, job: BoxJob, over: threading.Event
 
 
 def _reply(res: ProcResult) -> dict | None:
-    lines = res.stdout.strip().splitlines()
+    """The starter script's answer. One from a run that was killed or crashed isn't an answer, whatever it says."""
+    if res.rc:
+        return None
     try:
-        reply = json.loads(lines[-1]) if lines else None
+        reply = json.loads(res.stdout.rstrip().rsplit("\n", 1)[-1])
     except ValueError:
         return None
     return reply if isinstance(reply, dict) and isinstance(reply.get("rc"), int) else None

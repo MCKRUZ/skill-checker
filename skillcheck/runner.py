@@ -382,7 +382,7 @@ def stream(cmd: list[str], *, input_text: str = "", timeout: int = 900, cwd: str
            max_output: int | None = None) -> ProcResult:
     """Run a long child process: write `input_text` to its stdin, hand each stdout line to `on_line` as it
     arrives, and kill the whole process tree on timeout, when `cancel` is set, when it prints nothing on stdout or
-    stderr for `stall_timeout` seconds, or when it has printed more than `max_output` characters."""
+    stderr for `stall_timeout` seconds, or when what it printed would take more than `max_output` to keep."""
     start = time.time()
     cmd, full_env = _prepare(cmd, env, shims)
     refusal = _refusal(cmd)
@@ -409,7 +409,8 @@ def _follow(p: subprocess.Popen, start: float, input_text: str, timeout: int, ca
     out: list[str] = []
     err: list[str] = []
     heard = [time.time()]        # when the child last printed anything
-    printed = [0, 0]             # characters on stdout and stderr
+    printed = [0, 0]             # what keeping stdout and stderr takes: characters, and a cost for each line
+    flooded = threading.Event()
     # With a limit, a line is read in pieces, since one endless line would otherwise be held whole.
     piece = -1 if max_output is None else 65536
 
@@ -420,24 +421,32 @@ def _follow(p: subprocess.Popen, start: float, input_text: str, timeout: int, ca
         except OSError:
             pass  # the child exited before reading its input; its exit code says why
 
+    def too_much(which: int, line: str) -> bool:
+        """Counts a line, and says whether to stop reading. An empty line still takes about 60 bytes to keep."""
+        heard[0] = time.time()
+        printed[which] += len(line) + 60
+        if max_output is not None and sum(printed) > max_output:
+            flooded.set()
+        return flooded.is_set()
+
     def read_out() -> None:
         while line := pout.readline(piece):
-            heard[0] = time.time()
-            printed[0] += len(line)
+            if too_much(0, line):
+                return
             out.append(line)
             if on_line:
                 on_line(line.rstrip("\r\n"))
 
     def read_err() -> None:
         while line := perr.readline(piece):
-            heard[0] = time.time()
-            printed[1] += len(line)
+            if too_much(1, line):
+                return
             err.append(line)
 
     threads = [threading.Thread(target=f, daemon=True) for f in (feed, read_out, read_err)]
     for t in threads:
         t.start()
-    timed_out = cancelled = stalled = flooded = False
+    timed_out = cancelled = stalled = False
     while p.poll() is None:
         if cancel is not None and cancel.wait(0.25):
             cancelled = True
@@ -447,9 +456,7 @@ def _follow(p: subprocess.Popen, start: float, input_text: str, timeout: int, ca
             timed_out = True
         elif stall_timeout is not None and time.time() - heard[0] > stall_timeout:
             stalled = True
-        elif max_output is not None and sum(printed) > max_output:
-            flooded = True
-        if cancelled or timed_out or stalled or flooded:
+        if cancelled or timed_out or stalled or flooded.is_set():
             _kill_tree(p)
             break
     for t in threads:
@@ -458,8 +465,8 @@ def _follow(p: subprocess.Popen, start: float, input_text: str, timeout: int, ca
         f.close()
     stderr = "".join(err) + (f"\ntimed out after {timeout}s" if timed_out else "")
     stderr += f"\nno output for {stall_timeout:g}s" if stalled and stall_timeout is not None else ""
-    stderr += f"\nstopped after printing over {max_output} characters" if flooded else ""
-    rc = -1 if timed_out or cancelled or stalled or flooded else p.returncode
+    stderr += "\nstopped after printing too much" if flooded.is_set() else ""
+    rc = -1 if timed_out or cancelled or stalled or flooded.is_set() else p.returncode
     return ProcResult(rc, "".join(out), stderr, time.time() - start, timed_out=timed_out, cancelled=cancelled,
                       stalled=stalled)
 
