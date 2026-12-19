@@ -220,6 +220,12 @@ class BoxTest(unittest.TestCase):
         self.relay_says = [{"ready": True}, *({"refused": "x"} for _ in range(5000))]
         self.assertLessEqual(len(self.go().refused), 50)
 
+    def test_the_count_of_requests_that_carried_the_skill_comes_from_the_relay_not_the_box(self):
+        self.relay_says = [{"ready": True}, {**account(4, 0.02), "watched": 2}]
+        result = self.go(watch="Base directory for this skill: /tmp/work/skills/x")
+        self.assertEqual(result.watched, 2)
+        self.assertEqual(json.loads(self.relay.heard)["watch"], "Base directory for this skill: /tmp/work/skills/x")
+
     def test_docker_too_old_to_seal_the_network_is_refused(self):
         # Older versions leave the private network an address on this machine, and may ignore the switch silently.
         for version, fine in (("27.5.1 linux", False), ("28.0.0 linux", True), ("29.1.0 windows", False), ("", False)):

@@ -59,6 +59,7 @@ class BoxResult:
     calls: int = 0
     stopped: str = ""                        # why the relay ended the run early, if it did
     refused: list[str] = field(default_factory=list)
+    watched: int = 0                         # requests that carried the `watch` text, counted outside the box
 
 
 @dataclass
@@ -67,6 +68,7 @@ class _Meter:
     spent_usd: float = 0.0
     unsettled_usd: float = 0.0
     calls: int = 0
+    watched: int = 0
     stopped: str = ""
     refused: list[str] = field(default_factory=list)
     finished: bool = False                   # the run is over, so the relay is meant to stop
@@ -154,8 +156,10 @@ def folder_files(folder: Path, prefix: str) -> dict[str, bytes]:
 
 
 def run_job(job: BoxJob, *, key: str, limit_usd: float, cancel: threading.Event | None = None,
-            on_call: Callable[[int, float], None] | None = None, practice: bool = False) -> BoxResult:
+            on_call: Callable[[int, float], None] | None = None, practice: bool = False,
+            watch: str = "") -> BoxResult:
     """Run one job in the box. `on_call` hears the number of AI calls and the dollars spent after each one.
+    `watch` is text to look for: the result says how many AI calls carried it.
     `practice` answers from a script instead of Claude: free, and needs no key."""
     if not key and not practice:
         raise BoxError("An Anthropic API key is needed")
@@ -164,7 +168,7 @@ def run_job(job: BoxJob, *, key: str, limit_usd: float, cancel: threading.Event 
         raise BoxError(why)
     docker, name, token = _docker(), f"skillcheck-{secrets.token_hex(6)}", secrets.token_urlsafe(32)
     over = threading.Event()                 # set when the person cancels or the relay stops the run
-    with _network(docker, name), _relay(docker, name, token, key, limit_usd, practice, over, on_call) as meter:
+    with _network(docker, name), _relay(docker, name, token, key, limit_usd, practice, watch, over, on_call) as meter:
         with _linked(cancel, over):
             res = _work(docker, name, token, job, over)
     if cancel is not None and cancel.is_set():
@@ -176,7 +180,8 @@ def run_job(job: BoxJob, *, key: str, limit_usd: float, cancel: threading.Event 
     reply = reply or {}
     return BoxResult(rc=reply.get("rc", -1), files=_results(reply, job.outputs), log=res.stderr,
                      duration=res.duration, spent_usd=meter.spent_usd, unsettled_usd=meter.unsettled_usd,
-                     calls=meter.calls, stopped=meter.stopped, refused=meter.refused)
+                     calls=meter.calls, stopped=meter.stopped, refused=meter.refused,
+                     watched=meter.watched)
 
 
 @contextmanager
@@ -194,7 +199,7 @@ def _network(docker: str, name: str) -> Iterator[None]:
 
 @contextmanager
 def _relay(docker: str, name: str, token: str, key: str, limit_usd: float, practice: bool,
-           over: threading.Event, on_call: Callable[[int, float], None] | None) -> Iterator[_Meter]:
+           watch: str, over: threading.Event, on_call: Callable[[int, float], None] | None) -> Iterator[_Meter]:
     box = f"{name}-relay"
     made = run([docker, "create", *LOCKED, "--name", box, "--network", name, "--network-alias", "relay",
                 "--cpus", "1", "--memory", "512m", "--entrypoint", "python", image_tag(), "/box/relay.py"], timeout=60)
@@ -205,7 +210,7 @@ def _relay(docker: str, name: str, token: str, key: str, limit_usd: float, pract
         if made.rc:
             raise BoxError(f"Docker couldn't start the relay: {short_err(made)}")
         meter, ready = _Meter(), queue.Queue[bool]()
-        config = {"token": token, "key": key, "limit_usd": limit_usd, "replay": practice}
+        config = {"token": token, "key": key, "limit_usd": limit_usd, "replay": practice, "watch": watch}
         with conversation([docker, "start", "--attach", "--interactive", box]) as child:
             listener = threading.Thread(target=_listen, args=(child, meter, ready, over, on_call), daemon=True)
             listener.start()
@@ -244,6 +249,7 @@ def _listen(child: subprocess.Popen, meter: _Meter, ready: queue.Queue, over: th
                 heard = meter.calls
                 meter.calls, meter.spent_usd = event["calls"], event["spent_usd"]
                 meter.unsettled_usd, meter.stopped = event["unsettled_usd"], event["stopped"]
+                meter.watched = event.get("watched", 0)
                 if meter.stopped:
                     over.set()
                 if on_call and meter.calls > heard:

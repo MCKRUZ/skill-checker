@@ -72,13 +72,15 @@ class Ledger:
     def __init__(self, limit: float, report: Callable[[dict], None]) -> None:
         self.limit, self._report = limit, report
         self.spent, self.unsettled, self.calls, self.stopped = 0.0, 0.0, 0, ""
+        self.watched = 0                     # requests that carried the text the run was told to look for
         self.turn = threading.Lock()
         self._refusals = 0
         self._refusing = threading.Lock()
 
     def _tell(self) -> None:
         self._report({"calls": self.calls, "spent_usd": round(self.spent, 6),
-                      "unsettled_usd": round(self.unsettled, 6), "stopped": self.stopped})
+                      "unsettled_usd": round(self.unsettled, 6), "stopped": self.stopped,
+                      "watched": self.watched})
 
     def open(self, model: str, size: int, max_tokens: int) -> None:
         self.unsettled = worst_cost(model, size, max_tokens)
@@ -214,7 +216,8 @@ def send_to_claude(path: str, data: bytes, headers: dict) -> Upstream:
     return Upstream(reply.status, reply.getheader("content-type", ""), reply)
 
 
-def make_server(address: tuple[str, int], token: str, key: str, ledger: Ledger, send: Sender) -> ThreadingHTTPServer:
+def make_server(address: tuple[str, int], token: str, key: str, ledger: Ledger, send: Sender,
+                watch: str = "") -> ThreadingHTTPServer:
     class Handler(BaseHTTPRequestHandler):
         timeout = 120                        # a box that stops reading or sending can't hold a call open
 
@@ -260,7 +263,9 @@ def make_server(address: tuple[str, int], token: str, key: str, ledger: Ledger, 
                 if ledger.stopped:
                     return self._fail(403, f"stopped: {ledger.stopped}")
                 # Written out again from what was checked, so Claude can't read the original in some other way.
-                self._pass_on(json.dumps(data).encode(), data["model"], data["max_tokens"])
+                checked = json.dumps(data)
+                ledger.watched += bool(watch) and json.dumps(watch)[1:-1] in checked
+                self._pass_on(checked.encode(), data["model"], data["max_tokens"])
 
         def _pass_on(self, raw: bytes, model: str, max_tokens: int) -> None:
             headers = {k: v for k in FORWARDED if (v := self.headers.get(k))}
@@ -317,6 +322,17 @@ def make_server(address: tuple[str, int], token: str, key: str, ledger: Ledger, 
     return server
 
 
+def _line(asked: str) -> str:
+    """What the script says to each part SkillOpt plays: the one who proposes a rule, the judge, and the worker, who
+    does better once the rule is in the skill."""
+    if "You are SkillOpt's optimizer" in asked:
+        return json.dumps([{"op": "add", "content": "PRACTICE LESSON", "rationale": "practice"}])
+    learned = "PRACTICE LESSON" in asked
+    if "Score how well the response satisfies the rubric" in asked:
+        return json.dumps({"score": 1 if learned else 0.2, "reason": "practice"})
+    return "PRACTICE LESSON LEARNED" if learned else "PRACTICE ANSWER"
+
+
 def replay(_path: str, raw: bytes, _headers: dict) -> Upstream:
     """A scripted answer in place of Claude's, for the free practice run."""
     data = json.loads(raw)
@@ -325,8 +341,9 @@ def replay(_path: str, raw: bytes, _headers: dict) -> Upstream:
         block = {"type": "tool_use", "id": "toolu_practice", "name": grade, "input": {}}
         delta, stop = {"type": "input_json_delta", "partial_json": "{}"}, "tool_use"
     else:
-        block = {"type": "text", "text": "PRACTICE ANSWER"}
-        delta, stop = {"type": "text_delta", "text": "PRACTICE ANSWER"}, "end_turn"
+        line = _line(json.dumps(data["messages"]))
+        block = {"type": "text", "text": line}
+        delta, stop = {"type": "text_delta", "text": line}, "end_turn"
     message = {"id": "msg_practice", "type": "message", "role": "assistant", "model": data["model"],
                "stop_sequence": None, "usage": {"input_tokens": 10, "output_tokens": 5}}
     if not data.get("stream"):
@@ -354,7 +371,8 @@ def main() -> None:
 
     send = replay if config.get("replay") else send_to_claude
     ledger = Ledger(float(config["limit_usd"]), report)
-    server = make_server(("0.0.0.0", PORT), config["token"], config.get("key", ""), ledger, send)
+    server = make_server(("0.0.0.0", PORT), config["token"], config.get("key", ""), ledger, send,
+                         config.get("watch", ""))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     report({"ready": True})
     sys.stdin.read()                                        # returns when skillcheck lets go, or is gone

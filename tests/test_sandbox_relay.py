@@ -44,10 +44,10 @@ class FakeClaude:
 
 
 class RelayTest(unittest.TestCase):
-    def start(self, claude: FakeClaude, limit: float = 1.0) -> relay.Ledger:
+    def start(self, claude: FakeClaude, limit: float = 1.0, watch: str = "") -> relay.Ledger:
         self.events: list[dict] = []
         ledger = relay.Ledger(limit, self.events.append)
-        server = relay.make_server(("127.0.0.1", 0), TOKEN, KEY, ledger, claude)
+        server = relay.make_server(("127.0.0.1", 0), TOKEN, KEY, ledger, claude, watch)
         threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
@@ -227,6 +227,19 @@ class RelayTest(unittest.TestCase):
                           .encode())
                 self.assertIn(b" 400 ", s.recv(200))
 
+    def test_requests_that_carry_the_skill_are_counted_so_a_score_without_it_is_never_believed(self):
+        self.start(FakeClaude(streamed(10, 5)), watch="Base directory for this skill: /tmp/work/skills/x")
+        self.post(body())
+        self.assertEqual(self.events[-1]["watched"], 0)
+        self.post(body(system=[{"type": "text", "text": "Hi\nBase directory for this skill: /tmp/work/skills/x\n"}]))
+        self.post(body())
+        self.assertEqual((self.events[-1]["calls"], self.events[-1]["watched"]), (3, 1))
+
+    def test_nothing_is_counted_when_nothing_is_watched_for(self):
+        self.start(FakeClaude(streamed(10, 5)))
+        self.post(body())
+        self.assertEqual(self.events[-1]["watched"], 0)
+
     def test_a_tool_the_box_runs_itself_is_allowed(self):
         claude = FakeClaude(streamed(1, 1))
         self.start(claude)
@@ -265,3 +278,17 @@ class ReplayTest(unittest.TestCase):
         self.assertEqual((first["stop_reason"], first["content"][0]["name"]), ("tool_use", "set_waza_grade_pass"))
         after = [{"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t", "content": "ok"}]}]
         self.assertEqual(json.loads(self.ask(tools=tools, messages=after).body.read())["stop_reason"], "end_turn")
+
+    def say(self, prompt: str) -> str:
+        return json.loads(self.ask(messages=[{"role": "user", "content": prompt}]).body.read())["content"][0]["text"]
+
+    def test_skillopt_can_practise_a_whole_lesson(self):
+        """A weak answer, a poor grade, a proposed rule, a better answer and a good grade, all from the script."""
+        weak = self.say("Complete the following task. # Skill\nBe brief.")
+        poor = json.loads(self.say(f"Score how well the response satisfies the rubric, 0..1.\n# Response\n{weak}"))
+        edits = json.loads(self.say("You are SkillOpt's optimizer. The agent keeps failing."))
+        better = self.say(f"Complete the following task. # Skill\nBe brief.\n{edits[0]['content']}")
+        good = json.loads(self.say(f"Score how well the response satisfies the rubric, 0..1.\n# Response\n{better}"))
+        self.assertEqual(edits[0]["op"], "add")
+        self.assertLess(poor["score"], 0.5)
+        self.assertEqual(good["score"], 1)
