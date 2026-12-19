@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import io
 import sys
+import threading
 
 from ..runner import stop_all_children
+from ..sandbox import box
 from .api import Service
 from .protocol import Channel, Server
 
@@ -20,6 +22,7 @@ def main() -> int:
     service = Service(channel)
     server = Server(channel, service.handlers())
     channel.event("engine.ready", service.app_info({}))
+    threading.Thread(target=box.sweep, name="box-sweep", daemon=True).start()   # what a crash left in Docker
     server.serve(stdin)            # returns when the app closes our stdin
     for job in service.jobs.list():
         if job["status"] == "running":

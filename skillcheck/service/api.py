@@ -40,6 +40,7 @@ from .switch_api import SwitchApi
 from .table_export import save_csv
 from .toolsetup import install as install_tool, installable
 from .token_usage import TokenUsage
+from .trials import Trials
 from .usage import Usage
 from .workspace import Workspace, app_home
 
@@ -95,6 +96,7 @@ class Service:
         self.installs = Installs(self.store, self.workspace, self.checks, self.settings, self.home)
         self.pipelines = Pipelines(self.store, self.workspace, self.checks, self.improver, self.settings,
                                    self.installs)
+        self.trials = Trials(self.store, self.workspace, self.checks, self.settings, self.jobs, self._improve)
         user_home = claude_home or Path.home()
         self.reorg = Reorg(self.store, self.workspace, self.installs, user_home, self.home)
         self.packs = Packs(self.store, user_home, self.home)
@@ -186,6 +188,7 @@ class Service:
             "packs.put_back": self.packs_put_back,
             **self.switches.handlers(),
             **self.servers.handlers(),
+            **self.trials.handlers(),
             "usage.summary": lambda p: self.usage.summary(self._skill_rows()),
             "checks.start": self.checks_start,
             "checks.report": lambda p: self.checks.report(need(p, "check_id")),
@@ -409,18 +412,20 @@ class Service:
     # ------------------------------------------------------------------ make, improve, workflow
     def improve_start(self, p: dict) -> dict:
         version_id = p.get("version_id") or self.workspace.latest_version(need(p, "skill_id"))["id"]
+        self._free(self.workspace.version(version_id)["skill_id"])
+        return self._improve(version_id, self.improver.maker(p.get("maker") or None), p.get("recheck", True))
+
+    def _improve(self, version_id: str, maker: Maker, recheck: bool = True) -> dict:
         version = self.workspace.version(version_id)
         skill = self.workspace.skill(version["skill_id"])
-        maker_id = p.get("maker") or None
         self._free(skill["id"])
         self.improver.improvable(version_id)          # refuse now, not inside the job
-        self.improver.maker(maker_id)
 
         def work(job):
-            row = self.improver.improve(job, version_id, maker_id)
+            row = self.improver.improve_with(job, version_id, maker)
             if row.get("status") == "error":
                 raise ApiError(row.get("error") or "The maker failed")
-            if row.get("to_version_id") and p.get("recheck", True):
+            if row.get("to_version_id") and recheck:
                 self.checks.run(job, row["to_version_id"])
                 job.emit("skill.changed", {"skill_id": skill["id"]})
             return row

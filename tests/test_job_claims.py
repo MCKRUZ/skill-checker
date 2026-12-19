@@ -55,6 +55,9 @@ class JobClaimsTest(unittest.TestCase):
             "skills.remove": {"skill_id": self.skill_id},
             "installs.apply": {"skill_id": self.skill_id, "override": True},
             "installs.uninstall": {"install_id": self.fake_install()},
+            "trials.write_tasks": {"skill_id": self.skill_id},
+            "trials.score": {"version_id": self.service.workspace.latest_version(self.skill_id)["id"]},
+            "trials.improve": {"version_id": self.service.workspace.latest_version(self.skill_id)["id"]},
         }
         for method, params in calls.items():
             with self.subTest(method=method), self.assertRaises(ApiError) as ctx:

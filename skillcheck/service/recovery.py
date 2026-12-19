@@ -17,6 +17,8 @@ def recover(store: Store, workspace: Workspace) -> None:
         store.update("checks", row["id"], {"status": "interrupted", "finished_at": ts})
     for row in store.all("SELECT id FROM makes WHERE status = 'running'"):
         store.update("makes", row["id"], {"status": "error", "error": INTERRUPTED, "finished_at": ts})
+    for row in store.all("SELECT id FROM trials WHERE status = 'running'"):
+        store.update("trials", row["id"], {"status": "error", "error": INTERRUPTED, "finished_at": ts})
     for row in store.all("SELECT id FROM pipelines WHERE status = 'running'"):
         store.update("pipelines", row["id"], {"status": "cancelled", "finished_at": ts})
     placeholders = ",".join("?" * len(WORKING_STAGES))

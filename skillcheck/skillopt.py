@@ -17,7 +17,10 @@ from .skill_tasks import WORKER, SkillTasks, skillopt_files
 
 TRIES = 3                                    # matches sandbox/lesson.py
 MARGIN = 0.1                                 # of 1: how much better the exam must go; less is within what chance does
-_LEARNED = re.compile(r"\s*<!-- SKILLOPT-SLEEP:LEARNED START -->.*?<!-- SKILLOPT-SLEEP:LEARNED END -->\s*", re.DOTALL)
+MAX_RULES, MAX_RULE_CHARS = 30, 6000
+START, END = "<!-- SKILLOPT-SLEEP:LEARNED START -->", "<!-- SKILLOPT-SLEEP:LEARNED END -->"
+_LEARNED = re.compile(rf"\s*{START}(.*?){END}\s*", re.DOTALL)
+_HEADER = re.compile(r"\A---\n.*?\n---(?:\n|\Z)", re.DOTALL)
 
 
 @dataclass(frozen=True)
@@ -55,15 +58,43 @@ def improve(folder: Path, tasks: SkillTasks, *, key: str, limit_usd: float, canc
              f"{round(new * 100)} out of 100 and the old one {round(old * 100)}")
     if new - old < MARGIN:
         return Outcome(False, f"{score}. That isn't clearly better, so the skill is unchanged.", result.spent_usd)
-    proposal = result.files.get("proposal.md", b"").decode("utf-8", "replace").replace("\r\n", "\n")
-    if not _LEARNED.search(proposal) or _outside(proposal) != _outside(original.replace("\r\n", "\n")):
-        raise box.BoxError(f"SkillOpt's proposal changed more than its own section, so it was dropped{result.bill()}")
-    skill.write_bytes((proposal.replace("\n", "\r\n") if "\r\n" in original else proposal).encode())
+    ours = original.replace("\r\n", "\n")
+    try:
+        rules = _rules(result.files.get("proposal.md", b"").decode("utf-8", "replace").replace("\r\n", "\n"), ours)
+    except ValueError as e:
+        raise box.BoxError(f"SkillOpt's proposal was dropped: {e}{result.bill()}") from e
+    text = _with_rules(ours, rules)
+    skill.write_bytes((text.replace("\n", "\r\n") if "\r\n" in original else text).encode())
     return Outcome(True, f"{score}.", result.spent_usd)
 
 
-def _outside(text: str) -> str:
+def _rules(proposal: str, original: str) -> list[str]:
+    """The rules in SkillOpt's own section of its proposal. The file comes out of the box, so nothing else in it is
+    used, and it must otherwise be the original: what was scored has to be what gets written."""
+    section, header = _LEARNED.search(proposal), _HEADER.match(original)
+    if (proposal.count(START), proposal.count(END)) != (1, 1) or not section \
+            or not proposal[:section.start(1)].startswith(header.group() if header else "") \
+            or _without_rules(proposal) != _without_rules(original):
+        raise ValueError("it changed more than its own section")
+    rules: list[str] = []
+    for line in section.group(1).split("\n"):
+        if line.startswith("- "):
+            rules.append(line[2:].strip())
+        elif rules and line.startswith("  ") and line.strip():
+            rules[-1] += f" {line.strip()}"
+    if not rules or len(rules) > MAX_RULES or sum(map(len, rules)) > MAX_RULE_CHARS or "<!--" in "".join(rules):
+        raise ValueError("its rules were missing, too long or hid text")
+    return rules
+
+
+def _without_rules(text: str) -> str:
     return _LEARNED.sub("\n", text).strip()
+
+
+def _with_rules(original: str, rules: list[str]) -> str:
+    listed = "\n".join(f"- {rule}" for rule in rules)
+    return (f"{_LEARNED.sub(chr(10), original).rstrip()}\n\n{START}\n## Learned preferences & procedures\n\n"
+            f"_Added by SkillOpt. It may rewrite this section, and never the text outside it._\n\n{listed}\n{END}\n")
 
 
 def _read(result: box.BoxResult, tasks: SkillTasks) -> tuple[float, float] | None:

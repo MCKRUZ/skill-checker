@@ -45,6 +45,13 @@ CREATE TABLE IF NOT EXISTS makes (
     summary TEXT NOT NULL DEFAULT '', error TEXT NOT NULL DEFAULT '', cost_usd REAL, log_path TEXT NOT NULL DEFAULT '',
     started_at TEXT NOT NULL, finished_at TEXT
 );
+CREATE TABLE IF NOT EXISTS skill_tasks (
+    id TEXT PRIMARY KEY REFERENCES skills(id) ON DELETE CASCADE, tasks_json TEXT NOT NULL, written_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS trials (
+    id TEXT PRIMARY KEY, version_id TEXT NOT NULL REFERENCES versions(id) ON DELETE CASCADE, status TEXT NOT NULL,
+    result_json TEXT, error TEXT NOT NULL DEFAULT '', cost_usd REAL, started_at TEXT NOT NULL, finished_at TEXT
+);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS usage_events (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, at TEXT NOT NULL,
@@ -110,7 +117,7 @@ CREATE TABLE IF NOT EXISTS token_files (
 
 JSON_COLUMNS = {"origin_json", "scores_json", "reasons_json", "options_json", "policy_json", "steps_json",
                 "texts_json", "before_json", "after_json", "keys_json", "result_json", "items_json",
-                "names_json", "agents_json", "claude_json"}
+                "names_json", "agents_json", "claude_json", "tasks_json"}
 
 
 def now() -> str:

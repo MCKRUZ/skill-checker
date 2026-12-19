@@ -67,11 +67,13 @@ class Improver:
 
     # ------------------------------------------------------------------ improve
     def improve(self, job: Job, version_id: str, maker_id: str | None = None) -> dict:
+        return self.improve_with(job, version_id, self.maker(maker_id))
+
+    def improve_with(self, job: Job, version_id: str, maker: Maker) -> dict:
         """Runs in a job thread. Returns the make row; `to_version_id` is set when the maker changed the skill."""
         version = self.workspace.version(version_id)
         skill = self.workspace.skill(version["skill_id"])
         check = self.improvable(version_id)
-        maker = self.maker(maker_id)
         brief = improve_brief(skill["name"], self.checks.report(check["id"])["report"])
         workdir = self.workspace.scratch_copy(version, "improve")
         make_id = self._start_row(job, skill["id"], maker, "improve", version_id)

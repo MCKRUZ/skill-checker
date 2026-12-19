@@ -43,6 +43,9 @@ def _bill(calls: int, spent: float, unsettled: float) -> str:
     return f" (it cost ${spent:.2f}{rest})"
 
 
+NOT_BUILT = "The sealed box isn't built yet"
+
+
 class BoxError(Exception):
     """The run couldn't be done, in words for the person reading the report."""
 
@@ -119,7 +122,7 @@ def available() -> tuple[bool, str]:
     if not major.isdigit() or int(major) < OLDEST_DOCKER:
         return False, f"Docker {version} can't seal the box: version {OLDEST_DOCKER} or newer is needed"
     if run([docker, "image", "inspect", "--format", "ok", image_tag()], timeout=20).rc:
-        return False, "The sealed box isn't built yet: build it in Settings"
+        return False, NOT_BUILT
     return True, ""
 
 

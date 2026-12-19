@@ -1,0 +1,164 @@
+"""The Test tab: test tasks for a skill, waza's score for a version, and SkillOpt's improvements.
+
+Every command here is started by a person. waza is not a checker and SkillOpt is not in the list of makers, so no
+check, setting or workflow can start a paid run."""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any, Callable
+
+from .. import skillopt, waza
+from ..ai_keys import anthropic_key
+from ..sandbox import box
+from ..skill_tasks import SkillTasks, TasksNotWritten, write_tasks
+from .checks import Checks
+from .jobs import Job, Jobs
+from .makers import Maker, MakeRequest, MakeResult
+from .protocol import ApiError
+from .settings import Settings
+from .store import Store, new_id, now
+from .workspace import Workspace
+
+
+class SkillOptMaker(Maker):
+    """Made for one run by someone who pressed the button; never listed among the makers."""
+    id = "skillopt"
+    display = "SkillOpt"
+
+    def __init__(self, tasks: SkillTasks, key: str, limit_usd: float) -> None:
+        self.tasks, self.key, self.limit_usd = tasks, key, limit_usd
+
+    def make(self, req: MakeRequest) -> MakeResult:
+        try:
+            out = skillopt.improve(req.workdir, self.tasks, key=self.key, limit_usd=self.limit_usd, cancel=req.cancel,
+                                   step=req.progress)
+        except box.BoxError as e:
+            return MakeResult(False, error="Cancelled" if req.cancel.is_set() else str(e))
+        return MakeResult(True, summary=out.summary, cost_usd=out.cost_usd)
+
+
+class Trials:
+    def __init__(self, store: Store, workspace: Workspace, checks: Checks, settings: Settings, jobs: Jobs,
+                 improve: Callable[[str, Maker], dict]) -> None:
+        self.store = store
+        self.workspace = workspace
+        self.checks = checks
+        self.settings = settings
+        self.jobs = jobs
+        self._improve = improve
+
+    def handlers(self) -> dict[str, Callable[[dict], Any]]:
+        return {"trials.get": lambda p: self.get(_need(p, "skill_id")),
+                "trials.write_tasks": lambda p: self.write(_need(p, "skill_id")),
+                "trials.score": lambda p: self.score(_need(p, "version_id")),
+                "trials.improve": lambda p: self.improve(_need(p, "version_id")),
+                "box.status": lambda p: self.box_status(),
+                "box.build": lambda p: self.build()}
+
+    # ------------------------------------------------------------------ queries
+    def get(self, skill_id: str) -> dict:
+        row = self._row(skill_id)
+        runs = self.store.all("SELECT t.*, v.number AS version_number FROM trials t "
+                              "JOIN versions v ON v.id = t.version_id WHERE v.skill_id = ? "
+                              "ORDER BY t.started_at DESC, t.rowid DESC LIMIT 20", skill_id)
+        return {"tasks": {**row["tasks"], "written_at": row["written_at"]} if row else None, "runs": runs}
+
+    def _row(self, skill_id: str) -> dict | None:
+        return self.store.one("SELECT * FROM skill_tasks WHERE id = ?", skill_id)
+
+    def box_status(self) -> dict:
+        ready, why = box.available()
+        return {"ready": ready, "why": why, "can_build": why == box.NOT_BUILT}
+
+    # ------------------------------------------------------------------ who may be tested
+    def _passed(self, version_id: str) -> dict:
+        """The skill, if this version passed its check: the box is strong, but it isn't for skills known to be bad."""
+        skill = self.workspace.skill(self.workspace.version(version_id)["skill_id"])
+        if self.jobs.busy(skill["id"]):
+            raise ApiError("Another job is working on this skill. Wait for it to finish, or cancel it.")
+        check = self.checks.latest_for_version(version_id)
+        if not check or check["verdict"] != "PASS":
+            raise ApiError("Only a version that passed its check can be tested")
+        return skill
+
+    def _key(self) -> str:
+        key = anthropic_key()
+        if not key:
+            raise ApiError("This needs an Anthropic API key")
+        return key
+
+    def _ready(self, version_id: str) -> tuple[dict, SkillTasks, str]:
+        skill = self._passed(version_id)
+        row = self._row(skill["id"])
+        if not row:
+            raise ApiError("Write the test tasks first")
+        key = self._key()
+        ready, why = box.available()
+        if not ready:
+            raise ApiError(why)
+        return skill, SkillTasks.from_json(row["tasks"]), key
+
+    # ------------------------------------------------------------------ jobs
+    def write(self, skill_id: str) -> dict:
+        version = self.workspace.latest_version(skill_id)
+        skill, key = self._passed(version["id"]), self._key()
+
+        def work(job: Job) -> dict:
+            job.step("Claude is writing the test tasks")
+            try:
+                tasks = write_tasks(self.workspace.version_dir(version), skill["name"], key)
+            except TasksNotWritten as e:
+                raise ApiError(str(e)) from e
+            with self.store.transaction():
+                self.store.delete("skill_tasks", skill_id)
+                self.store.insert("skill_tasks", {"id": skill_id, "tasks": tasks.to_json(), "written_at": now()})
+            job.emit("skill.changed", {"skill_id": skill_id})
+            return {"cost_usd": tasks.cost_usd}
+
+        return self.jobs.start("write-tasks", f"Write test tasks for {skill['name']}", skill_id, work,
+                               claims=[skill_id]).view()
+
+    def score(self, version_id: str) -> dict:
+        skill, tasks, key = self._ready(version_id)
+        version = self.workspace.version(version_id)
+
+        def work(job: Job) -> dict:
+            run_id = new_id("tr")
+            self.store.insert("trials", {"id": run_id, "version_id": version_id, "status": "running",
+                                         "started_at": now()})
+            ended: dict[str, Any] = {"status": "error", "error": "It stopped unexpectedly"}
+            try:
+                result = waza.score(Path(self.workspace.version_dir(version)), skill["name"], tasks, key=key,
+                                    limit_usd=self.settings.get("box_limit_usd"), cancel=job.cancel, step=job.step)
+                ended = {"status": "done", "error": "", "result": result, "cost_usd": result["cost_usd"]}
+                return {"trial": run_id}
+            except box.BoxError as e:
+                ended = {"status": "cancelled" if job.cancelled() else "error", "error": str(e)}
+                raise ApiError(str(e)) from e
+            finally:
+                self.store.update("trials", run_id, {**ended, "finished_at": now()})
+                job.emit("skill.changed", {"skill_id": skill["id"]})
+
+        return self.jobs.start("score", f"Test {skill['name']} v{version['number']} with waza", skill["id"], work,
+                               claims=[skill["id"]]).view()
+
+    def improve(self, version_id: str) -> dict:
+        _skill, tasks, key = self._ready(version_id)
+        return self._improve(version_id, SkillOptMaker(tasks, key, self.settings.get("box_limit_usd")))
+
+    def build(self) -> dict:
+        def work(job: Job) -> None:
+            job.step("Building the sealed box")
+            try:
+                box.build(lambda line: job.step(line.strip()[:160]) if line.strip() else None, job.cancel)
+            except box.BoxError as e:
+                raise ApiError(str(e)) from e
+
+        return self.jobs.start("build-box", "Build the sealed box", "box", work, claims=["box"]).view()
+
+
+def _need(p: dict, key: str) -> str:
+    value = p.get(key)
+    if not isinstance(value, str) or not value:
+        raise ApiError(f"Missing {key}")
+    return value

@@ -22,12 +22,13 @@ DEFAULTS: dict[str, Any] = {
     "maker_model": "",            # empty = the claude CLI's own default
     "maker_timeout": 900,         # seconds a maker may run
     "maker_budget_usd": 1.0,      # spending cap per maker run (claude --max-budget-usd)
+    "box_limit_usd": 2.0,         # spending cap per waza or SkillOpt run
     "github_names": [],           # your GitHub accounts, for "made by you"; empty = git's user.name
 }
 
 BOOLS = {"llm", "live", "upload", "auto_improve", "auto_install"}
 INTS = {"workers": (1, 16), "timeout": (30, 3600), "max_improve_attempts": (0, 5), "maker_timeout": (60, 7200)}
-FLOATS = {"maker_budget_usd": (0.05, 25.0)}
+FLOATS = {"maker_budget_usd": (0.05, 25.0), "box_limit_usd": (0.05, 25.0)}
 
 
 class Settings:
