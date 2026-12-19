@@ -137,15 +137,16 @@ your Anthropic API key. No check, setting or workflow can start one.
   original on three tasks SkillOpt never saw, and the new version is then checked as usual.
 
 Both run in throwaway Docker containers. They get a copy of the skill, none of your folders, no internet and no API
-key. A second container passes requests to `api.anthropic.com` only, holds the key, and stops a run at the cost
-limit (Settings, $2 by default; the last call can go slightly over). You need Docker running Linux containers; the
+key. A second container passes requests to `api.anthropic.com` only, holds the key, and ends a run before any call that
+could pass the cost limit (Settings, $2 by default). You need Docker running Linux containers; the
 **Build the box** button makes the image, about 700 MB.
 
 Limits:
 
 * waza tests GitHub Copilot's agent with the skill's text added, not Claude Code. Treat the score as a hint. It never
   changes the verdict.
-* Skills that need the internet, your files or Windows programs can't be tested fairly, and the tab says so.
+* Skills that need the internet, your files, pictures or Windows programs can't be tested fairly. The tab says so
+  instead of showing a score.
 * SkillOpt judges written answers, so it suits writing skills better than skills that mostly run tools.
 * waza flatters a version SkillOpt made, because SkillOpt practised on some of the same tasks.
 * Only a version that passed its check can be tested. Containers share Docker's Linux system, and an escape is rare

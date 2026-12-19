@@ -87,14 +87,21 @@ describe('headline', () => {
   });
 });
 
+describe('a skill the box cannot test fairly', () => {
+  it('gets the reason instead of a score that would blame the skill', () => {
+    const h = headline(result({ with: 3, reading: 'worse', unfair: 'It needs the internet.' }));
+    expect(h.title).toBe("Can't be tested fairly");
+    expect(h.score).toBe('It needs the internet.');
+    expect(h.tone).toBe('plain');
+  });
+});
+
 describe('notes', () => {
   it('warns when a score flatters the skill or used other tasks', () => {
     expect(notes(run(), [version()], TASKS)).toEqual([]);
     expect(notes(run(), [version(undefined, 'skillopt')], TASKS)[0]).toContain('practised');
     const rewritten = { ...TASKS, written_at: '2026-12-18T12:00:00-05:00' };
     expect(notes(run(), [version()], rewritten)[0]).toContain('older test tasks');
-    const unfair = run({ result: result({ unfair: 'It needs the internet.' }) });
-    expect(notes(unfair, [version()], TASKS)[0]).toContain('It needs the internet.');
   });
 
   it('remembers the practice when another maker built on SkillOpt’s version', () => {

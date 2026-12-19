@@ -38,11 +38,15 @@ class FakeBox:
         self.files, self.result, self.jobs = files, result, []
         self.rehearsal: dict = {}
 
-    def __call__(self, job, *, key="", limit_usd=0.0, practice=False, watch="", cancel=None, on_call=None):
-        self.jobs.append({"job": job, "key": key, "limit": limit_usd, "practice": practice, "watch": watch})
+    def __call__(self, job, *, key="", limit_usd=0.0, practice=False, watch="", prompts=(), cancel=None,
+                 on_call=None):
+        self.jobs.append({"job": job, "key": key, "limit": limit_usd, "practice": practice, "watch": watch,
+                          "prompts": list(prompts)})
         if on_call and not practice:
             on_call(3, 0.12)
-        fields = {"calls": 9, "watched": 4, "spent_usd": 0.0 if practice else 0.4, **({} if practice else self.result),
+        every = frozenset(range(len(prompts)))
+        fields = {"calls": 9, "seen_with": every, "seen_without": every, "spent_usd": 0.0 if practice else 0.4,
+                  "practice": practice, **({} if practice else self.result),
                   **(self.rehearsal if practice else {})}
         files = fields.pop("files", self.files)
         return box.BoxResult(rc=fields.pop("rc", 1), files={k: v if isinstance(v, bytes) else json.dumps(v).encode()
@@ -95,7 +99,7 @@ class WazaTest(ToolTest):
 
     def test_a_skill_that_never_reaches_the_ai_stops_before_any_money_is_spent(self):
         fake = self.results((True,) * 4, (True,) * 4)
-        fake.rehearsal = {"watched": 0}
+        fake.rehearsal = {"seen_with": frozenset()}
         with self.assertRaisesRegex(box.BoxError, "skill"):
             self.score(fake)
         self.assertEqual(len(fake.jobs), 1)
@@ -113,7 +117,8 @@ class WazaTest(ToolTest):
 
     def test_no_results_file_or_a_skill_that_went_missing_in_the_paid_run_is_an_error(self):
         good = {"results.json": report((True,) * 4, (True,) * 4)}
-        for extra in ({"files": {}}, {"files": {"results.json": b"not json"}}, {"watched": 1}):
+        for extra in ({"files": {}}, {"files": {"results.json": b"not json"}},
+                      {"seen_with": frozenset({0, 1, 2})}, {"seen_without": frozenset({0})}):
             with self.subTest(str(extra)), self.assertRaises(box.BoxError):
                 self.score(FakeBox(good, **extra))
 

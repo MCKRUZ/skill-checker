@@ -6,13 +6,15 @@ spending limit. Both containers, and the private network between them, are gone 
 from __future__ import annotations
 
 import base64
+import ctypes
 import hashlib
 import json
+import os
 import queue
 import secrets
 import subprocess
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -31,7 +33,9 @@ _ONE = threading.Lock()                      # one run at a time, so the box nev
 OLDEST_DOCKER = 28                           # the first that can give a private network no address on this machine
 
 # What both containers give up. /tmp is memory, not disk, so a run can't fill this machine's drive.
-LOCKED = ["--rm", "-i", "--pull", "never", "--label", LABEL, "--read-only", "--cap-drop", "ALL",
+OWNER = "skillcheck.owner"                   # the process a container belongs to, so a dead one's can be ended
+LOCKED = ["--rm", "-i", "--pull", "never", "--label", LABEL, "--label", f"{OWNER}={os.getpid()}",
+          "--read-only", "--cap-drop", "ALL",
           "--security-opt", "no-new-privileges", "--user", "10001:10001", "--pids-limit", "512",
           "--log-driver", "none"]
 
@@ -47,7 +51,11 @@ NOT_BUILT = "The sealed box isn't built yet"
 
 
 class BoxError(Exception):
-    """The run couldn't be done, in words for the person reading the report."""
+    """The run couldn't be done, in words for the person reading the report, and what it cost if it got that far."""
+
+    def __init__(self, why: str, cost_usd: float | None = None) -> None:
+        super().__init__(why)
+        self.cost_usd = cost_usd
 
 
 @dataclass(frozen=True)
@@ -71,12 +79,16 @@ class BoxResult:
     calls: int = 0
     stopped: str = ""                        # why the relay ended the run early, if it did
     refused: list[str] = field(default_factory=list)
-    watched: int = 0                         # requests that carried the `watch` text, counted outside the box
+    # Which `prompts` the AI was given with the `watch` text, and which without it, noted outside the box.
+    seen_with: frozenset[int] = frozenset()
+    seen_without: frozenset[int] = frozenset()
     practice: bool = False
 
-    def bill(self) -> str:
-        """What to add to bad news: money already spent is always owned up to."""
-        return "" if self.practice else _bill(self.calls, self.spent_usd, self.unsettled_usd)
+    def error(self, why: str) -> BoxError:
+        """Bad news about this run: money already spent is always owned up to."""
+        if self.practice:
+            return BoxError(why)
+        return BoxError(why + _bill(self.calls, self.spent_usd, self.unsettled_usd), self.spent_usd)
 
 
 @dataclass
@@ -85,13 +97,14 @@ class _Meter:
     spent_usd: float = 0.0
     unsettled_usd: float = 0.0
     calls: int = 0
-    watched: int = 0
+    seen_with: frozenset[int] = frozenset()
+    seen_without: frozenset[int] = frozenset()
     stopped: str = ""
     refused: list[str] = field(default_factory=list)
     finished: bool = False                   # the run is over, so the relay is meant to stop
 
-    def bill(self) -> str:
-        return _bill(self.calls, self.spent_usd, self.unsettled_usd)
+    def error(self, why: str) -> BoxError:
+        return BoxError(why + _bill(self.calls, self.spent_usd, self.unsettled_usd), self.spent_usd)
 
 
 def image_tag() -> str:
@@ -142,11 +155,39 @@ def build(on_line: Callable[[str], None] | None = None, cancel: threading.Event 
 
 
 def sweep() -> None:
-    """Clear what a crash left behind. Docker's prune only takes stopped containers and unused networks, so a run in
-    progress, here or in another window, is never touched."""
+    """Clear what a crash left behind. A container still going is ended only if the skillcheck it belongs to is gone,
+    and Docker's prune takes only stopped containers and unused networks, so a run in progress, here or in another
+    window, is never touched."""
     if docker := which("docker"):
+        going = run([docker, "ps", "--filter", f"label={LABEL}", "--format", f'{{{{.ID}}}} {{{{.Label "{OWNER}"}}}}'],
+                    timeout=60).stdout
+        for container, _, owner in (line.partition(" ") for line in going.splitlines()):
+            if owner.strip().isdigit() and not _is_running(int(owner)):
+                run([docker, "rm", "--force", container], timeout=60)
         for kind in ("container", "network"):
             run([docker, kind, "prune", "--force", "--filter", f"label={LABEL}"], timeout=60)
+
+
+def _is_running(pid: int) -> bool:
+    if os.name != "nt":
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            pass
+        return True
+    windows = ctypes.WinDLL("kernel32", use_last_error=True)
+    windows.OpenProcess.restype = ctypes.c_void_p
+    handle = windows.OpenProcess(0x1000, False, pid)                    # may ask about it, and nothing else
+    if not handle:
+        return ctypes.get_last_error() == 5                             # it exists, but isn't ours to look at
+    try:
+        code = ctypes.c_ulong()
+        windows.GetExitCodeProcess(ctypes.c_void_p(handle), ctypes.byref(code))
+        return code.value == 259                                        # "still active"
+    finally:
+        windows.CloseHandle(ctypes.c_void_p(handle))
 
 
 def folder_files(folder: Path, prefix: str) -> dict[str, bytes]:
@@ -171,9 +212,9 @@ def folder_files(folder: Path, prefix: str) -> dict[str, bytes]:
 
 def run_job(job: BoxJob, *, key: str, limit_usd: float, cancel: threading.Event | None = None,
             on_call: Callable[[int, float], None] | None = None, practice: bool = False,
-            watch: str = "") -> BoxResult:
+            watch: str = "", prompts: Sequence[str] = ()) -> BoxResult:
     """Run one job in the box. `on_call` hears the number of AI calls and the dollars spent after each one.
-    `watch` is text to look for: the result says how many AI calls carried it.
+    `watch` is text to look for: the result says which of the `prompts` the AI was given with it, and which without.
     `practice` answers from a script instead of Claude: free, and needs no key."""
     if not key and not practice:
         raise BoxError("An Anthropic API key is needed")
@@ -184,29 +225,32 @@ def run_job(job: BoxJob, *, key: str, limit_usd: float, cancel: threading.Event 
         if cancel is not None and cancel.is_set():
             raise BoxError("Cancelled before it started")
     try:
-        return _run(job, key, limit_usd, cancel, on_call, practice, watch)
+        return _run(job, {"key": key, "limit_usd": limit_usd, "replay": practice, "watch": watch,
+                          "prompts": list(prompts)}, cancel, on_call)
     finally:
         _ONE.release()
 
 
-def _run(job: BoxJob, key: str, limit_usd: float, cancel: threading.Event | None,
-         on_call: Callable[[int, float], None] | None, practice: bool, watch: str) -> BoxResult:
+def _run(job: BoxJob, rules: dict, cancel: threading.Event | None,
+         on_call: Callable[[int, float], None] | None) -> BoxResult:
+    """`rules` is what the relay is told, apart from the token that lets this run's box in."""
     docker, name, token = _docker(), f"skillcheck-{secrets.token_hex(6)}", secrets.token_urlsafe(32)
     over = threading.Event()                 # set when the person cancels or the relay stops the run
-    with _network(docker, name), _relay(docker, name, token, key, limit_usd, practice, watch, over, on_call) as meter:
+    with _network(docker, name), _relay(docker, name, {**rules, "token": token}, over, on_call) as meter:
         with _linked(cancel, over):
             res = _work(docker, name, token, job, over)
     if cancel is not None and cancel.is_set():
-        raise BoxError(f"Cancelled{meter.bill()}")
+        raise meter.error("Cancelled")
     reply = _reply(res)
-    if reply is None and not meter.stopped:
-        why = "it ran out of time" if res.timed_out else "it went silent" if res.stalled else short_err(res)
-        raise BoxError(f"The run in the sealed box failed: {why}{meter.bill()}")
+    late = res.timed_out or (reply is not None and reply.get("timed_out") is True)
+    if (reply is None or late) and not meter.stopped:
+        why = "it ran out of time" if late else "it went silent" if res.stalled else short_err(res)
+        raise meter.error(f"The run in the sealed box failed: {why}")
     reply = reply or {}
     return BoxResult(rc=reply.get("rc", -1), files=_results(reply, job.outputs), log=res.stderr,
                      duration=res.duration, spent_usd=meter.spent_usd, unsettled_usd=meter.unsettled_usd,
                      calls=meter.calls, stopped=meter.stopped, refused=meter.refused,
-                     watched=meter.watched, practice=practice)
+                     seen_with=meter.seen_with, seen_without=meter.seen_without, practice=rules["replay"])
 
 
 @contextmanager
@@ -223,19 +267,18 @@ def _network(docker: str, name: str) -> Iterator[None]:
 
 
 @contextmanager
-def _relay(docker: str, name: str, token: str, key: str, limit_usd: float, practice: bool,
-           watch: str, over: threading.Event, on_call: Callable[[int, float], None] | None) -> Iterator[_Meter]:
+def _relay(docker: str, name: str, config: dict, over: threading.Event,
+           on_call: Callable[[int, float], None] | None) -> Iterator[_Meter]:
     box = f"{name}-relay"
     made = run([docker, "create", *LOCKED, "--name", box, "--network", name, "--network-alias", "relay",
                 "--cpus", "1", "--memory", "512m", "--entrypoint", "python", image_tag(), "/box/relay.py"], timeout=60)
     try:
         # Only the relay of a real run is joined to a network that has internet.
-        if not made.rc and not practice:
+        if not made.rc and not config["replay"]:
             made = run([docker, "network", "connect", "bridge", box], timeout=60)
         if made.rc:
             raise BoxError(f"Docker couldn't start the relay: {short_err(made)}")
         meter, ready = _Meter(), queue.Queue[bool]()
-        config = {"token": token, "key": key, "limit_usd": limit_usd, "replay": practice, "watch": watch}
         with conversation([docker, "start", "--attach", "--interactive", box]) as child:
             listener = threading.Thread(target=_listen, args=(child, meter, ready, over, on_call), daemon=True)
             listener.start()
@@ -274,7 +317,8 @@ def _listen(child: subprocess.Popen, meter: _Meter, ready: queue.Queue, over: th
                 heard = meter.calls
                 meter.calls, meter.spent_usd = event["calls"], event["spent_usd"]
                 meter.unsettled_usd, meter.stopped = event["unsettled_usd"], event["stopped"]
-                meter.watched = event.get("watched", 0)
+                meter.seen_with = frozenset(event.get("with", ()))
+                meter.seen_without = frozenset(event.get("without", ()))
                 if meter.stopped:
                     over.set()
                 if on_call and meter.calls > heard:

@@ -203,7 +203,13 @@ class BoxTest(unittest.TestCase):
     def test_a_cancelled_or_failed_run_still_says_what_it_cost(self):
         self.work = ProcResult(1, "", "crashed", 0.1)
         self.relay_last = [account(2, 0.05, unsettled=0.6)]
-        with self.assertRaisesRegex(box.BoxError, r"\$0\.05.*up to \$0\.60"):
+        with self.assertRaisesRegex(box.BoxError, r"\$0\.05.*up to \$0\.60") as caught:
+            self.go()
+        self.assertEqual(caught.exception.cost_usd, 0.05)      # kept as a number too, for the app's cost column
+
+    def test_a_tool_that_ran_out_of_time_is_said_to_have_not_blamed_on_its_results(self):
+        self.work = ProcResult(0, reply(timed_out=True, rc=-1), "", 1.0)
+        with self.assertRaisesRegex(box.BoxError, "ran out of time"):
             self.go()
 
     def test_a_relay_that_dies_stops_the_run_since_spending_is_no_longer_watched(self):
@@ -220,11 +226,13 @@ class BoxTest(unittest.TestCase):
         self.relay_says = [{"ready": True}, *({"refused": "x"} for _ in range(5000))]
         self.assertLessEqual(len(self.go().refused), 50)
 
-    def test_the_count_of_requests_that_carried_the_skill_comes_from_the_relay_not_the_box(self):
-        self.relay_says = [{"ready": True}, {**account(4, 0.02), "watched": 2}]
-        result = self.go(watch="Base directory for this skill: /tmp/work/skills/x")
-        self.assertEqual(result.watched, 2)
-        self.assertEqual(json.loads(self.relay.heard)["watch"], "Base directory for this skill: /tmp/work/skills/x")
+    def test_what_the_ai_was_given_comes_from_the_relay_not_the_box(self):
+        self.relay_says = [{"ready": True}, {**account(4, 0.02), "with": [0, 1], "without": [1]}]
+        result = self.go(watch="Base directory for this skill: /tmp/work/skills/x", prompts=["Do 1", "Do 2"])
+        self.assertEqual((result.seen_with, result.seen_without), ({0, 1}, {1}))
+        told = json.loads(self.relay.heard)
+        self.assertEqual((told["watch"], told["prompts"]),
+                         ("Base directory for this skill: /tmp/work/skills/x", ["Do 1", "Do 2"]))
 
     def test_only_one_run_at_a_time_so_the_machine_is_never_swamped(self):
         running, most = [], []
@@ -278,9 +286,29 @@ class BoxTest(unittest.TestCase):
 
     def test_clearing_up_after_a_crash_never_touches_a_run_in_progress_or_other_containers(self):
         box.sweep()
+        self.assertIn("prune", self.commands[-1])
         for cmd in self.commands:
-            self.assertIn("prune", cmd)      # prune takes only stopped containers and unused networks
             self.assertIn(f"label={box.LABEL}", cmd)
+            self.assertNotIn("rm", cmd)
+
+    def test_a_run_whose_skillcheck_died_is_ended_but_not_one_that_is_still_alive(self):
+        def docker(cmd, timeout=0):
+            self.commands.append(cmd)
+            return ProcResult(0, f"aaa 111\nbbb {os.getpid()}\nccc \n" if cmd[1] == "ps" else "", "", 0.0)
+
+        with mock.patch.object(box, "run", docker), \
+                mock.patch.object(box, "_is_running", lambda pid: pid == os.getpid()):
+            box.sweep()
+        self.assertEqual([c[-1] for c in self.commands if c[1] == "rm"], ["aaa"])
+
+    def test_every_container_names_the_skillcheck_it_belongs_to(self):
+        self.go()
+        for cmd in (self.command("run"), self.command("create")):
+            self.assertIn(f"{box.OWNER}={os.getpid()}", cmd)
+
+    def test_this_very_process_counts_as_running_and_a_made_up_one_does_not(self):
+        self.assertTrue(box._is_running(os.getpid()))
+        self.assertFalse(box._is_running(2 ** 31 - 4))
 
 
 class FolderTest(unittest.TestCase):

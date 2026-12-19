@@ -1,7 +1,8 @@
 /** What the Test tab reads from the engine: test tasks, waza runs, and the sealed box they run in. */
 
-/** Who sees a task: SkillOpt learns on some, picks a winner on others, and never receives the exam. */
-export type TaskGroup = 'learn' | 'gate' | 'exam' | 'none';
+/** Who sees a task: SkillOpt learns on some, picks a winner on others, and never receives the exam or the task the
+ * skill should stay out of (''). */
+export type TaskGroup = 'learn' | 'gate' | 'exam' | '';
 
 export interface TestTask {
   readonly id: string;

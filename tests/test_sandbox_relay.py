@@ -44,10 +44,11 @@ class FakeClaude:
 
 
 class RelayTest(unittest.TestCase):
-    def start(self, claude: FakeClaude, limit: float = 1.0, watch: str = "") -> relay.Ledger:
+    def start(self, claude: FakeClaude, limit: float = 1.0, watch: str = "",
+              prompts: tuple[str, ...] = ()) -> relay.Ledger:
         self.events: list[dict] = []
         ledger = relay.Ledger(limit, self.events.append)
-        server = relay.make_server(("127.0.0.1", 0), TOKEN, KEY, ledger, claude, watch)
+        server = relay.make_server(("127.0.0.1", 0), TOKEN, KEY, ledger, claude, watch, prompts)
         threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
@@ -99,6 +100,42 @@ class RelayTest(unittest.TestCase):
         self.assertIn("spending limit", text)
         self.assertEqual(len(claude.seen), 1)
         self.assertIn("spending limit", ledger.stopped)
+
+    def test_no_call_is_sent_that_could_pass_the_limit(self):
+        # Code in the box can ask for anything, so the limit has to hold for the dearest request it could write.
+        claude = FakeClaude(streamed(1, 1))
+        ledger = self.start(claude, limit=2.0)
+        big = body(model="claude-opus-5-5", max_tokens=128_000, messages=[{"role": "user", "content": "x" * 900_000}])
+        status, text = self.post(big)
+        self.assertEqual((status, claude.seen), (403, []))
+        self.assertIn("spending limit", text)
+        self.assertIn("spending limit", ledger.stopped)
+
+    def test_an_answer_is_kept_short_enough_for_what_is_left(self):
+        claude = FakeClaude(streamed(1, 1))
+        ledger = self.start(claude, limit=0.5)
+        self.assertEqual(self.post(body(max_tokens=128_000))[0], 200)
+        sent = json.loads(claude.seen[0][1])["max_tokens"]
+        self.assertLess(sent * 10 / 1_000_000, 0.5)          # $10 per million tokens of answer
+        self.assertGreater(sent, 40_000)
+        self.assertFalse(ledger.stopped)                     # the answer was short anyway, so nothing was lost
+
+    def test_an_answer_cut_short_by_the_limit_ends_the_run_so_it_is_never_graded(self):
+        ledger = self.start(lambda _p, data, _h: relay.Upstream(200, "text/event-stream", io.BytesIO(
+            streamed(1, json.loads(data)["max_tokens"]))), limit=0.5)
+        self.post(body(max_tokens=128_000))
+        self.assertIn("spending limit", ledger.stopped)
+        self.assertLess(ledger.spent, 0.5)
+
+    def test_pictures_and_pdfs_are_refused_because_their_cost_cannot_be_known_first(self):
+        claude = FakeClaude(streamed(1, 1))
+        self.start(claude)
+        for kind, media in (("image", "image/png"), ("document", "application/pdf")):
+            block = {"type": kind, "source": {"type": "base64", "media_type": media, "data": "AAAA"}}
+            self.assertEqual(self.post(body(messages=[{"role": "user", "content": [block]}]))[0], 400)
+        text = {"type": "document", "source": {"type": "text", "media_type": "text/plain", "data": "hi"}}
+        self.assertEqual(self.post(body(messages=[{"role": "user", "content": [text]}]))[0], 200)
+        self.assertEqual(len(claude.seen), 1)
 
     def test_a_reply_whose_usage_cannot_be_read_stops_the_run_instead_of_counting_zero(self):
         cut_short = sse({"type": "message_start", "message": {"model": SONNET, "usage": {"input_tokens": 5}}})
@@ -217,6 +254,7 @@ class RelayTest(unittest.TestCase):
         for _ in range(relay.MAX_REFUSALS + 5):
             self.post(b"nope")
         self.assertIn("refused", ledger.stopped)
+        self.assertIn("can be checked", ledger.stopped)      # and why, or nobody could do anything about it
         self.assertLessEqual(len(self.events), relay.MAX_REFUSALS + 1)
 
     def test_a_nonsense_length_is_refused_without_reading_on(self):
@@ -227,18 +265,25 @@ class RelayTest(unittest.TestCase):
                           .encode())
                 self.assertIn(b" 400 ", s.recv(200))
 
-    def test_requests_that_carry_the_skill_are_counted_so_a_score_without_it_is_never_believed(self):
-        self.start(FakeClaude(streamed(10, 5)), watch="Base directory for this skill: /tmp/work/skills/x")
-        self.post(body())
-        self.assertEqual(self.events[-1]["watched"], 0)
-        self.post(body(system=[{"type": "text", "text": "Hi\nBase directory for this skill: /tmp/work/skills/x\n"}]))
-        self.post(body())
-        self.assertEqual((self.events[-1]["calls"], self.events[-1]["watched"]), (3, 1))
+    def test_each_task_is_seen_with_and_without_the_skill_so_a_count_cannot_stand_in_for_it(self):
+        skill = {"type": "text", "text": "Hi\nBase directory for this skill: /tmp/work/skills/x\n"}
+        self.start(FakeClaude(streamed(10, 5)), watch="Base directory for this skill: /tmp/work/skills/x",
+                   prompts=('Say "one"', "Say two"))
 
-    def test_nothing_is_counted_when_nothing_is_watched_for(self):
+        def ask(prompt: str, **extra) -> None:
+            self.post(body(messages=[{"role": "user", "content": prompt}], **extra))
+
+        for _ in range(5):
+            ask('Say "one"', system=[skill])                  # one busy task, not five tasks
+        ask("Say two")
+        self.assertEqual((self.events[-1]["with"], self.events[-1]["without"]), ([0], [1]))
+        ask("Say two", system=[skill])
+        self.assertEqual((self.events[-1]["with"], self.events[-1]["without"]), ([0, 1], [1]))
+
+    def test_nothing_is_noted_when_nothing_is_watched_for(self):
         self.start(FakeClaude(streamed(10, 5)))
         self.post(body())
-        self.assertEqual(self.events[-1]["watched"], 0)
+        self.assertEqual((self.events[-1]["with"], self.events[-1]["without"]), ([], []))
 
     def test_a_tool_the_box_runs_itself_is_allowed(self):
         claude = FakeClaude(streamed(1, 1))

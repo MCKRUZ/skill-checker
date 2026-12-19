@@ -75,9 +75,10 @@ export class TrialRunView {
     return this.run().status === 'done' && result ? headline(result) : null;
   });
   protected readonly notes = computed(() => notes(this.run(), this.versions(), this.tasks()));
-  protected readonly ungraded = computed(
-    () => this.run().result?.tasks.filter((t) => t.ungraded).length ?? 0,
-  );
+  protected readonly ungraded = computed(() => {
+    const result = this.run().result;
+    return result && !result.unfair ? result.tasks.filter((t) => t.ungraded).length : 0;
+  });
   protected readonly cost = dollars;
 
   protected halves(t: NonNullable<TrialRun['result']>['tasks'][number]) {

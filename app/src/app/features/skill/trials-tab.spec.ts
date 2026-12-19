@@ -14,10 +14,7 @@ const TASK: TestTask = {
   group: 'learn',
 };
 const TASKS: Trials['tasks'] = {
-  tasks: [
-    TASK,
-    { ...TASK, id: 'task-2', prompt: 'What is 2 + 2?', should_use: false, group: 'none' },
-  ],
+  tasks: [TASK, { ...TASK, id: 'task-2', prompt: 'What is 2 + 2?', should_use: false, group: '' }],
   unfair: '',
   cost_usd: 0.04,
   written_at: '2026-12-18T10:00:00-05:00',
@@ -67,12 +64,13 @@ function skill(verdict = 'PASS', makes: object[] = []): SkillDetail {
 class FakeEngine {
   calls: [string, Record<string, unknown>][] = [];
   trials: Trials = { tasks: TASKS, runs: [] };
-  box: BoxStatus = { ready: true, why: '', can_build: false };
+  box: BoxStatus | Error = { ready: true, why: '', can_build: false };
   on(_handler: (e: EngineEvent) => void): () => void {
     return () => undefined;
   }
   call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
     this.calls = [...this.calls, [method, params]];
+    if (method === 'box.status' && this.box instanceof Error) return Promise.reject(this.box);
     const replies: Record<string, unknown> = {
       'trials.get': this.trials,
       'box.status': this.box,
@@ -115,6 +113,7 @@ describe('TrialsTab', () => {
     expect(el.textContent).toContain('Tighten this memo');
     expect(el.textContent).toContain('Starts with the decision');
     expect(el.textContent).toContain('should stay out');
+    expect(el.textContent).toContain('waza only');
     expect(engine.params('trials.score')).toEqual([]);
   });
 
@@ -141,6 +140,28 @@ describe('TrialsTab', () => {
     button('Improve with SkillOpt').click();
     await settle();
     expect(engine.params('trials.improve')).toEqual([{ version_id: 'v1' }]);
+  });
+
+  it('warns before either paid run when the skill cannot be tested fairly', async () => {
+    const tasks = { ...TASKS!, unfair: 'It needs the internet.' };
+    const { button, settle } = await setup({ trials: { tasks, runs: [] } });
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    button('Test with waza').click();
+    button('Improve with SkillOpt').click();
+    await settle();
+    expect(ask.mock.calls.map(([text]) => text!.includes('It needs the internet.'))).toEqual([
+      true,
+      true,
+    ]);
+  });
+
+  it('offers another look when the box could not be looked at', async () => {
+    const { el, engine, button, settle } = await setup({ box: new Error('engine busy') });
+    expect(el.textContent).not.toContain('Looking at the sealed box');
+    engine.box = { ready: true, why: '', can_build: false };
+    button('Look again').click();
+    await settle();
+    expect(button('Test with waza').disabled).toBe(false);
   });
 
   it('asks before replacing tasks, because older scores stop being comparable', async () => {

@@ -28,6 +28,7 @@ export class BoxStore {
     try {
       this.status.set(await this.engine.call<BoxStatus>('box.status'));
     } catch (e) {
+      this.status.set({ ready: false, why: "Couldn't look at the sealed box", can_build: false });
       this.notify.error('Could not look at the sealed box', e);
     }
   }

@@ -62,7 +62,7 @@ def improve(folder: Path, tasks: SkillTasks, *, key: str, limit_usd: float, canc
     try:
         rules = _rules(result.files.get("proposal.md", b"").decode("utf-8", "replace").replace("\r\n", "\n"), ours)
     except ValueError as e:
-        raise box.BoxError(f"SkillOpt's proposal was dropped: {e}{result.bill()}") from e
+        raise result.error(f"SkillOpt's proposal was dropped: {e}") from e
     text = _with_rules(ours, rules)
     skill.write_bytes((text.replace("\n", "\r\n") if "\r\n" in original else text).encode())
     return Outcome(True, f"{score}.", result.spent_usd)
@@ -100,7 +100,7 @@ def _with_rules(original: str, rules: list[str]) -> str:
 def _read(result: box.BoxResult, tasks: SkillTasks) -> tuple[float, float] | None:
     """The exam averages of the original and the proposal, or None if nothing was proposed."""
     if result.stopped:
-        raise box.BoxError(f"SkillOpt was stopped: {result.stopped}{result.bill()}")
+        raise result.error(f"SkillOpt was stopped: {result.stopped}")
     try:
         data = json.loads(result.files["lesson.json"])
         if data["learn_rc"] != 0 or data["reports"] != 1:
@@ -109,9 +109,9 @@ def _read(result: box.BoxResult, tasks: SkillTasks) -> tuple[float, float] | Non
         if not errors and proposed:
             return _average(grades["original"], tasks), _average(grades["proposal"], tasks)
     except (KeyError, ValueError, TypeError, AttributeError) as e:
-        raise box.BoxError(f"SkillOpt's run didn't finish properly{result.bill()}") from e
+        raise result.error("SkillOpt's run didn't finish properly") from e
     if errors:
-        raise box.BoxError(f"Some AI calls failed, so this run was thrown out: {str(errors[0])[:200]}{result.bill()}")
+        raise result.error(f"Some AI calls failed, so this run was thrown out: {str(errors[0])[:200]}")
     return None
 
 

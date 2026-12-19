@@ -103,7 +103,8 @@ export class TrialsTab {
   protected async score(): Promise<void> {
     const ok = window.confirm(
       `Test ${this.name()} with waza?\n\nEvery task is done twice, with and without the skill. ` +
-        this.price(),
+        this.price() +
+        this.unfair(),
     );
     if (ok) await this.start('trials.score', { version_id: this.version().id });
   }
@@ -111,7 +112,7 @@ export class TrialsTab {
   protected async improve(): Promise<void> {
     const ok = window.confirm(
       `Improve ${this.name()} with SkillOpt?\n\nIt makes a new version only if the answers get ` +
-        `clearly better, and that version is then checked as usual. ${this.price()}`,
+        `clearly better, and that version is then checked as usual. ${this.price()}${this.unfair()}`,
     );
     if (ok) await this.start('trials.improve', { version_id: this.version().id });
   }
@@ -129,6 +130,13 @@ export class TrialsTab {
     const limit = this.limit();
     const stop = limit === null ? 'the limit in Settings' : dollars(limit);
     return `This uses paid Claude calls on your API key and stops at about ${stop}.`;
+  }
+
+  private unfair(): string {
+    const why = this.tasks()?.unfair;
+    return why
+      ? `\n\nThe box can't test this skill fairly, so don't rely on the result. ${why}`
+      : '';
   }
 
   private async start(method: string, params: object): Promise<void> {

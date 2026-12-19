@@ -42,6 +42,9 @@
   @if (lessons().length) {
     <section class="card">
       <h2>SkillOpt results</h2>
+      @if (t.tasks?.unfair; as why) {
+        <p class="warn">The box can't test this skill fairly, so don't rely on these. {{ why }}</p>
+      }
       <ul class="lessons">
         @for (m of lessons(); track m.id) {
           <li>

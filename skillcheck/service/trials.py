@@ -33,7 +33,7 @@ class SkillOptMaker(Maker):
             out = skillopt.improve(req.workdir, self.tasks, key=self.key, limit_usd=self.limit_usd, cancel=req.cancel,
                                    step=req.progress)
         except box.BoxError as e:
-            return MakeResult(False, error="Cancelled" if req.cancel.is_set() else str(e))
+            return MakeResult(False, error=str(e), cost_usd=e.cost_usd)
         return MakeResult(True, summary=out.summary, cost_usd=out.cost_usd)
 
 
@@ -106,8 +106,10 @@ class Trials:
         def work(job: Job) -> dict:
             job.step("Claude is writing the test tasks")
             try:
-                tasks = write_tasks(self.workspace.version_dir(version), skill["name"], key)
+                tasks = write_tasks(self.workspace.version_dir(version), skill["name"], key, job.cancel)
             except TasksNotWritten as e:
+                if job.cancelled():
+                    job.step(str(e))         # a cancelled job has no error line, and this may say what was spent
                 raise ApiError(str(e)) from e
             with self.store.transaction():
                 self.store.delete("skill_tasks", skill_id)
@@ -126,6 +128,7 @@ class Trials:
             run_id = new_id("tr")
             self.store.insert("trials", {"id": run_id, "version_id": version_id, "status": "running",
                                          "started_at": now()})
+            job.emit("skill.changed", {"skill_id": skill["id"]})
             ended: dict[str, Any] = {"status": "error", "error": "It stopped unexpectedly"}
             try:
                 result = waza.score(Path(self.workspace.version_dir(version)), skill["name"], tasks, key=key,
@@ -133,7 +136,8 @@ class Trials:
                 ended = {"status": "done", "error": "", "result": result, "cost_usd": result["cost_usd"]}
                 return {"trial": run_id}
             except box.BoxError as e:
-                ended = {"status": "cancelled" if job.cancelled() else "error", "error": str(e)}
+                ended = {"status": "cancelled" if job.cancelled() else "error", "error": str(e),
+                         "cost_usd": e.cost_usd}
                 raise ApiError(str(e)) from e
             finally:
                 self.store.update("trials", run_id, {**ended, "finished_at": now()})

@@ -28,7 +28,7 @@ DEFAULTS: dict[str, Any] = {
 
 BOOLS = {"llm", "live", "upload", "auto_improve", "auto_install"}
 INTS = {"workers": (1, 16), "timeout": (30, 3600), "max_improve_attempts": (0, 5), "maker_timeout": (60, 7200)}
-FLOATS = {"maker_budget_usd": (0.05, 25.0), "box_limit_usd": (0.05, 25.0)}
+FLOATS = {"maker_budget_usd": (0.05, 25.0), "box_limit_usd": (0.5, 25.0)}
 
 
 class Settings:

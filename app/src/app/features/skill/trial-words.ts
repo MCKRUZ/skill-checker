@@ -43,6 +43,7 @@ const READINGS: Record<TrialResult['reading'], Pick<Headline, 'title' | 'tone'>>
 };
 
 export function headline(r: TrialResult): Headline {
+  if (r.unfair) return { title: "Can't be tested fairly", score: r.unfair, tone: 'plain' };
   return {
     ...READINGS[r.reading],
     score: `${r.with} of ${r.of} with the skill, ${r.without} of ${r.of} without`,
@@ -55,10 +56,8 @@ export function notes(
   versions: readonly Version[],
   tasks: TestTasks | null,
 ): string[] {
-  const unfair = run.result?.unfair;
   const older = !!tasks && Date.parse(run.started_at) < Date.parse(tasks.written_at);
   return [
-    unfair ? `The box can't test this skill fairly. ${unfair}` : '',
     older ? "This run used older test tasks, so don't compare it with newer runs." : '',
     practised(run.version_id, versions)
       ? 'SkillOpt practised on some of these tasks before this version, so the score flatters it.'
@@ -78,5 +77,5 @@ export const GROUP_WORDS: Record<TaskGroup, string> = {
   learn: 'SkillOpt practises on it',
   gate: 'SkillOpt picks the best rule with it',
   exam: 'Final exam, hidden from SkillOpt',
-  none: 'waza only',
+  '': 'waza only',
 };

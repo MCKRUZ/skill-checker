@@ -169,7 +169,7 @@ class Improver:
         elif result.ok:
             status = "no_change"
         else:
-            status = "cancelled" if result.error == "Cancelled" else "error"
+            status = "cancelled" if result.error.startswith("Cancelled") else "error"
         return self.store.update("makes", make_id, {
             "status": status, "to_version_id": version["id"] if version else None, "summary": result.summary,
             "error": result.error, "cost_usd": result.cost_usd, "log_path": str(log_path),

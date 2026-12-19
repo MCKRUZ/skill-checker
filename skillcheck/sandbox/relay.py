@@ -5,16 +5,17 @@ and can send the relay anything, so a request is passed on only if every part of
 beyond cost: Claude's own web tools, remote tool servers and linked images would each let the box reach the internet
 through Anthropic.
 
-Started with one line of JSON on stdin: {"token", "key", "limit_usd", "replay"}. Prints one JSON line per event, and
-exits when stdin closes, so it can't outlive skillcheck."""
+Started with one line of JSON on stdin: {"token", "key", "limit_usd", "replay", "watch", "prompts"}. Prints one JSON line
+per event, and exits when stdin closes, so it can't outlive skillcheck."""
 from __future__ import annotations
 
 import http.client
 import io
 import json
+import os
 import sys
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import IO, NamedTuple
 
@@ -23,6 +24,9 @@ HOST = "api.anthropic.com"
 MAX_BODY = 32 * 1024 * 1024
 MAX_REFUSALS = 50
 LAST_CALL_WAIT = 30           # seconds a call still running gets to finish, and be counted, when the run ends
+MAX_LIFE = 2 * 60 * 60        # seconds; longer than any run is allowed
+HIDDEN_INPUT = 2000           # tokens Claude's side may add to a request, such as its own words about tools
+SHORTEST_ANSWER = 1000        # tokens; with money for less than this, the run ends instead
 PATHS = ("/v1/messages", "/v1/messages?beta=true")
 FORWARDED = ("anthropic-version", "content-type")
 # The beta switches waza's agent and Claude Code send. Any other is left out, since it could turn on something new.
@@ -59,20 +63,25 @@ def cost(model: str, usage: dict) -> float:
             + short * write_5m + (written - short) * write_1h) / 1_000_000
 
 
-def worst_cost(model: str, size: int, max_tokens: int) -> float:
-    """The most a call is likely to cost: the longest answer it allows, and two characters to a token."""
-    return cost(model, {"input_tokens": 0, "output_tokens": max_tokens, "cache_creation_input_tokens": size // 2})
+def worst_cost(model: str, raw: bytes, max_tokens: int) -> float:
+    """The most a call can cost: the longest answer it allows, and a token for every byte sent. Text is the only thing
+    sent (pictures and PDFs are refused), and a token of it is never less than a byte."""
+    size = len(raw) + HIDDEN_INPUT
+    kept = {} if b'"1h' in raw else {"ephemeral_5m_input_tokens": size}
+    return cost(model, {"input_tokens": 0, "output_tokens": max_tokens, "cache_creation_input_tokens": size,
+                        "cache_creation": kept})
 
 
 class Ledger:
-    """What the run has spent, and why it was stopped if it was. One call runs at a time (`turn`), so the limit can be
-    passed by one call at most. Each call's worst case is reported before it is sent: if the run ends in the middle,
+    """What the run has spent, and why it was stopped if it was. One call runs at a time (`turn`), and none is sent
+    that could pass the limit. Each call's worst case is reported before it is sent: if the run ends in the middle,
     the last report still owns up to it."""
 
     def __init__(self, limit: float, report: Callable[[dict], None]) -> None:
         self.limit, self._report = limit, report
         self.spent, self.unsettled, self.calls, self.stopped = 0.0, 0.0, 0, ""
-        self.watched = 0                     # requests that carried the text the run was told to look for
+        self.with_: set[int] = set()         # tasks the AI was given together with the text to look for (the skill)
+        self.without: set[int] = set()       # and tasks it was given on their own
         self.turn = threading.Lock()
         self._refusals = 0
         self._refusing = threading.Lock()
@@ -80,10 +89,24 @@ class Ledger:
     def _tell(self) -> None:
         self._report({"calls": self.calls, "spent_usd": round(self.spent, 6),
                       "unsettled_usd": round(self.unsettled, 6), "stopped": self.stopped,
-                      "watched": self.watched})
+                      "with": sorted(self.with_), "without": sorted(self.without)})
 
-    def open(self, model: str, size: int, max_tokens: int) -> None:
-        self.unsettled = worst_cost(model, size, max_tokens)
+    def longest_answer(self, model: str, raw: bytes, asked: int) -> int:
+        """How many tokens of answer the money left can pay for, up to what was asked. 0 ends the run: too little is
+        left for an answer worth having."""
+        left = self.limit - self.spent - worst_cost(model, raw, 0)
+        most = min(asked, int(left * 1_000_000 / PRICES[model][1]))
+        if most >= min(asked, SHORTEST_ANSWER):
+            return most
+        self.stop_for_limit()
+        return 0
+
+    def stop_for_limit(self) -> None:
+        self.stopped = f"the next step could have passed the ${self.limit:.2f} spending limit"
+        self._tell()
+
+    def open(self, model: str, raw: bytes, max_tokens: int) -> None:
+        self.unsettled = worst_cost(model, raw, max_tokens)
         self._tell()
 
     def not_billed(self) -> None:
@@ -107,7 +130,7 @@ class Ledger:
             if self._refusals < MAX_REFUSALS:
                 self._report({"refused": why})
             elif self._refusals == MAX_REFUSALS:
-                self.stopped = f"{MAX_REFUSALS} requests were refused"
+                self.stopped = f"{MAX_REFUSALS} requests were refused, the last because {why}"
                 self._tell()
 
 
@@ -163,13 +186,14 @@ def _no_constants(name: str) -> None:
     raise ValueError(f"{name} isn't JSON")
 
 
-def _has_linked_source(node: object) -> bool:
+def _has_media(node: object) -> bool:
+    """Anything but text: a link would reach outside the box, and what a picture or PDF costs can't be told first."""
     if isinstance(node, dict):
         source = node.get("source")
-        if isinstance(source, dict) and source.get("type") not in ("base64", "text", "content"):
+        if isinstance(source, dict) and source.get("type") not in ("text", "content"):
             return True
-        return any(_has_linked_source(v) for v in node.values())
-    return isinstance(node, list) and any(_has_linked_source(v) for v in node)
+        return any(_has_media(v) for v in node.values())
+    return isinstance(node, list) and any(_has_media(v) for v in node)
 
 
 def refusal(raw: bytes) -> tuple[str, dict]:
@@ -196,8 +220,8 @@ def _refusal(data: dict) -> tuple[str, dict]:
     if not isinstance(edits, list) or not all(isinstance(e, dict) and str(e.get("type")).startswith("clear_")
                                               for e in edits):
         return "only clearing old content is allowed in the sealed box, not summarizing it", data
-    if _has_linked_source([data.get("messages"), data.get("system")]):
-        return "linked images and documents are not allowed in the sealed box", data
+    if _has_media([data.get("messages"), data.get("system")]):
+        return "pictures, PDFs and links are not allowed in the sealed box", data
     return "", data
 
 
@@ -216,8 +240,15 @@ def send_to_claude(path: str, data: bytes, headers: dict) -> Upstream:
     return Upstream(reply.status, reply.getheader("content-type", ""), reply)
 
 
+def _inside(text: str) -> str:
+    """How a text looks inside a request."""
+    return json.dumps(text.strip())[1:-1]
+
+
 def make_server(address: tuple[str, int], token: str, key: str, ledger: Ledger, send: Sender,
-                watch: str = "") -> ThreadingHTTPServer:
+                watch: str = "", prompts: Sequence[str] = ()) -> ThreadingHTTPServer:
+    marker, asked = _inside(watch), [_inside(p) for p in prompts]
+
     class Handler(BaseHTTPRequestHandler):
         timeout = 120                        # a box that stops reading or sending can't hold a call open
 
@@ -263,16 +294,24 @@ def make_server(address: tuple[str, int], token: str, key: str, ledger: Ledger, 
                 if ledger.stopped:
                     return self._fail(403, f"stopped: {ledger.stopped}")
                 # Written out again from what was checked, so Claude can't read the original in some other way.
+                wanted = data["max_tokens"]
+                data["max_tokens"] = ledger.longest_answer(data["model"], json.dumps(data).encode(), wanted)
+                if not data["max_tokens"]:
+                    return self._fail(403, f"stopped: {ledger.stopped}")
                 checked = json.dumps(data)
-                ledger.watched += bool(watch) and json.dumps(watch)[1:-1] in checked
-                self._pass_on(checked.encode(), data["model"], data["max_tokens"])
+                seen = {n for n, prompt in enumerate(asked) if prompt in checked}
+                if marker and marker in checked:
+                    ledger.with_ |= seen
+                else:
+                    ledger.without |= seen
+                self._pass_on(checked.encode(), data["model"], data["max_tokens"], data["max_tokens"] < wanted)
 
-        def _pass_on(self, raw: bytes, model: str, max_tokens: int) -> None:
+        def _pass_on(self, raw: bytes, model: str, max_tokens: int, shortened: bool) -> None:
             headers = {k: v for k in FORWARDED if (v := self.headers.get(k))}
             betas = [b.strip() for b in (self.headers.get("anthropic-beta") or "").split(",")]
             if known := ",".join(b for b in betas if b.startswith(BETAS)):
                 headers["anthropic-beta"] = known
-            ledger.open(model, len(raw), max_tokens)
+            ledger.open(model, raw, max_tokens)
             try:
                 up = send(self.path, raw, {**headers, "x-api-key": key})
             except NotSent as e:
@@ -294,7 +333,10 @@ def make_server(address: tuple[str, int], token: str, key: str, ledger: Ledger, 
             finally:
                 up.body.close()
             if up.status == 200:
-                ledger.charge(model, meter.usage())
+                usage = meter.usage()
+                ledger.charge(model, usage)
+                if shortened and usage and usage["output_tokens"] >= max_tokens and not ledger.stopped:
+                    ledger.stop_for_limit()             # the answer was cut short, so it must not be graded
             else:
                 ledger.not_billed()
 
@@ -372,9 +414,13 @@ def main() -> None:
     send = replay if config.get("replay") else send_to_claude
     ledger = Ledger(float(config["limit_usd"]), report)
     server = make_server(("0.0.0.0", PORT), config["token"], config.get("key", ""), ledger, send,
-                         config.get("watch", ""))
+                         config.get("watch", ""), config.get("prompts", []))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     report({"ready": True})
+    # If skillcheck dies and Docker doesn't notice, the relay must not stay up for good.
+    end = threading.Timer(MAX_LIFE, os._exit, (1,))
+    end.daemon = True
+    end.start()
     sys.stdin.read()                                        # returns when skillcheck lets go, or is gone
     ledger.turn.acquire(timeout=LAST_CALL_WAIT)             # kept, so no other call starts
 

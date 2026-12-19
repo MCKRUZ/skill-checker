@@ -9,6 +9,7 @@ Every version of a skill is scored on the same tasks, and each task keeps its gr
 from __future__ import annotations
 
 import json
+import threading
 import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass
@@ -59,8 +60,8 @@ For each task give:
 - "assertions": 2 to 4 checks, each "The answer [does something visible]" in a way that can be verified from the reply
   alone. Never check whether the skill was read, named or used: both replies are graded with the same checks.
 
-"unfair_because": leave this empty if such tasks test what the skill is really for. If its main job needs the internet,
-the user's own files or accounts, or Windows, say so in one short sentence."""
+"unfair_because": leave this empty if such tasks test what the skill is really for. If its main job needs
+pictures, the internet, the user's own files or accounts, or Windows, say so in one short sentence."""
 
 
 class TasksNotWritten(Exception):
@@ -97,8 +98,9 @@ class SkillTasks:
 
 
 # ------------------------------------------------------------------ writing them
-def write_tasks(folder: Path, name: str, key: str) -> SkillTasks:
-    """Ask Claude for the tasks (a paid call), and a second time if the first answer falls short."""
+def write_tasks(folder: Path, name: str, key: str, cancel: threading.Event) -> SkillTasks:
+    """Ask Claude for the tasks (a paid call), and a second time if the first answer falls short. Cancelling can't call
+    back a question already asked, but its answer is dropped and no other is asked."""
     if not key:
         raise TasksNotWritten("An Anthropic API key is needed to write test tasks", final=True)
     skill = folder / "SKILL.md"
@@ -111,9 +113,11 @@ def write_tasks(folder: Path, name: str, key: str) -> SkillTasks:
         try:
             reply = _call(prompt, key)
             spent += _price(reply)
+            if cancel.is_set():
+                raise TasksNotWritten("Cancelled", final=True)
             return _read(reply, spent)
         except TasksNotWritten as e:
-            if last or e.final:
+            if last or e.final or cancel.is_set():
                 raise TasksNotWritten(f"{e} (about ${spent:.2f} was spent)" if spent else str(e), e.final) from e
     raise AssertionError("unreachable")
 

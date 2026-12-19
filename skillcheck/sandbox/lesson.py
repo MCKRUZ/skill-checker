@@ -59,16 +59,20 @@ def sit(backend, exam: list[TaskRecord], skill: str, name: str) -> tuple[dict[st
 
 def main() -> None:
     model = sys.argv[1]
+    # Taken off the disk before SkillOpt starts: it works in this folder, and neither the exam nor the skill it is
+    # marked against may be its to read ahead or change.
+    exam = [TaskRecord.from_dict(t) for t in json.loads(Path("exam.json").read_text(encoding="utf-8"))]
+    Path("exam.json").unlink()
+    original = Path("skill/SKILL.md").read_text(encoding="utf-8")
     result: dict = {"learn_rc": learn(model), "errors": failed_calls(), "reports": 0, "proposed": False, "grades": {}}
     result["reports"] = len(glob.glob(f"{STAGED}/report.json"))
     proposals = glob.glob(f"{STAGED}/proposed_SKILL.md")
     if proposals and not result["errors"]:
         backend = get_backend("claude", model=model)
-        exam = [TaskRecord.from_dict(t) for t in json.loads(Path("exam.json").read_text(encoding="utf-8"))]
         proposal = Path(proposals[0]).read_text(encoding="utf-8")
         Path("proposal.md").write_text(proposal, encoding="utf-8", newline="\n")
         result["proposed"] = True
-        for name, skill in (("original", Path("skill/SKILL.md").read_text(encoding="utf-8")), ("proposal", proposal)):
+        for name, skill in (("original", original), ("proposal", proposal)):
             result["grades"][name], problems = sit(backend, exam, skill, name)
             result["errors"] += problems
     Path("lesson.json").write_text(json.dumps(result), encoding="utf-8")

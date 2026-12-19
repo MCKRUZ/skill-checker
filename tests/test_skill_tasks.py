@@ -5,6 +5,7 @@ import io
 import json
 import os
 import tempfile
+import threading
 import unittest
 import urllib.error
 from pathlib import Path
@@ -37,18 +38,28 @@ class WriterTest(unittest.TestCase):
         (self.folder / "SKILL.md").write_text("---\nname: my-skill\n---\nAlways answer in rhyme.\n", encoding="utf-8")
         self.requests: list = []
 
-    def write(self, *replies, key: str = "sk-test") -> SkillTasks:
-        queue = list(replies)
+    def write(self, *replies, key: str = "sk-test", cancel: threading.Event | None = None,
+              during=lambda: None) -> SkillTasks:
+        queue, cancel = list(replies), cancel or threading.Event()
 
         def fake_urlopen(req, timeout=None):
             self.requests.append(req)
+            during()
             reply = queue.pop(0)
             if isinstance(reply, Exception):
                 raise reply
             return io.BytesIO(json.dumps(reply).encode())
 
         with mock.patch("urllib.request.urlopen", fake_urlopen):
-            return skill_tasks.write_tasks(self.folder, "my-skill", key)
+            return skill_tasks.write_tasks(self.folder, "my-skill", key, cancel)
+
+    def test_cancelling_drops_the_answer_and_never_asks_a_second_time(self):
+        for reply in (answer(), {**answer(), "content": []}, OSError("reset")):     # good, falls short, cut off
+            with self.subTest(str(reply)[:40]):
+                self.requests, cancel = [], threading.Event()
+                with self.assertRaises(TasksNotWritten):
+                    self.write(reply, answer(), cancel=cancel, during=cancel.set)
+                self.assertEqual(len(self.requests), 1)
 
     def test_ten_tasks_are_written_one_of_them_for_when_the_skill_should_stay_out(self):
         tasks = self.write(answer()).tasks

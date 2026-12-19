@@ -16,6 +16,7 @@ from skillcheck.adapters import ALL_ADAPTERS
 from skillcheck.sandbox import box
 from skillcheck.service import serve, trials
 from skillcheck.service.api import Service
+from skillcheck.service.jobs import Job
 from skillcheck.service.protocol import ApiError, Channel
 from skillcheck.service.recovery import recover
 from skillcheck.skill_tasks import SkillTask, SkillTasks, TasksNotWritten
@@ -150,6 +151,40 @@ class TrialsTest(unittest.TestCase):
         run = self.look()["runs"][0]
         self.assertEqual((run["status"], run["error"], run["result"]),
                          ("error", "waza was stopped (it cost $0.40)", None))
+
+    def test_a_run_that_failed_or_was_cancelled_still_shows_what_it_cost(self):
+        self.ready()
+        for text, status in (("Cancelled (it cost $1.50 for 9 AI calls)", "cancelled"), ("thrown out", "error")):
+            self.score.side_effect = self.improve.side_effect = box.BoxError(text, 1.5)
+            with self.subTest(status):
+                self.done(self.api["trials.improve"]({"version_id": self.version()}))
+                makes = [(m["status"], m["error"], m["cost_usd"]) for m in self.service.improver.for_skill(self.skill)]
+                self.assertIn((status, text, 1.5), makes)
+                self.done(self.api["trials.score"]({"version_id": self.version()}))
+                self.assertEqual(self.look()["runs"][0]["cost_usd"], 1.5)
+
+    def test_cancelling_the_task_writer_keeps_the_tasks_it_would_have_replaced(self):
+        self.ready()
+        before, steps = self.look()["tasks"], []
+
+        def cancelled(_folder, _name, _key, cancel):
+            cancel.set()
+            raise TasksNotWritten("Cancelled (about $0.12 was spent)", final=True)
+
+        with mock.patch.object(trials, "write_tasks", side_effect=cancelled), \
+                mock.patch.object(Job, "step", lambda _job, text, **_: steps.append(text)):
+            job = self.done(self.api["trials.write_tasks"]({"skill_id": self.skill}))
+        self.assertEqual((job["status"], self.look()["tasks"]), ("cancelled", before))
+        self.assertIn("Cancelled (about $0.12 was spent)", steps)
+
+    def test_a_run_shows_up_as_soon_as_it_starts(self):
+        self.ready()
+        told, seen = [], []
+        self.score.side_effect = lambda *a, **k: seen.append((self.look()["runs"][0]["status"], list(told))) or SCORE
+        with mock.patch.object(Job, "emit", lambda _job, event, data=None: told.append(event)):
+            self.done(self.api["trials.score"]({"version_id": self.version()}))
+        self.assertEqual(seen[0][0], "running")
+        self.assertIn("skill.changed", seen[0][1])
 
     def test_failing_to_write_tasks_keeps_the_old_ones(self):
         self.ready()
