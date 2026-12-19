@@ -22,16 +22,25 @@ from ..runner import ProcResult, conversation, is_link, run, short_err, stream, 
 FOLDER = Path(__file__).parent
 RECIPE = ("Dockerfile", "relay.py", "entry.py")
 LABEL = "skillcheck.box=1"
+WORK = "/tmp/work"                           # where a job's files are inside the box
 MAX_INPUT = 32 * 1024 * 1024
 MAX_FILE = 8 * 1024 * 1024
 MAX_PRINTED = 64 * 1024 * 1024
 MAX_REFUSED = 50
+_ONE = threading.Lock()                      # one run at a time, so the box never takes more than its 2 CPUs and 4 GB
 OLDEST_DOCKER = 28                           # the first that can give a private network no address on this machine
 
 # What both containers give up. /tmp is memory, not disk, so a run can't fill this machine's drive.
 LOCKED = ["--rm", "-i", "--pull", "never", "--label", LABEL, "--read-only", "--cap-drop", "ALL",
           "--security-opt", "no-new-privileges", "--user", "10001:10001", "--pids-limit", "512",
           "--log-driver", "none"]
+
+
+def _bill(calls: int, spent: float, unsettled: float) -> str:
+    if not calls and not unsettled:
+        return ""
+    rest = f", and up to ${unsettled:.2f} for a call that was cut off" if unsettled else ""
+    return f" (it cost ${spent:.2f}{rest})"
 
 
 class BoxError(Exception):
@@ -60,6 +69,11 @@ class BoxResult:
     stopped: str = ""                        # why the relay ended the run early, if it did
     refused: list[str] = field(default_factory=list)
     watched: int = 0                         # requests that carried the `watch` text, counted outside the box
+    practice: bool = False
+
+    def bill(self) -> str:
+        """What to add to bad news: money already spent is always owned up to."""
+        return "" if self.practice else _bill(self.calls, self.spent_usd, self.unsettled_usd)
 
 
 @dataclass
@@ -74,10 +88,7 @@ class _Meter:
     finished: bool = False                   # the run is over, so the relay is meant to stop
 
     def bill(self) -> str:
-        if not self.calls and not self.unsettled_usd:
-            return ""
-        rest = f", and up to ${self.unsettled_usd:.2f} for a call that was cut off" if self.unsettled_usd else ""
-        return f" (it cost ${self.spent_usd:.2f}{rest})"
+        return _bill(self.calls, self.spent_usd, self.unsettled_usd)
 
 
 def image_tag() -> str:
@@ -166,6 +177,17 @@ def run_job(job: BoxJob, *, key: str, limit_usd: float, cancel: threading.Event 
     ready, why = available()
     if not ready:
         raise BoxError(why)
+    while not _ONE.acquire(timeout=0.25):
+        if cancel is not None and cancel.is_set():
+            raise BoxError("Cancelled before it started")
+    try:
+        return _run(job, key, limit_usd, cancel, on_call, practice, watch)
+    finally:
+        _ONE.release()
+
+
+def _run(job: BoxJob, key: str, limit_usd: float, cancel: threading.Event | None,
+         on_call: Callable[[int, float], None] | None, practice: bool, watch: str) -> BoxResult:
     docker, name, token = _docker(), f"skillcheck-{secrets.token_hex(6)}", secrets.token_urlsafe(32)
     over = threading.Event()                 # set when the person cancels or the relay stops the run
     with _network(docker, name), _relay(docker, name, token, key, limit_usd, practice, watch, over, on_call) as meter:
@@ -181,7 +203,7 @@ def run_job(job: BoxJob, *, key: str, limit_usd: float, cancel: threading.Event 
     return BoxResult(rc=reply.get("rc", -1), files=_results(reply, job.outputs), log=res.stderr,
                      duration=res.duration, spent_usd=meter.spent_usd, unsettled_usd=meter.unsettled_usd,
                      calls=meter.calls, stopped=meter.stopped, refused=meter.refused,
-                     watched=meter.watched)
+                     watched=meter.watched, practice=practice)
 
 
 @contextmanager

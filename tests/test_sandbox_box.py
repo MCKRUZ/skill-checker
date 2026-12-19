@@ -226,6 +226,31 @@ class BoxTest(unittest.TestCase):
         self.assertEqual(result.watched, 2)
         self.assertEqual(json.loads(self.relay.heard)["watch"], "Base directory for this skill: /tmp/work/skills/x")
 
+    def test_only_one_run_at_a_time_so_the_machine_is_never_swamped(self):
+        running, most = [], []
+
+        def work(cancel):
+            running.append(1)
+            most.append(len(running))
+            time.sleep(0.1)
+            running.pop()
+            return ProcResult(0, reply(), "log", 1.0)
+
+        self.work = work
+        threads = [threading.Thread(target=self.go) for _ in range(3)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(20)
+        self.assertEqual(most, [1, 1, 1])
+
+    def test_a_run_cancelled_while_it_waits_its_turn_never_starts(self):
+        cancel = threading.Event()
+        cancel.set()
+        with box._ONE, self.assertRaisesRegex(box.BoxError, "Cancelled before"):
+            self.go(cancel=cancel)
+        self.assertFalse([c for c in self.commands if "create" in c])
+
     def test_docker_too_old_to_seal_the_network_is_refused(self):
         # Older versions leave the private network an address on this machine, and may ignore the switch silently.
         for version, fine in (("27.5.1 linux", False), ("28.0.0 linux", True), ("29.1.0 windows", False), ("", False)):
