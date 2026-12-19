@@ -104,6 +104,30 @@
     </section>
 
     <section class="card">
+      <h2>Skill tests</h2>
+      <p class="faint small">
+        waza and SkillOpt run in a sealed box in Docker. You start them from a skill's Test tab.
+      </p>
+      <sc-box-status />
+      <div class="fields">
+        <label>
+          <span>Cost limit per test run (USD)</span>
+          <input
+            type="number"
+            min="0.05"
+            max="25"
+            step="0.05"
+            [value]="s.box_limit_usd"
+            (change)="saveNumber('box_limit_usd', $any($event.target).value)"
+          />
+          <small class="faint">
+            No new AI call starts once a run reaches this cost. The last one can go slightly over.
+          </small>
+        </label>
+      </div>
+    </section>
+
+    <section class="card">
       <h2>Install</h2>
       <div class="fields">
         <label class="wide">
@@ -122,8 +146,8 @@
     </section>
 
     <p class="faint small">
-      skillcheck keeps its workspace, reports and database in <span class="mono">{{ home() }}</span
-      >.
+      skillcheck keeps its workspace, reports and database in
+      <span class="mono">{{ home() }}</span>.
     </p>
   }
 </div>

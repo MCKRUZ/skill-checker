@@ -124,6 +124,33 @@ Environment: `GITHUB_TOKEN`, `ANTHROPIC_API_KEY`, `SKILL_SCANNER_LLM_API_KEY`,
 `SKILLCHECK_MODEL` (trigger test, default `claude-haiku-5-5`),
 `SKILLCHECK_TOOL_PATH` (extra folders to look for tool executables), `SKILLCHECK_OFFLINE=1`.
 
+## Testing whether a skill helps
+
+A skill's **Test** tab runs two Microsoft tools. You start each run yourself, and each uses paid Claude calls on
+your Anthropic API key. No check, setting or workflow can start one.
+
+* **Test tasks**: Claude writes 10 tasks with checklists for the skill. You can read them before paying for a run,
+  and every version of the skill gets the same tasks.
+* **waza** does each task with and without the skill and compares the answers. A gap of one task counts as no clear
+  difference.
+* **SkillOpt** tries adding rules to the end of `SKILL.md`. It makes a new version only if that version beats the
+  original on three tasks SkillOpt never saw, and the new version is then checked as usual.
+
+Both run in throwaway Docker containers. They get a copy of the skill, none of your folders, no internet and no API
+key. A second container passes requests to `api.anthropic.com` only, holds the key, and stops a run at the cost
+limit (Settings, $2 by default; the last call can go slightly over). You need Docker running Linux containers; the
+**Build the box** button makes the image, about 700 MB.
+
+Limits:
+
+* waza tests GitHub Copilot's agent with the skill's text added, not Claude Code. Treat the score as a hint. It never
+  changes the verdict.
+* Skills that need the internet, your files or Windows programs can't be tested fairly, and the tab says so.
+* SkillOpt judges written answers, so it suits writing skills better than skills that mostly run tools.
+* waza flatters a version SkillOpt made, because SkillOpt practised on some of the same tasks.
+* Only a version that passed its check can be tested. Containers share Docker's Linux system, and an escape is rare
+  but possible.
+
 ## Adding a tool
 
 Write an `Adapter` subclass in `skillcheck/adapters/` that maps the tool's output to `Finding` objects

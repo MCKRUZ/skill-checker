@@ -1,0 +1,76 @@
+:host {
+  display: grid;
+  gap: 12px;
+}
+h2 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+p {
+  margin: 0;
+}
+.intro {
+  max-width: 75ch;
+  margin-bottom: 10px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.actions,
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  font-size: 13px;
+}
+.actions {
+  margin-top: 12px;
+}
+.run + .run,
+details .run {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--grid);
+}
+summary {
+  cursor: pointer;
+  font-size: 13px;
+}
+details,
+.run ~ .small {
+  margin-top: 12px;
+}
+.small:not(.btn) {
+  font-size: 12.5px;
+}
+.warn {
+  margin-top: 6px;
+  color: var(--warning-ink);
+  font-size: 13px;
+}
+.lessons {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.tasks {
+  margin: 12px 0 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 16px;
+  font-size: 13px;
+}
+.tasks ul {
+  margin: 4px 0;
+  padding-left: 18px;
+  color: var(--ink-2);
+}
+.prompt {
+  max-width: 90ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

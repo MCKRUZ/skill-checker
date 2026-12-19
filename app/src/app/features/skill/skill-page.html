@@ -91,6 +91,9 @@
       <button role="tab" [attr.aria-selected]="tab() === 'report'" (click)="tab.set('report')">
         Report
       </button>
+      <button role="tab" [attr.aria-selected]="tab() === 'test'" (click)="tab.set('test')">
+        Test
+      </button>
       <button role="tab" [attr.aria-selected]="tab() === 'files'" (click)="tab.set('files')">
         Files
       </button>
@@ -126,6 +129,11 @@
             <p>Version {{ version()?.number }} hasn't been checked yet.</p>
             <button class="btn primary" (click)="checkNow()" [disabled]="!!job()">Check now</button>
           </div>
+        }
+      }
+      @case ('test') {
+        @if (version(); as v) {
+          <sc-trials-tab [skill]="s" [version]="v" />
         }
       }
       @case ('files') {

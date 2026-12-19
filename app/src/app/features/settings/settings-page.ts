@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { Engine } from '../../core/engine';
 import { Settings } from '../../core/models';
 import { Notifier } from '../../core/notifier';
+import { BoxStatusView } from '../../shared/box-status';
 
 interface Toggle {
   readonly key: 'llm' | 'live' | 'upload' | 'auto_improve' | 'auto_install';
@@ -49,6 +50,7 @@ const TOGGLES: readonly Toggle[] = [
 
 @Component({
   selector: 'sc-settings-page',
+  imports: [BoxStatusView],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './settings-page.html',
   styleUrl: './settings-page.scss',
@@ -79,11 +81,17 @@ export class SettingsPage {
   }
 
   protected saveNumber(
-    key: 'workers' | 'timeout' | 'max_improve_attempts' | 'maker_timeout' | 'maker_budget_usd',
+    key:
+      | 'workers'
+      | 'timeout'
+      | 'max_improve_attempts'
+      | 'maker_timeout'
+      | 'maker_budget_usd'
+      | 'box_limit_usd',
     raw: string,
   ): void {
     const n = Number(raw);
-    const ok = key === 'maker_budget_usd' ? Number.isFinite(n) : Number.isInteger(n);
+    const ok = key.endsWith('_usd') ? Number.isFinite(n) : Number.isInteger(n);
     if (ok) void this.save({ [key]: n });
   }
 }

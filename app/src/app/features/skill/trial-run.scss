@@ -1,0 +1,76 @@
+:host {
+  display: block;
+}
+p {
+  margin: 0;
+}
+h3 {
+  margin: 4px 0 2px;
+  font-size: 17px;
+}
+[data-tone='good'] {
+  color: var(--good-ink);
+}
+[data-tone='bad'] {
+  color: var(--critical-ink);
+}
+.meta {
+  font-size: 12.5px;
+}
+.score {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.note {
+  margin-top: 6px;
+  max-width: 75ch;
+  color: var(--warning-ink);
+  font-size: 13px;
+}
+details {
+  margin-top: 10px;
+}
+summary {
+  cursor: pointer;
+  font-size: 13px;
+}
+ol {
+  margin: 10px 0 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 18px;
+  font-size: 13px;
+}
+.prompt {
+  max-width: 90ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  gap: 12px;
+  margin-top: 6px;
+}
+.pair > div {
+  min-width: 0;
+}
+.half {
+  font-weight: 500;
+}
+.missed {
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+pre {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  max-height: 220px;
+  overflow: auto;
+  background: var(--surface-2);
+  border-radius: var(--radius);
+  font: 12px/1.5 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -27,9 +27,10 @@ import { UsagePanel } from './usage-panel';
 import { ReorgPanel } from './reorg-panel';
 import { SameName } from './same-name';
 import { SwitchPanel } from './switch-panel';
+import { TrialsTab } from './trials-tab';
 import { offeredPlan, pickVersion } from './version-pick';
 
-type Tab = 'report' | 'files' | 'versions' | 'history';
+type Tab = 'report' | 'test' | 'files' | 'versions' | 'history';
 
 @Component({
   selector: 'sc-skill-page',
@@ -46,6 +47,7 @@ type Tab = 'report' | 'files' | 'versions' | 'history';
     ReorgPanel,
     SwitchPanel,
     SameName,
+    TrialsTab,
     AgoPipe,
     StagePipe,
     OutcomePipe,

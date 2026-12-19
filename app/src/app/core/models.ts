@@ -394,6 +394,8 @@ export interface Settings {
   readonly maker_model: string;
   readonly maker_timeout: number;
   readonly maker_budget_usd: number;
+  /** What one waza or SkillOpt run may cost. */
+  readonly box_limit_usd: number;
 }
 
 export interface EngineEvent {

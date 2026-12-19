@@ -1,0 +1,107 @@
+<section class="card">
+  <h2>Does this skill help?</h2>
+  <p class="intro">
+    waza gives an AI the same tasks with and without the skill and compares the answers. SkillOpt
+    adds rules to the skill and keeps them only if the answers get better. Both work on a copy in a
+    sealed box that can't reach your files. The results never change the skill's verdict.
+  </p>
+  <sc-box-status />
+  <div class="actions">
+    <button class="btn primary" (click)="score()" [disabled]="!!noTest()">Test with waza</button>
+    <button class="btn" (click)="improve()" [disabled]="!!noTest()">Improve with SkillOpt</button>
+    @if (noTest(); as why) {
+      <span class="muted">{{ why }}</span>
+    } @else if (limit() !== null) {
+      <span class="faint">Each run stops at about {{ cost(limit()!) }}.</span>
+    }
+  </div>
+</section>
+
+@if (trials(); as t) {
+  <section class="card">
+    <h2>waza results</h2>
+    @for (r of recent(); track r.id) {
+      <sc-trial-run class="run" [run]="r" [versions]="skill().versions" [tasks]="t.tasks" />
+    } @empty {
+      <p class="faint">No run yet.</p>
+    }
+    @if (older().length) {
+      <details>
+        <summary>Earlier runs ({{ older().length }})</summary>
+        @for (r of older(); track r.id) {
+          <sc-trial-run class="run" [run]="r" [versions]="skill().versions" [tasks]="t.tasks" />
+        }
+      </details>
+    }
+    <p class="faint small">
+      Treat the score as a hint. waza tests GitHub Copilot's agent with the skill's text added, not
+      Claude Code.
+    </p>
+  </section>
+
+  @if (lessons().length) {
+    <section class="card">
+      <h2>SkillOpt results</h2>
+      <ul class="lessons">
+        @for (m of lessons(); track m.id) {
+          <li>
+            <p class="faint small">
+              From {{ label(m.from_version_id) }} · {{ m.started_at | ago }}
+              @if (m.cost_usd !== null) {
+                · cost {{ cost(m.cost_usd) }}
+              }
+            </p>
+            @if (m.to_version_id) {
+              <p>
+                <strong>Made {{ label(m.to_version_id) }}</strong>
+              </p>
+            }
+            <p>{{ m.error || m.summary || (m.status === 'running' ? 'Running…' : m.status) }}</p>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+
+  <section class="card">
+    <div class="head">
+      <h2>Test tasks</h2>
+      <button class="btn small" (click)="write()" [disabled]="!!noWrite()">
+        {{ t.tasks ? 'Write new tasks' : 'Write test tasks' }}
+      </button>
+      @if (noWrite(); as why) {
+        <span class="muted">{{ why }}</span>
+      }
+    </div>
+    @if (t.tasks; as set) {
+      <p class="faint small">
+        Written by Claude {{ set.written_at | ago }}, cost {{ cost(set.cost_usd) }}. Every version
+        of this skill gets the same tasks.
+      </p>
+      @if (set.unfair) {
+        <p class="warn">The box can't test this skill fairly. {{ set.unfair }}</p>
+      }
+      <ol class="tasks">
+        @for (task of set.tasks; track task.id) {
+          <li>
+            <p class="prompt">{{ task.prompt }}</p>
+            @if (!task.should_use) {
+              <p class="muted">The skill should stay out of this one.</p>
+            }
+            <ul>
+              @for (c of task.checks; track $index) {
+                <li>{{ c }}</li>
+              }
+            </ul>
+            <p class="faint small">{{ groups[task.group] }}</p>
+          </li>
+        }
+      </ol>
+    } @else {
+      <p class="faint">
+        Claude reads the skill and writes 10 tasks, each with a checklist. You can read them here
+        before you pay for a run.
+      </p>
+    }
+  </section>
+}
