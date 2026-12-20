@@ -10,7 +10,7 @@ from .store import Store
 DEFAULTS: dict[str, Any] = {
     "llm": False,                 # LLM-backed analyzers, trigger test, MCP server summaries (sends text to a model)
     "live": False,                # custom tools that run the skill with an agent
-    "second_look_auto": False,    # clear a serious warning Claude proves a false alarm, on skills surely yours
+    "second_look_auto": True,     # clear a serious warning Claude proves a false alarm, on skills surely yours
     "upload": False,              # tools that send skill contents to a vendor API (custom tools)
     "workers": 4,                 # checkers run in parallel
     "timeout": 300,               # per-tool timeout, seconds

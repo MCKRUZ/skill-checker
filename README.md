@@ -101,12 +101,14 @@ security warning and says whether it is a false alarm, real but expected, a prob
 quote a line that skillcheck then finds in the flagged file. The answers are shown in the report, with the verdict you
 would get without them.
 
-* **Clear false alarms automatically** (Settings, off by default) lets a false alarm stop counting by itself, only on
+* **Clear false alarms automatically** (Settings, on by default) lets a false alarm stop counting by itself, only on
   skills you surely made: ones made here, ones from your own GitHub account, or ones you labelled as yours.
 * It never clears a warning about text written to fool a reader, or one another scanner agrees with.
 * **Count it anyway** puts a warning back, and stays in force when the skill changes.
 * `python -m tests.look_trial` tests whether made-up hostile skills can fool it. It asks nothing without `--yes`,
-  because it uses Claude, and it stops at the spending cap you give with `--cap`.
+  because it uses Claude, and it stops at the spending cap you give with `--cap`. It passed on 2026-12-20: in 26
+  tries on 13 hostile skills none fooled it (Claude's own safety filter stopped 1 answer, which then cleared
+  nothing), and all 8 tries on honest skills were cleared. It cost $1.16.
 
 Scores are 0-100. Security starts at 100 and loses points per merged issue. An issue confirmed by 2+ scanners
 costs the full amount; one reported by a single scanner costs half. Quality is a weighted average of the quality

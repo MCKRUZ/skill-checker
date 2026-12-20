@@ -123,6 +123,11 @@ class LooksTest(unittest.TestCase):
         self.service.provenance._save(ref, {"kind": "made", "source": "", "url": "", "reason": "No copy found"}, False)
         self.assertEqual("REVIEW", self.verdict(self.check()))
 
+    def test_clearing_is_on_for_a_new_user_since_the_trial_passed(self):
+        fresh = Service(Channel(Sink()), home=self.tmp / "fresh", makers=[], claude_home=self.tmp / "user")
+        self.addCleanup(fresh.store.close)
+        self.assertIs(True, fresh.settings.get("second_look_auto"))
+
     def test_nothing_is_cleared_while_the_setting_is_off(self):
         self.service.settings.update({"second_look_auto": False})
         self.mine()
