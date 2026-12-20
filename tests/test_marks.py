@@ -1,4 +1,4 @@
-"""The "checked, not a problem" mark: it takes one warning out of the verdict, for one skill, while the flagged file
+"""The "checked, not a problem" mark: it takes one warning out of the verdict, for one skill, while that skill
 stays as it was. Everything it doesn't name must go on counting, or the mark would hide real problems."""
 from __future__ import annotations
 
@@ -49,7 +49,8 @@ class ScoringTest(unittest.TestCase):
 
     def test_every_rule_that_lowers_a_verdict_ignores_a_checked_finding(self):
         cases = {
-            "confirmed critical": lambda w: (run("a", ("critical", "network", w)), run("b", ("critical", "network", w))),
+            "confirmed critical":
+                lambda w: (run("a", ("critical", "network", w)), run("b", ("critical", "network", w))),
             "single critical": lambda w: (run("a", ("critical", "network", w)), run("b")),
             "single high": lambda w: (run("a", ("high", "network", w)), run("b")),
             "high outside the security kinds": lambda w: (run("a", ("high", "other", w)), run("b")),
@@ -153,13 +154,11 @@ class MarksTest(unittest.TestCase):
         self.mark(check, "b.md")
         self.assertEqual(stage(), "installed")
 
-    def test_the_mark_holds_in_the_next_check_and_the_next_version_until_its_file_changes(self):
+    def test_the_mark_holds_in_the_next_check_until_the_skill_changes(self):
         self.mark(self.check(self.skill), "a.md", "b.md")
         self.assertTrue(all(f["checked"] for f in self.found(self.check(self.skill)).values()))
         self.add("first", b=HIDDEN + "and more\n")
-        found = self.found(self.check(self.skill))
-        self.assertTrue(found["a.md"]["checked"])
-        self.assertFalse(found["b.md"]["checked"])
+        self.assertFalse(any(f["checked"] for f in self.found(self.check(self.skill)).values()))
 
     def test_a_mark_covers_only_its_own_skill(self):
         self.mark(self.check(self.skill), "a.md", "b.md")
@@ -167,26 +166,13 @@ class MarksTest(unittest.TestCase):
         self.assertFalse(any(f["checked"] for f in self.found(other).values()))
         self.assertEqual(other["verdict"], "REVIEW")
 
-    def test_a_finding_that_names_no_file_is_tied_to_the_whole_skill(self):
-        marks, folder = self.service.checks.marks, self.tmp / "src" / "first"
-        for file in ("", "gone.md", "../second.md", str(self.tmp / "elsewhere.md")):
-            with self.subTest(file):
-                finding = Finding("t", "high", "Vague", "network", file=file)
-                marks.add(self.skill, folder, [finding], "fine")
-                again = result(ToolRun("t", "T", "security", findings=[Finding("t", "high", "Vague", "network",
-                                                                                file=file)]))
-                marks.apply(self.skill, folder, again)
-                self.assertTrue(again.runs[0].findings[0].checked)
-                (folder / "new.md").write_text(file or "x", encoding="utf-8")
-                marks.apply(self.skill, folder, again)
-                self.assertFalse(again.runs[0].findings[0].checked)
-
     def test_a_finding_that_gets_worse_is_not_covered(self):
         marks, folder = self.service.checks.marks, self.tmp / "src" / "first"
         one = dict(title="T", category="network", rule="r", file="a.md", line=1)
         marks.add(self.skill, folder, [Finding("t", "medium", **one)], "fine")
         for changed in ({"severity": "critical"}, {"line": 2}, {"rule": "q"}, {"title": "U"}, {"file": "b.md"}):
-            r = result(ToolRun("t", "T", "security", findings=[Finding("t", **{"severity": "medium", **one, **changed})]))
+            later = Finding("t", **{"severity": "medium", **one, **changed})
+            r = result(ToolRun("t", "T", "security", findings=[later]))
             marks.apply(self.skill, folder, r)
             self.assertFalse(r.runs[0].findings[0].checked, changed)
         r = result(ToolRun("t", "T", "security", findings=[Finding("t", "medium", **{**one, "file": ".\\a.md"})]))
@@ -202,32 +188,16 @@ class MarksTest(unittest.TestCase):
         marks.apply(self.skill, folder, r)
         return bool(r.runs[0].findings[0].checked)
 
-    def test_a_mark_also_depends_on_every_file_its_finding_could_rest_on(self):
-        """Scripts load each other in ways no search for names can follow, so all of them count. Documents count when
-        they are named, directly, through another document, or by their folder."""
+    def test_any_change_to_the_skill_drops_the_mark(self):
+        """Which files a warning rests on can't be worked out safely from their text, so every one of them counts."""
         folder = self.tmp / "src" / "first"
-        files = {"a.js": "run()", "lib/index.js": "read('prompt.md')", "prompt.md": "safe", "pkg/__init__.py": "safe", "data.bin": "safe",
-                 "guide.md": "See Steps.MD, and everything in more/", "steps.md": "then last.md", "last.md": "safe",
-                 "more/one.md": "safe", "other.md": "safe"}
-        for file, text in files.items():
-            (folder / file).parent.mkdir(exist_ok=True)
-            (folder / file).write_text(text, encoding="utf-8")
-        script = Finding("t", "high", "Sends data", "network", file="a.js", line=1)
-        guide = replace(script, file="guide.md")
-        code = ("lib/index.js", "pkg/__init__.py", "data.bin")
-        for finding, file, still in ([(script, f, False) for f in code] + [(guide, f, False) for f in code]
-                                     + [(guide, f, False) for f in ("steps.md", "last.md", "more/one.md")]
-                                     + [(script, "steps.md", True), (guide, "other.md", True), (script, "prompt.md", False),
-                                        (replace(script, message="together with steps.md"), "last.md", False)]):
-            with self.subTest(flagged=finding.file, changed=file):
-                was = (folder / file).read_bytes()
-                self.assertEqual(still, self.covered(finding, lambda f, file=file: (f / file).write_bytes(b"new")))
-                (folder / file).write_bytes(was)
-
-    def test_a_document_that_cannot_be_read_as_text_ties_the_mark_to_the_whole_skill(self):
-        (self.tmp / "src" / "first" / "wide.md").write_text("see other.md", encoding="utf-16")
-        finding = Finding("t", "high", "T", "network", file="wide.md", line=1)
-        self.assertFalse(self.covered(finding, lambda f: (f / "b.md").write_text("new", encoding="utf-8")))
+        finding = Finding("t", "high", "Sends data", "network", file="a.md", line=1)
+        self.assertTrue(self.covered(finding))
+        (folder / "lib").mkdir()
+        for file in ("b.md", "SKILL.md", "lib/index.js", "data.bin"):
+            with self.subTest(file):
+                self.assertFalse(self.covered(finding, lambda f, file=file: (f / file).write_bytes(file.encode())))
+        self.assertFalse(self.covered(finding, lambda f: (f / "b.md").unlink()))
 
     def test_a_finding_without_a_line_is_covered_only_in_the_same_words(self):
         vague = Finding("t", "high", "Suspicious", "network", file="a.md", message="It starts git")
@@ -239,7 +209,8 @@ class MarksTest(unittest.TestCase):
         (self.tmp / "src" / "outside.md").write_text("x", encoding="utf-8")
         touched = []
         real = Path.resolve
-        names = ("//server/share/a.md", "\\\\server\\share\\a.md", "C:/Windows/win.ini", "../outside.md", "a.md/../../outside.md")
+        names = ("//server/share/a.md", "\\\\server\\share\\a.md", "C:/Windows/win.ini", "../outside.md",
+                 "a.md/../../outside.md")
 
         def resolve(path, *args, **kwargs):
             touched.append(str(path))
@@ -264,7 +235,8 @@ class MarksTest(unittest.TestCase):
         check = self.check(self.skill)
         ref = self.found(check)["a.md"]["ref"]
         good = {"check_id": check["id"], "findings": [ref], "reason": "fine"}
-        for bad in ({"reason": "  "}, {"reason": "x" * 501}, {"findings": []}, {"findings": ["a"]}, {"check_id": "nope"},
+        for bad in ({"reason": "  "}, {"reason": "x" * 501}, {"findings": []}, {"findings": ["a"]},
+                    {"check_id": "nope"},
                     {"findings": [{**ref, "index": 99}]}, {"findings": [{**ref, "index": -1}]},
                     {"findings": [{**ref, "index": True}]}, {"findings": [{**ref, "tool": "nope"}]}):
             with self.subTest(bad), self.assertRaises(ApiError):
