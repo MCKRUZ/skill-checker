@@ -37,15 +37,15 @@ function some(n: number, text: string, look = false): CardLine[] {
   return n ? [line(text, look)] : [];
 }
 
-/** When the newest chat's skill list ran out of room, Claude picks skills from names alone. */
+/** When the newest chat's skill list ran out of room: Claude Code first shortens descriptions, then drops them. */
 function listingLines(inv: SkillInventory): CardLine[] {
   const l = inv.listing;
-  if (!l?.name_only) return [];
+  if (!l || !(l.name_only || l.cut)) return [];
+  const full = l.name_only
+    ? `Claude’s skill list is full: ${l.name_only} of ${l.skills} skills reached it by name only`
+    : `Claude’s skill list is nearly full: ${l.cut} of ${l.skills} skills reached it with a shortened description`;
   return [
-    line(
-      `Claude’s skill list is full: ${l.name_only} of ${l.skills} skills reached it by name only`,
-      true,
-    ),
+    line(full, true),
     ...some(l.connector, `${l.connector} of the ${l.skills} come from claude.ai connectors`),
   ];
 }

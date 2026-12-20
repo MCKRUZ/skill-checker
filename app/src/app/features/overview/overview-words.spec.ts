@@ -160,6 +160,13 @@ describe('skillsCard', () => {
       'Names and descriptions add up to ~10 tokens',
     ]);
     expect(lines({ ...listing, connector: 0 })).toHaveLength(2);
+    // Before it drops descriptions, Claude Code shortens them: a milder sign that the list is nearly full.
+    expect(
+      lines({ ...listing, skills: 152, full: 57, cut: 95, name_only: 0, connector: 0 }),
+    ).toEqual([
+      '! Claude’s skill list is nearly full: 95 of 152 skills reached it with a shortened description',
+      'Names and descriptions add up to ~10 tokens',
+    ]);
   });
 });
 
