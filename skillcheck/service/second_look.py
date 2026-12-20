@@ -48,6 +48,7 @@ class LookError(Exception):
 class Reply:
     text: str
     cost_usd: float | None = None
+    stopped: bool = False       # Claude's safety filter cut the answer, so none of it is trusted
 
 
 # ------------------------------------------------------------------------------------------- what is asked about
@@ -263,4 +264,5 @@ def ask_claude(text: str, cancel: threading.Event | None = None) -> Reply:
     if not isinstance(data, dict) or data.get("is_error") or not isinstance(data.get("result"), str):
         raise LookError("Claude's reply couldn't be read")
     cost = data.get("total_cost_usd")
-    return Reply(data["result"], float(cost) if isinstance(cost, (int, float)) else None)
+    return Reply(data["result"], float(cost) if isinstance(cost, (int, float)) else None,
+                 bool(data.get("safety_stops")))

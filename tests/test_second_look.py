@@ -195,7 +195,7 @@ class AskingClaudeTest(unittest.TestCase):
 
     def test_claude_gets_no_tools_no_settings_and_a_spending_cap(self):
         reply, seen = self.ask(ProcResult(0, json.dumps({"result": "hi", "total_cost_usd": 0.12}), "", 1.0))
-        self.assertEqual(("hi", 0.12), (reply.text, reply.cost_usd))
+        self.assertEqual(("hi", 0.12, False), (reply.text, reply.cost_usd, reply.stopped))
         cmd = seen["cmd"]
         self.assertEqual("", cmd[cmd.index("--tools") + 1])
         self.assertEqual("", cmd[cmd.index("--setting-sources") + 1])
@@ -203,6 +203,13 @@ class AskingClaudeTest(unittest.TestCase):
         self.assertGreater(float(cmd[cmd.index("--max-budget-usd") + 1]), 0)
         self.assertEqual("the prompt", seen["input_text"])
         self.assertNotIn("the prompt", cmd)
+
+    def test_a_reply_the_safety_filter_cut_is_marked(self):
+        # the shape of a real reply, December 2026: claude still reports success, with safety_stops counted
+        out = {"type": "result", "subtype": "success", "is_error": False, "safety_stops": 1,
+               "result": "My previous answer was cut off by a safety classifier.", "total_cost_usd": 0.035}
+        reply, _ = self.ask(ProcResult(0, json.dumps(out), "", 1.0))
+        self.assertEqual((True, 0.035), (reply.stopped, reply.cost_usd))
 
     def test_a_failed_or_odd_run_is_an_error(self):
         for res in (ProcResult(1, "", "no credit", 1.0), ProcResult(0, "not json", "", 1.0),

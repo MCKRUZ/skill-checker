@@ -191,6 +191,17 @@ class LooksTest(unittest.TestCase):
             self.assertEqual("failed", self.result(check)["second_look"]["status"])
             self.assertTrue(self.result(check)["second_look"]["note"])
 
+    def test_a_reply_cut_by_the_safety_filter_clears_nothing_says_so_and_keeps_its_cost(self):
+        self.mine()
+        good = json.dumps({"answers": self.answers(1)})
+        for reply, says in ((Reply(good, 0.04, stopped=True), "safety filter"), (Reply("no json", 0.04), "read")):
+            self.service.checks.looks.ask = lambda t, c, r=reply: r
+            check = self.check()
+            look = self.result(check)["second_look"]
+            self.assertEqual("REVIEW", self.verdict(check))
+            self.assertEqual(("failed", 0.04), (look["status"], look["cost_usd"]))
+            self.assertIn(says, look["note"])
+
     def test_a_warning_it_skipped_is_reported_and_asked_about_next_time(self):
         self.mine()
         self.answers = lambda n: []

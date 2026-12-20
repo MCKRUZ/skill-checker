@@ -59,7 +59,13 @@ class Looks:
         if not asked:
             return {"status": "done", "note": "", "asked": 0, "cost_usd": 0.0}
         reply = self.ask(sl.prompt(name, asked, files), cancel)
-        answers = sl.read_answers(reply.text, asked, files)
+        try:
+            if reply.stopped:
+                raise sl.LookError("Claude's safety filter stopped its answer")
+            answers = sl.read_answers(reply.text, asked, files)
+        except sl.LookError as e:   # the question was still asked and paid for
+            return {"status": "failed", "note": f"{e}, so every warning still counts.", "asked": len(asked),
+                    "cost_usd": reply.cost_usd}
         for key, answer in zip(keys, answers, strict=True):
             if answer:
                 self.store.insert("finding_looks", {
