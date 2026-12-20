@@ -224,6 +224,11 @@ def _json(data: object) -> bytes:
     return json.dumps(data, ensure_ascii=False, indent=1).encode()
 
 
+# Without it, a judge fails one answer for its notes and passes the next with the same kind of notes.
+_NOTES = ("In a check, \"the answer\" is the thing the person asked for. Notes the reply adds around it can help meet "
+          "a check but never count against it, unless the person asked for that thing and nothing else.")
+
+
 def _checklist(task: SkillTask) -> str:
     return "\n".join(f"- {_clean(check)}" for check in task.checks)
 
@@ -248,7 +253,7 @@ def waza_files(tasks: SkillTasks, folder: str) -> dict[str, bytes]:
                  "Go through the checks one by one. For each, call set_waza_grade_pass if the answer meets it, or "
                  "set_waza_grade_fail if it doesn't. Give the check's number alone as the description, and one short "
                  "sentence as the reason. Judge each check only on what it says, not on anything else you notice. "
-                 "Grade every check once.")
+                 f"{_NOTES} Grade every check once.")
         files[f"tasks/{task.id}.yaml"] = _json({
             "id": task.id, "name": task.id, "inputs": {"prompt": prompt},
             "graders": [{"name": "checklist", "type": "prompt", "config": {"prompt": judge, "model": WORKER}}]})
@@ -263,7 +268,8 @@ def skillopt_files(tasks: SkillTasks) -> dict[str, bytes]:
     def record(task: SkillTask) -> dict:
         return {"id": task.id, "project": "/tmp/work", "intent": _clean(task.prompt), "context_excerpt": "",
                 "reference_kind": "rubric", "split": splits[task.group],
-                "reference": f"{_clean(task.expected)}\nThe answer should meet every line:\n{_checklist(task)}"}
+                "reference": f"{_clean(task.expected)}\nThe answer should meet every line:\n{_checklist(task)}\n"
+                             f"{_NOTES}"}
 
     used = [t for t in tasks.tasks if t.group]
     hints = "\n".join(_checklist(t) for t in used if t.group == "learn")

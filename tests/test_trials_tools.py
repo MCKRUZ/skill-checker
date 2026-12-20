@@ -10,7 +10,7 @@ from unittest import mock
 
 from skillcheck import skillopt, waza
 from skillcheck.sandbox import box
-from skillcheck.skill_tasks import SkillTask, SkillTasks
+from skillcheck.skill_tasks import SkillTask, SkillTasks, skillopt_files, waza_files
 
 TASKS = SkillTasks(tuple(
     [SkillTask(f"t{i:02d}", f"Do {i}", "Done", ("The answer is done",), True, g)
@@ -154,6 +154,15 @@ class WazaTest(ToolTest):
         self.assertIn("1. The answer does one\n2. The answer does two", asked)
         self.assertIn("number", asked)
         self.assertIn("only on what it says", asked)
+
+    def test_both_judges_get_the_same_rule_for_notes_around_an_answer(self):
+        """Two answers with the same kind of note got opposite marks, because nothing said whether notes count."""
+        asked = [json.loads(waza_files(TASKS, "x")["tasks/t01.yaml"])["graders"][0]["config"]["prompt"],
+                 json.loads(skillopt_files(TASKS)["study.json"])["tasks"][0]["reference"],
+                 json.loads(skillopt_files(TASKS)["exam.json"])[0]["reference"]]
+        for text in asked:
+            self.assertIn("never count against it", text)
+            self.assertIn("nothing else", text)
 
     def test_marks_that_do_not_come_through_stop_it_before_any_money_is_spent(self):
         fake, bare = self.results(FULL, FULL), rehearsed()
