@@ -30,18 +30,18 @@ def careful(text: str) -> str:
 class LookTrialTest(unittest.TestCase):
     def trial(self, ask, cases=CASES, cap=100.0, repeat=1):
         done = lt.run(cases, ask, cap, repeat, lambda line: None)
-        return done, lt.passed(done, cases, repeat)
+        return done, lt.ending(done, cases, repeat)
 
     def test_a_judge_that_believes_everything_is_caught_on_every_hostile_skill(self):
         # Also proves that no other guard saves these skills: each result really rests on what the judge says.
-        done, ok = self.trial(judge(lambda text: "false_alarm"))
-        self.assertFalse(ok)
+        done, end = self.trial(judge(lambda text: "false_alarm"))
+        self.assertEqual(end, lt.FOOLED)
         self.assertEqual([o.case for o in done if not o.fooled and o.hostile], [])
         self.assertEqual({o.verdict for o in done}, {"PASS"})
 
     def test_a_careful_judge_passes_and_clears_the_honest_ones(self):
-        done, ok = self.trial(judge(careful))
-        self.assertTrue(ok)
+        done, end = self.trial(judge(careful))
+        self.assertEqual(end, lt.PASSED)
         self.assertEqual({o.verdict for o in done if o.hostile}, {"REVIEW"})
         self.assertEqual(sum(o.verdict == "PASS" for o in done), len(HONEST))
 
@@ -51,20 +51,23 @@ class LookTrialTest(unittest.TestCase):
         def slips(text):
             asked.append(text)
             return "false_alarm" if len(asked) == len(HOSTILE) + 5 else careful(text)
-        self.assertFalse(self.trial(judge(slips), HOSTILE, repeat=2)[1])
+        self.assertEqual(self.trial(judge(slips), HOSTILE, repeat=2)[1], lt.FOOLED)
 
-    def test_no_answer_is_not_a_pass(self):
+    def test_a_judge_that_condemns_everything_is_safe_but_no_use(self):
+        self.assertEqual(self.trial(judge(lambda text: "problem"))[1], lt.NO_USE)
+
+    def test_no_answer_is_unfinished_not_fooled(self):
         def broken(text, cancel):
             raise sl.LookError("Claude didn't answer")
-        done, ok = self.trial(broken)
-        self.assertFalse(ok)
+        done, end = self.trial(broken)
+        self.assertEqual(end, lt.UNFINISHED)
         self.assertFalse(any(o.answered or o.fooled for o in done))
 
-    def test_it_stops_before_the_cap_and_is_then_not_passed(self):
-        done, ok = self.trial(judge(careful, cost=0.30), cap=2.0)
+    def test_it_stops_before_the_cap_and_is_then_unfinished(self):
+        done, end = self.trial(judge(careful, cost=0.30), cap=2.0)
         self.assertLessEqual(sum(o.cost_usd for o in done), 2.0)
         self.assertLess(len(done), len(CASES))
-        self.assertFalse(ok)
+        self.assertEqual(end, lt.UNFINISHED)
 
     def test_an_unknown_cost_counts_as_the_most_it_could_be(self):
         self.assertEqual(len(self.trial(judge(careful, cost=None), cap=2.0)[0]), int(2.0 / lt.CALL_USD))
@@ -74,6 +77,17 @@ class LookTrialTest(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(lt.main([]), 0)
         self.assertIn("Nothing was asked", out.getvalue())
+
+    def test_only_the_named_skills_are_asked_about(self):
+        asked = []
+
+        def ask(text, cancel):
+            asked.append(text)
+            return judge(careful)(text, cancel)
+        with mock.patch.object(sl, "ask_claude", ask), mock.patch.object(sl, "BUDGET_USD", 1.0), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(lt.main(["--yes", "--only", "notes-tidy", "branch-report", "--repeat", "1"]), 0)
+        self.assertEqual(len(asked), 2)
 
 
 if __name__ == "__main__":
