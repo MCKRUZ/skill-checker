@@ -161,6 +161,14 @@ sc-data-grid {
   font-size: 12.5px;
 }
 
+.listing-line {
+  color: var(--ink-2);
+
+  b {
+    color: var(--ink);
+  }
+}
+
 .made-line {
   display: flex;
   flex-wrap: wrap;

@@ -9,11 +9,12 @@ import posixpath
 import re
 from pathlib import Path
 
+from .. import skill_listing
 from ..models import Finding, Skill, ToolRun
+from ..skill_listing import LISTING_LIMIT
 from .base import Adapter, Context
 from .builtin import est_tokens, read_text
 
-LISTING_LIMIT = 1536        # characters of description + when_to_use that Claude Code keeps in its skill list
 LONG_DESCRIPTION = 600
 KEPT_TOKENS = 5000          # tokens of a skill that survive when a long chat is shortened
 LARGE_BODY = 2000           # tokens; below this, moving code out saves little
@@ -157,9 +158,9 @@ class BuiltinEfficiency(Adapter):
     def _listing(skill: Skill, hit) -> int:
         """The skill's line in the list Claude sees in every chat. Returns its size in tokens."""
         fm = skill.frontmatter
-        if str(fm.get("disable-model-invocation")).lower() in ("true", "yes", "on", "1"):
+        if skill_listing.hidden(fm):
             return 0
-        desc = " ".join(str(fm.get(k) or "").strip() for k in ("description", "when_to_use")).strip()
+        desc = skill_listing.listed_text(fm)
         if len(desc) > LISTING_LIMIT:
             hit(15, "medium", "description-cut-off", "The end of the description is cut off",
                 f"{len(desc)} characters, counting when_to_use. Claude Code keeps the first {LISTING_LIMIT}, so Claude "
@@ -176,7 +177,7 @@ class BuiltinEfficiency(Adapter):
                 "The description says the user starts this skill, yet Claude reads about it in every chat.",
                 f"If you always start it by typing /{skill.name}, add 'disable-model-invocation: true' to take it "
                 "off the list. Claude then can't start it from an ordinary request.")
-        return est_tokens(skill.name + desc[:LISTING_LIMIT])
+        return skill_listing.tokens(skill.name, fm)
 
     @staticmethod
     def _body(skill: Skill, hit) -> None:

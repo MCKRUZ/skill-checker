@@ -27,6 +27,7 @@ import {
   barShare,
   lastAge,
   lastText,
+  listingLine,
   onState,
   checkText,
   inNameOrder,
@@ -69,6 +70,7 @@ export class SkillsPage {
   protected readonly onLine = onLine;
   protected readonly runsText = runsText;
   protected readonly checkText = checkText;
+  protected readonly listingLine = listingLine;
   protected readonly isOff = isOff;
   protected readonly onState = onState;
   protected readonly lastAge = lastAge;

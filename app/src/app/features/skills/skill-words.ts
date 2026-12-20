@@ -1,11 +1,34 @@
 import { Verdict } from '../../core/models';
-import { InventorySkill } from '../../core/skill-inventory-models';
+import { InventorySkill, Listed, SkillListing } from '../../core/skill-inventory-models';
 import { GridColumn, GridGrouper, GridSort } from '../../shared/data-grid/grid-model';
 import { originTags } from '../../shared/origin-tags';
 import { verdictWord } from '../../shared/verdict-badge';
 import { relativeTime } from '../../shared/format';
 import { tokenText } from '../servers/server-words';
 import { madeColumn } from './made-words';
+
+const LISTED_WORDS: Readonly<Record<Listed, string>> = {
+  name: 'Name only',
+  cut: 'Part of it',
+  full: 'Description',
+  '': '',
+};
+const LISTED_RANK: Readonly<Record<string, number>> = { name: 0, cut: 1, full: 2 };
+
+/** How much of the skill Claude was shown in the newest chat. */
+export function listedText(s: InventorySkill): string {
+  return LISTED_WORDS[s.listed] || (s.hidden ? 'Hidden' : 'Not listed');
+}
+
+/** What the newest chat's list left out, in one sentence; '' when every description was whole. */
+export function listingLine(l: SkillListing): string {
+  const some = (n: number) => `${n} ${n === 1 ? 'skill' : 'skills'}`;
+  const lost = [
+    l.name_only ? `${l.name_only} by name only` : '',
+    l.cut ? `${l.cut} with part of the description` : '',
+  ].filter(Boolean);
+  return lost.length ? `Claude was shown ${some(l.skills)}: ${lost.join(' and ')}.` : '';
+}
 
 /** Where a skill comes from, which decides where Claude Code loads it and how it is switched. */
 export type Place = 'yours' | 'project' | 'plugin' | 'claude_ai';
@@ -242,6 +265,15 @@ export function skillColumns(projects: number, now = Date.now()): GridColumn<Inv
       firstDir: 'desc',
       fold: 'roomy',
       size: 100,
+    },
+    {
+      id: 'listed',
+      header: 'Claude sees',
+      value: (s) => LISTED_RANK[s.listed] ?? null,
+      text: listedText,
+      filter: 'choice',
+      fold: 'roomy',
+      size: 120,
     },
   ];
 }

@@ -11,8 +11,19 @@
           } @else {
             none is switched off anywhere.
           }
-          The ones that load in every project take about {{ t.everywhere }} of every session.
+          The ones that load in every project take up to {{ t.everywhere }} of every session.
         </p>
+        @if (l.listing; as seen) {
+          @if (listingLine(seen); as line) {
+            <p class="listing-line">
+              <b>The list Claude picks from is full.</b> In your newest chat ({{
+                seen.project_name
+              }}, {{ seen.seen_at | date: 'd MMM, h:mm a' }}), {{ line }} With only a name, Claude
+              has less to go on when it decides whether to use a skill. Switching off skills you
+              don’t use makes room; the “Claude sees” column shows which are affected.
+            </p>
+          }
+        }
         @let m = made();
         <p class="made-line">
           Who made them: {{ m.made }} made by you, {{ m.downloaded }} downloaded{{
@@ -135,10 +146,21 @@
               <p>“Never” means not once since the logs begin, on {{ first | date: 'd MMM y' }}.</p>
             }
           </ng-template>
+          <ng-template scGridTip="listed">
+            <p>
+              What Claude was shown about the skill in your newest chat, from Claude Code’s own log.
+              The list has a fixed size, so when it is full some skills lose their description.
+            </p>
+            <p>
+              “Hidden” means only you can start it. “Not listed” means it wasn’t in that chat: it is
+              off, or belongs to another project.
+            </p>
+          </ng-template>
           <ng-template scGridTip="tokens">
             <p>
               An estimate, in tokens, of what its name and description take of Claude’s working
-              memory (its context) in every session where it loads.
+              memory (its context) in every session where it loads. A skill only you can start takes
+              none.
             </p>
           </ng-template>
 

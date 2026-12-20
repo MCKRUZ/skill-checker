@@ -15,6 +15,19 @@ export interface SkillMade {
 }
 
 /** One skill Claude Code loads on this computer now, read live, with what skillcheck knows about it. */
+/** The whole description, part of it, the name alone, or not in the list. */
+export type Listed = 'full' | 'cut' | 'name' | '';
+
+/** The list of skills the newest chat showed Claude, from Claude Code's own log. */
+export interface SkillListing {
+  readonly seen_at: string;
+  readonly project_name: string;
+  readonly skills: number;
+  readonly full: number;
+  readonly cut: number;
+  readonly name_only: number;
+}
+
 export interface InventorySkill {
   /** Where Claude Code finds it: the same identity its copy on the board was imported under. */
   readonly ref: string;
@@ -23,6 +36,10 @@ export interface InventorySkill {
   readonly description: string;
   /** An estimate of what its name and description take in every session where it loads. */
   readonly tokens: number;
+  /** Only the user can start it (disable-model-invocation), so Claude never sees it. */
+  readonly hidden: boolean;
+  /** How much of it the newest chat's list showed Claude; '' when it wasn't in that list. */
+  readonly listed: Listed;
   /** The folder holding its SKILL.md, as Claude Code reaches it. */
   readonly path: string;
   readonly applies: string;
@@ -59,4 +76,6 @@ export interface SkillInventory {
   readonly folder: string;
   /** How many projects Claude Code has opened. */
   readonly projects: number;
+  /** null when no chat's log has a list. */
+  readonly listing: SkillListing | null;
 }

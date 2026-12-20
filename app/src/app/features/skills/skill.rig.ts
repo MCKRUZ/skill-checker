@@ -7,6 +7,8 @@ export function skill(name: string, over: Partial<InventorySkill> = {}): Invento
     name,
     description: `What ${name} does`,
     tokens: 20,
+    hidden: false,
+    listed: '',
     path: `C:\\Users\\u\\.claude\\skills\\${name}`,
     applies: 'global',
     via: 'own',

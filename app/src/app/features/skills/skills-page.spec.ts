@@ -24,6 +24,7 @@ const LIST: SkillInventory = {
   skills: [NEW, OFF, PROJECT, MINE],
   folder: 'C:\\Users\\u\\.claude\\skills',
   projects: 9,
+  listing: null,
 };
 
 /** Stands in for the engine: replies come back at once and every call is recorded. */
@@ -234,9 +235,10 @@ describe('SkillsPage', () => {
       'All-time runs',
       'Last used',
       'Context',
+      'Claude sees',
     ])
       expect(button(label, 'thead'), `${label} can be sorted`).toBeTruthy();
-    expect(el().querySelectorAll('thead th[aria-sort]').length).toBe(10);
+    expect(el().querySelectorAll('thead th[aria-sort]').length).toBe(11);
   });
 
   it('should offer to remove a pack skill, and only a pack skill', async () => {
@@ -310,5 +312,33 @@ describe('SkillsPage', () => {
     rig.button('Check again').click();
     await rig.settle();
     expect(rig.engine.made('skills.check_sources')).toEqual([{ again: true }]);
+  });
+
+  const SEEN = {
+    seen_at: '2026-12-20T05:00:00Z',
+    project_name: 'jarvis',
+    skills: 140,
+    full: 14,
+    cut: 0,
+    name_only: 126,
+  };
+  const head = async (listing: SkillInventory['listing']) => {
+    const rig = await setup({ ...LIST, listing });
+    await rig.settle();
+    return rig.el().querySelector('.page-head')!.textContent!.replace(/\s+/g, ' ');
+  };
+
+  it('should say when the list Claude picks from is too full to describe every skill', async () => {
+    const shown = await head(SEEN);
+    expect(shown).toContain('In your newest chat (jarvis');
+    expect(shown).toContain('Claude was shown 140 skills: 126 by name only.');
+  });
+
+  it('should say nothing when every description fitted', async () => {
+    expect(await head({ ...SEEN, full: 140, name_only: 0 })).not.toContain('picks from');
+  });
+
+  it('should say nothing when no chat has a list', async () => {
+    expect(await head(null)).not.toContain('picks from');
   });
 });

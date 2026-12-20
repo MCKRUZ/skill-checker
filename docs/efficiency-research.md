@@ -81,25 +81,31 @@ Sources: <https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best
 
 ## Measured on this computer
 
-Claude Code writes the exact list it sends into its session log, so this is a measurement, not an estimate.
+Claude Code writes the exact list it sends into its session logs, so this is a measurement, not an estimate. 1,014
+lists of 100 or more skills were read from the 260 newest logs (September 17 to December 20), names and sizes only.
 
-| | Dec 17 | Dec 20 |
+* **The list is always full.** It stops at about 30,000 characters, however many skills there are.
+* **What doesn't fit loses its description.** Claude Code has two ways of doing this. Usually the skills it drops show
+  only their name. From December 10 to 18 many chats cut each description short instead. Both happened with the same
+  version on the same day, so the switch is Claude Code's own; why it changes is not known.
+* **More skills, fewer descriptions.** Chats where the dropped skills show only their name:
+
+| Skills in the list | Lists read | Skills that kept a description |
 |---|---|---|
-| Skills in the list | 163 | 265 |
-| Size of the list | 29,655 characters | 30,314 characters |
-| Full description | 55 | 55 |
-| Shortened description | 108 | 0 |
-| Name only | 0 | 210 |
+| 140 to 199 | 728 | 69 to 91 |
+| 200 to 219 | 56 | 69 to 72 |
+| 240 to 299 | 37 | 50 to 59 |
 
 ```
-CAUSE:     The list was already full. 102 connector skills joined it (100 from Floot, 2 from Hugging Face), and
-           descriptions were dropped to fit.
-CONTROL:   Dec 17, same folder, same setup, without those 102: no skill was listed by name only.
-COVERAGE:  All 108 of the owner's and plugins' skills that are now name-only had a shortened description on Dec 17.
-           Claude Code was also updated between the two lists (2.1.347 to 2.1.353). The first name-only list was still
-           on 2.1.347, so the update is not needed to explain it. A setting changed remotely can't be ruled out.
-           Only this project's sessions were measured.
+CAUSE:     The list is full, so each added skill pushes out descriptions. The newest additions are 102 connector
+           skills (100 from Floot, 2 from Hugging Face), first seen on December 18.
+CONTROL:   Lists without them, trimmed the same way: 69 to 91 skills kept a description. With them: 50 to 59.
+COVERAGE:  Of the owner's and plugins' 163 skills here, 108 now show only a name. By the older lists, 70 to 90 would
+           anyway. So the connectors explain about 20 to 35 of them; the rest were being dropped since September.
 ```
+
+An earlier draft of this note blamed the connector skills for all of it, from two lists of one project. Reading the
+other projects' logs disproved that.
 
 ## What was built
 
@@ -121,6 +127,8 @@ COVERAGE:  All 108 of the owner's and plugins' skills that are now name-only had
 
 * Checked by hand on installed skills: the three "when to use" sections, seven of the long files, and the files
   reached indirectly in each of the four skills. No false alarm. The plugin hits were only spot-checked.
+* The Skills page gained a "Claude sees" column, read from the newest chat's log by `skillcheck/skill_listing.py`. Its
+  size estimate no longer charges for skills only the user can start.
 * "Started by hand" is a note, so Improve never acts on it: hiding a skill also stops Claude picking it from an
   ordinary request, and only the owner knows whether that is fine.
 * The first version hung on a 120 KB file written to be slow. Skills are checked before anyone trusts them, so the

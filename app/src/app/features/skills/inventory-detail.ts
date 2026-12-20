@@ -9,7 +9,7 @@ import { UsagePanel } from '../skill/usage-panel';
 import { VerdictBadge } from '../../shared/verdict-badge';
 import { MadeByPanel } from './made-by-panel';
 import { PackRemovePanel } from './pack-remove-panel';
-import { onLine, placeOf, sourceLine } from './skill-words';
+import { listedText, onLine, placeOf, sourceLine } from './skill-words';
 
 /** The right pane of the Skills page: one skill, what it is, where it loads, its switch, runs and last check. */
 @Component({
@@ -45,6 +45,7 @@ export class InventoryDetail {
   protected readonly on = computed(() => onLine(this.skill(), this.projects()));
   protected readonly source = computed(() => sourceLine(this.skill()));
   protected readonly cost = computed(() => tokenText(this.skill().tokens));
+  protected readonly seen = computed(() => listedText(this.skill()));
   protected readonly pluginName = computed(() => this.skill().plugin.split('@')[0]);
   protected readonly isPack = computed(() => this.skill().via === 'pack' && !!this.skill().repo);
   protected readonly panelOpen = computed(() => this.removing() === this.skill().ref);

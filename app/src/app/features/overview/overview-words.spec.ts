@@ -9,7 +9,17 @@ import { KIND_WORDS } from '../parts/part-words';
 import { part } from '../parts/part-words.spec';
 import { project } from '../projects/project-words.spec';
 import { skill } from '../skills/skill-words.spec';
-import { boardCard, hooksCard, memoryCard, partsCard, permissionsCard, pluginsCard, projectsCard, serversCard, skillsCard } from './overview-words';
+import {
+  boardCard,
+  hooksCard,
+  memoryCard,
+  partsCard,
+  permissionsCard,
+  pluginsCard,
+  projectsCard,
+  serversCard,
+  skillsCard,
+} from './overview-words';
 
 export function row(id: string, stage: Stage): SkillSummary {
   return {
@@ -113,6 +123,7 @@ describe('skillsCard', () => {
       ],
       folder: '',
       projects: 1,
+      listing: null,
     });
     expect(card.count).toBe(4);
     expect(card.unit).toBe('skills Claude Code loads');
@@ -255,9 +266,17 @@ describe('hooksCard', () => {
   });
 
   it('should say when a setting switches every hook off', () => {
-    const off = hookList({ hooks: [hook()], disabled_by: [{ file: 'f', scope: 'user', project_name: '' }] });
-    expect(hooksCard(off).lines[0]).toEqual({ text: 'None run: a setting switches every hook off', look: true });
-    const oneProject = hookList({ disabled_by: [{ file: 'f', scope: 'local', project_name: 'api' }] });
+    const off = hookList({
+      hooks: [hook()],
+      disabled_by: [{ file: 'f', scope: 'user', project_name: '' }],
+    });
+    expect(hooksCard(off).lines[0]).toEqual({
+      text: 'None run: a setting switches every hook off',
+      look: true,
+    });
+    const oneProject = hookList({
+      disabled_by: [{ file: 'f', scope: 'local', project_name: 'api' }],
+    });
     expect(hooksCard(oneProject).lines).toEqual([]);
   });
 });
@@ -291,7 +310,11 @@ describe('permissionsCard', () => {
               { ...rule(), list: 'allow', notes: [note('review')] },
             ],
           }),
-          summary({ scope: 'local', counts: { allow: 0, ask: 0, deny: 3 }, mode_notes: [note('review')] }),
+          summary({
+            scope: 'local',
+            counts: { allow: 0, ask: 0, deny: 3 },
+            mode_notes: [note('review')],
+          }),
         ],
       }),
     );

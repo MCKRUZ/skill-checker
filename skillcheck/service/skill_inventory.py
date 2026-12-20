@@ -7,7 +7,9 @@ import os
 from pathlib import Path
 from typing import Callable
 
-from .. import claude_code
+from .. import claude_code, skill_listing
+from ..session_logs import project_of
+from ..skill_listing import CUT, FULL, NAME_ONLY, Listing, Listings
 from ..targets import parse_frontmatter
 from .store import Store
 from .switch_api import SwitchApi
@@ -16,13 +18,28 @@ from .usage import NOT_IMPORTED, Usage
 DESCRIPTION_CAP = 300   # the list stays small; the skill's own page has the whole text
 
 
-def skill_meta(folder: Path) -> tuple[str, str]:
-    """The skill's name and description, as the board's import reads them (targets.load_skill)."""
+def _frontmatter(folder: Path) -> dict:
     try:
-        fm, _ = parse_frontmatter((folder / "SKILL.md").read_text(encoding="utf-8", errors="replace"))
+        return parse_frontmatter((folder / "SKILL.md").read_text(encoding="utf-8", errors="replace"))[0]
     except OSError:
-        fm = {}
-    return str(fm.get("name") or folder.name), " ".join(str(fm.get("description") or "").split())
+        return {}
+
+
+def _name(fm: dict, folder: Path) -> str:
+    return str(fm.get("name") or folder.name)
+
+
+def skill_name(folder: Path) -> str:
+    """The skill's name, as the board's import reads it (targets.load_skill)."""
+    return _name(_frontmatter(folder), folder)
+
+
+def _listed_names(name: str, folder: Path, origin: dict) -> list[str]:
+    """What Claude Code may call the skill in the list it shows Claude."""
+    names = list(dict.fromkeys([folder.name, name]))
+    if origin.get("via") == "plugin":
+        return [f"{origin.get('plugin', '').split('@')[0]}:{n}" for n in names]
+    return [f"anthropic-skills:{n}" for n in names] if origin.get("via") == "claude_ai" else names
 
 
 def _key(path: str | Path) -> str:
@@ -39,6 +56,7 @@ class SkillInventory:
         self.usage = usage
         self.latest_check = latest_check
         self.home = user_home
+        self.listings = Listings(user_home / ".claude" / "projects")
 
     def list(self) -> dict:
         found = claude_code.find_skills(self.home)
@@ -50,10 +68,13 @@ class SkillInventory:
             "SELECT * FROM installs WHERE removed_at IS NULL ORDER BY installed_at")}
         plugins = {p.id: p for p in claude_code.plugins(self.home)}
         plugin_states = {pid: self.switches.plugins.state(snap, p, labels) for pid, p in plugins.items()}
+        listing = self.listings.newest()
         skills = []
         for f in found:
             row = board.get(f.ref)
-            name, description = (row["name"], row["description"]) if row else skill_meta(f.path)
+            fm = _frontmatter(f.path)
+            name, description = (row["name"], row["description"]) if row else (
+                _name(fm, f.path), " ".join(str(fm.get("description") or "").split()))
             o = f.origin
             project = Path(o["project"]) if o.get("project") else None
             plugin = plugin_states.get(o.get("plugin", "")) if o.get("via") == "plugin" else None
@@ -61,7 +82,8 @@ class SkillInventory:
             install = installs.get(_key(f.path))
             skills.append({
                 "ref": f.ref, "name": name, "description": description[:DESCRIPTION_CAP],
-                "tokens": round((len(name) + len(description)) / 4), "path": str(f.path),
+                "tokens": skill_listing.tokens(name, fm), "hidden": skill_listing.hidden(fm), "path": str(f.path),
+                "listed": self._listed(listing, name, f.path, o),
                 "applies": o.get("applies", ""), "via": o.get("via", ""), "plugin": o.get("plugin", ""),
                 "repo": o.get("repo", ""), "linked_from": o.get("linked_from", ""),
                 "project": str(project or ""),
@@ -76,7 +98,25 @@ class SkillInventory:
             })
             if self.made_by:
                 skills[-1]["made"] = self.made_by(skills[-1])
-        return {"skills": skills, "folder": str(self.home / ".claude" / "skills"), "projects": len(snap.projects)}
+        return {"skills": skills, "folder": str(self.home / ".claude" / "skills"), "projects": len(snap.projects),
+                "listing": self._summary(listing, labels)}
+
+    @staticmethod
+    def _listed(listing: Listing | None, name: str, folder: Path, origin: dict) -> str:
+        """How much of the skill the newest chat's list showed Claude; '' when it wasn't in that list."""
+        if not listing or (origin.get("project") and _key(origin["project"]) != _key(project_of(listing.cwd))):
+            return ""
+        return next((s for n in _listed_names(name, folder, origin) if (s := listing.skills.get(n))), "")
+
+    @staticmethod
+    def _summary(listing: Listing | None, labels: dict[Path, str]) -> dict | None:
+        if not listing:
+            return None
+        project = Path(project_of(listing.cwd))
+        states = list(listing.skills.values())
+        return {"seen_at": listing.seen_at, "project_name": labels.get(project) or claude_code.project_label(project),
+                "skills": len(states), "full": states.count(FULL), "cut": states.count(CUT),
+                "name_only": states.count(NAME_ONLY)}
 
     def _board(self) -> dict[str, dict]:
         """The board's copy of each Claude Code skill, by where it was found (the newest if imported twice)."""

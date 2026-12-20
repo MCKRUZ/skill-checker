@@ -7,6 +7,8 @@ import {
   SKILL_SORT,
   barShare,
   lastAge,
+  listedText,
+  listingLine,
   onState,
   inNameOrder,
   isOff,
@@ -250,7 +252,10 @@ describe('skill words', () => {
   it('should start a column in its most useful direction', () => {
     expect(SKILL_SORT).toEqual({ id: 'name', desc: false });
     const first = Object.fromEntries(skillColumns(0).map((c) => [c.id, c.firstDir ?? 'asc']));
-    expect(first, 'made by you first, worst check first, most runs and context first').toEqual({
+    expect(
+      first,
+      'made by you first, worst check first, most runs and context, least known first',
+    ).toEqual({
       name: 'asc',
       on: 'asc',
       made: 'asc',
@@ -261,6 +266,7 @@ describe('skill words', () => {
       runsAll: 'desc',
       last: 'desc',
       tokens: 'desc',
+      listed: 'asc',
     });
   });
 });
@@ -289,3 +295,34 @@ function bands(skills: InventorySkill[], key = 'name', dir: 'asc' | 'desc' = 'as
     [],
   );
 }
+
+describe('what Claude sees', () => {
+  it('should say how much of a skill the newest chat showed', () => {
+    expect(listedText(skill('a', { listed: 'name' }))).toBe('Name only');
+    expect(listedText(skill('a', { listed: 'cut' }))).toBe('Part of it');
+    expect(listedText(skill('a', { listed: 'full' }))).toBe('Description');
+  });
+
+  it('should tell a hidden skill from one that just was not in that chat', () => {
+    expect(listedText(skill('a', { hidden: true }))).toBe('Hidden');
+    expect(listedText(skill('a'))).toBe('Not listed');
+  });
+
+  const listing = { seen_at: '', project_name: 'p', skills: 265, full: 55, cut: 0, name_only: 210 };
+
+  it('should say what was left out, and nothing when it all fitted', () => {
+    expect(listingLine(listing)).toBe('Claude was shown 265 skills: 210 by name only.');
+    expect(listingLine({ ...listing, cut: 3 })).toContain(
+      '210 by name only and 3 with part of the description',
+    );
+    expect(listingLine({ ...listing, name_only: 0 })).toBe('');
+  });
+
+  it('should sort the skills Claude knows least about first', () => {
+    const column = skillColumns(0).find((c) => c.id === 'listed')!;
+    const order = (['full', 'name', 'cut'] as const)
+      .map((listed) => skill(listed, { listed }))
+      .sort((a, b) => Number(column.value(a)) - Number(column.value(b)));
+    expect(order.map((s) => s.name)).toEqual(['name', 'cut', 'full']);
+  });
+});

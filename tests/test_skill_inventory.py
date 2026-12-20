@@ -1,4 +1,5 @@
 """The Skills page lists what Claude Code loads now, read live, with what skillcheck knows about each skill."""
+import json
 import os
 import tempfile
 import unittest
@@ -44,6 +45,36 @@ class SkillInventoryTest(unittest.TestCase):
         self.assertEqual((own["description"], own["tokens"], own["via"], own["applies"]), ("d", 2, "own", "global"))
         self.assertEqual((own["board_id"], own["verdict"], own["usage"], own["install"]), (None, None, None, None))
         self.assertEqual(own["switch"]["state"], "on")
+
+    def chat(self, content: str, names: list[str], cwd: Path) -> None:
+        log = self.fake.home / ".claude" / "projects" / "p" / "chat.jsonl"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text(json.dumps({"timestamp": "2026-12-20T05:00:00Z", "cwd": str(cwd), "attachment": {
+            "type": "skill_listing", "isInitial": True, "content": content, "names": names}}), encoding="utf-8")
+
+    def test_it_says_what_the_newest_chat_showed_claude(self):
+        names = {s["name"]: s for s in self.listed().values() if not s["plugin"] and not s["project"]}
+        self.assertEqual({""}, {s["listed"] for s in names.values()})
+        self.assertIsNone(self.call["skills.inventory"]({})["listing"])
+        self.chat("- own-a\n- other: Something", ["own-a", "other"], self.tmp / "somewhere")
+        self.assertEqual("name", self.by_name("own-a")["listed"])
+        summary = self.call["skills.inventory"]({})["listing"]
+        self.assertEqual({"seen_at": "2026-12-20T05:00:00Z", "project_name": "somewhere", "skills": 2, "full": 1,
+                          "cut": 0, "name_only": 1}, summary)
+
+    def test_a_projects_skill_only_counts_in_that_projects_chats(self):
+        skill = next(s for s in self.listed().values() if s["via"] == "project")
+        name = Path(skill["path"]).name
+        self.chat(f"- {name}", [name], self.tmp / "somewhere")
+        self.assertEqual("", self.listed()[skill["ref"]]["listed"])
+        self.chat(f"- {name}", [name], Path(skill["project"]) / ".claude" / "worktrees" / "x")
+        self.service.inventory.listings._read.clear()
+        self.assertEqual("name", self.listed()[skill["ref"]]["listed"])
+
+    def test_a_skill_only_the_user_can_start_takes_no_room(self):
+        own = Path(self.by_name("own-a")["path"]) / "SKILL.md"
+        own.write_text("---\nname: own-a\ndescription: d\ndisable-model-invocation: true\n---\nx", encoding="utf-8")
+        self.assertEqual((0, True), (self.by_name("own-a")["tokens"], self.by_name("own-a")["hidden"]))
 
     def test_a_skill_not_on_the_board_still_carries_its_runs(self):
         ref = self.by_name("own-a")["ref"]
