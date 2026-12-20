@@ -6,6 +6,7 @@ import { verdictTone } from './verdict-tone';
 const KIND_LABEL: Record<string, string> = {
   security: 'Security',
   quality: 'Quality',
+  efficiency: 'Efficiency',
   dedup: 'Duplication',
   reputation: 'Reputation',
   live: 'Live',

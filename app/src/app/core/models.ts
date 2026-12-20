@@ -10,6 +10,8 @@ export const SEVERITIES: readonly Severity[] = ['critical', 'high', 'medium', 'l
 export interface Scores {
   readonly security: number | null;
   readonly quality: number | null;
+  /** Missing from reports made before this score existed. */
+  readonly efficiency?: number | null;
   readonly reputation: number | null;
   readonly live: number | null;
   readonly security_tools_ran?: number;

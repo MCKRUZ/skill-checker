@@ -67,6 +67,7 @@ enable it. Anything missing is skipped with a reason, so a run never fails becau
 | Quality | skillcheck structure & quality (spec, trigger phrase, token budget, links, examples) | nothing | on |
 | Quality | Agent Skills reference validator (`agentskills validate`) | `skills-ref` | on |
 | Quality | SkillEvaluator Tier 1 (quality score, PII, gitleaks, Bandit, licence, harness compat) | `skillevaluator` | on |
+| Efficiency | skillcheck efficiency (tokens per chat and per use, cut-off descriptions, repeated text, hard-to-find files) | nothing | on |
 | Duplication | SkillEvaluator Tier 2 (embedding dedup) | `NVIDIA_API_KEY` or `OPENAI_API_KEY` | `--llm` |
 | Duplication | Library overlap (description similarity, name clashes, always-loaded token cost) | nothing | library/compare |
 | Live | Trigger routing test (does the right skill get picked, or does a sibling steal it?) | claude CLI or `ANTHROPIC_API_KEY` | `--llm` |
@@ -93,7 +94,8 @@ anything in the skill changes, or when the scanner later rates the same thing wo
 
 Scores are 0-100. Security starts at 100 and loses points per merged issue. An issue confirmed by 2+ scanners
 costs the full amount; one reported by a single scanner costs half. Quality is a weighted average of the quality
-tools, with the pass/fail validator counting half. The live score is the trigger test's; a reputation score appears
+tools, with the pass/fail validator counting half. Efficiency says what the skill costs in tokens; it never changes
+the verdict. The live score is the trigger test's; a reputation score appears
 only when a tool you added gives one; "—" means the
 check didn't run.
 

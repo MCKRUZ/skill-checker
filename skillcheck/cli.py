@@ -93,7 +93,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         sc = res.scores
         fmt = lambda x: "  -" if x is None else f"{x:5.1f}"  # noqa: E731
         print(f"{_c(v.ljust(10), VERDICT_COLOR.get(v, ''))} sec {fmt(sc['security'])}  qual {fmt(sc['quality'])}  "
-              f"rep {fmt(sc['reputation'])}  live {fmt(sc['live'])}  {res.skill.rel or res.skill.name}")
+              f"eff {fmt(sc['efficiency'])}  rep {fmt(sc['reputation'])}  live {fmt(sc['live'])}  {res.skill.rel or res.skill.name}")
     print(f"\nReport: {html_path}\nJSON:   {out / 'report.json'}")
     if args.open:
         webbrowser.open(html_path.resolve().as_uri())

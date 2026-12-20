@@ -3,6 +3,7 @@ import { Check, CheckReport, SEVERITIES, SkillResult } from '../../core/models';
 import { AgoPipe } from '../../shared/format';
 import { ScoreMeter } from '../../shared/score-meter';
 import { VerdictBadge } from '../../shared/verdict-badge';
+import { CostPanel } from './cost-panel';
 import { FindingsTable } from './findings-table';
 import { ToolsTable } from './tools-table';
 
@@ -28,11 +29,11 @@ const CATEGORY: Record<string, string> = {
   other: 'Other',
 };
 
-/** A finished check: the verdict and why, the four scores, agreed issues, the consensus grid, each tool, and
+/** A finished check: the verdict and why, the scores, what it costs, agreed issues, the consensus grid, each tool, and
  * every finding. */
 @Component({
   selector: 'sc-report-view',
-  imports: [VerdictBadge, ScoreMeter, ToolsTable, FindingsTable, AgoPipe],
+  imports: [VerdictBadge, ScoreMeter, CostPanel, ToolsTable, FindingsTable, AgoPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './report-view.html',
   styleUrl: './report-view.scss',

@@ -84,7 +84,7 @@ def improve_brief(skill_name: str, report: dict) -> str:
     findings = collect_findings(report)
     shown = findings[:MAX_FINDINGS]
     scores = result.get("scores") or {}
-    score_text = ", ".join(f"{k} {scores[k]}" for k in ("security", "quality", "reputation", "live")
+    score_text = ", ".join(f"{k} {scores[k]}" for k in ("security", "quality", "efficiency", "reputation", "live")
                            if isinstance(scores.get(k), (int, float))) or "none"
     reasons = "\n".join(f"- {_clip(r)}" for r in result.get("verdict_reasons") or []) or "- (none given)"
     listed = "\n".join(_finding_line(f) for f in shown) or "- (no individual findings)"

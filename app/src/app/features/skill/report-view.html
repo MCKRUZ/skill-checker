@@ -46,9 +46,12 @@
 <section class="scores">
   <div class="card"><sc-score label="Security" [value]="r.scores.security" /></div>
   <div class="card"><sc-score label="Quality" [value]="r.scores.quality" /></div>
+  <div class="card"><sc-score label="Efficiency" [value]="r.scores.efficiency ?? null" /></div>
   <div class="card"><sc-score label="Reputation" [value]="r.scores.reputation" /></div>
   <div class="card"><sc-score label="Live evaluation" [value]="r.scores.live" /></div>
 </section>
+
+<sc-cost-panel [runs]="r.runs" />
 
 <section class="card">
   <h2>Security issues, merged across scanners</h2>

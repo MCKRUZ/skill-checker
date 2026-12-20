@@ -42,6 +42,7 @@ h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
 .row { display: flex; gap: 16px; flex-wrap: wrap; }
 .row > .card { flex: 1 1 300px; }
 .grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.grid4.tiles { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
 @media (max-width: 900px) { .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 0 0 16px; }
 select, input[type=search], button { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 6px 10px; }
@@ -135,7 +136,7 @@ const SEV_LABEL = {critical: "Critical", high: "High", medium: "Medium", low: "L
 const SEV_VAR = {critical: "--critical", high: "--serious", medium: "--warning", low: "--low", info: "--info"};
 const SEV_ICON = {critical: "◆", high: "▲", medium: "●", low: "○", info: "·"};
 const SEV_INK = {critical: "#fff", high: "#fff", medium: "#0b0b0b", low: "var(--ink)", info: "var(--ink)"};
-const KIND = {security: "Security", quality: "Structure & quality", dedup: "Duplication", reputation: "Reputation", live: "Live evaluation"};
+const KIND = {security: "Security", quality: "Structure & quality", efficiency: "Efficiency", dedup: "Duplication", reputation: "Reputation", live: "Live evaluation"};
 const CAT = {prompt_injection: "Prompt injection", hidden_behavior: "Hidden behaviour", exfiltration: "Data exfiltration",
   credential_access: "Credential access", code_execution: "Dangerous code execution", remote_payload: "Remote payload / download",
   obfuscation: "Obfuscation", secrets: "Secrets / PII", supply_chain: "Supply chain", privilege: "Privilege & permissions",
@@ -263,9 +264,10 @@ function skillDetail(res) {
           `${src.owner}/${src.repo}${src.path ? "/" + src.path : ""} @ ${(src.sha || "").slice(0, 12) || "HEAD"}`) : null))));
   // tiles
   const live = ran("live"), rep = ran("reputation");
-  wrap.append(el("div", {class: "grid4", style: "margin-bottom:16px"},
+  wrap.append(el("div", {class: "grid4 tiles", style: "margin-bottom:16px"},
     scoreTile("Security", sc.security, `${sc.security_tools_flagging} of ${sc.security_tools_ran} scanners flag high+`),
     scoreTile("Structure & quality", sc.quality, `${ran("quality").length} quality tools ran`),
+    ...(ran("efficiency").length ? [scoreTile("Efficiency", sc.efficiency, "What it costs in tokens. Never changes the verdict.")] : []),
     scoreTile("Reputation", sc.reputation, rep.length ? rep.map(r => r.verdict).filter(Boolean).join(" · ") : "Local skill, or registries unavailable"),
     scoreTile("Live evaluation", sc.live, live.length ? live.map(r => `${r.display.split(" (")[0]}: ${r.verdict}`).join(" · ") : "Off. Add --llm / --live")));
 
@@ -410,10 +412,11 @@ function findingsCard(res) {
 
 function metricsCard(res) {
   const pick = id => (res.runs.find(r => r.tool === id && r.status === "ok") || {}).metrics || {};
-  const b = pick("builtin-structure"), h = pick("builtin-hygiene"), se = pick("skillevaluator-t1"), tt = pick("trigger-test");
+  const b = pick("builtin-structure"), h = pick("builtin-hygiene"), se = pick("skillevaluator-t1"), tt = pick("trigger-test"), eff = pick("builtin-efficiency");
   const kv = [
     ["Description length", b.description_chars != null ? `${b.description_chars} chars (~${b.metadata_tokens_est} tokens in every session)` : null],
     ["Instructions size", b.body_tokens_est != null ? `~${fmt(b.body_tokens_est)} tokens, ${b.body_lines} lines` : null],
+    ["Cost to run", eff.tokens_each_use != null ? `~${fmt(eff.tokens_every_chat)} tokens in every chat · ~${fmt(eff.tokens_each_use)} each time it is used · ~${fmt(eff.tokens_if_all_read)} if it reads every file` : null],
     ["Files", b.file_count != null ? `${b.file_count} total · ${b.script_count} scripts · ${b.reference_count} references` : null],
     ["External domains", h.unusual_domains ? (h.unusual_domains.length ? h.unusual_domains.join(", ") : "none beyond docs/GitHub") : null],
     ["SkillEvaluator grade", se.grade ? `${se.grade} · ` + Object.entries(se.dimensions || {}).map(([k, v]) => `${k} ${fmt(v)}`).join(" · ") : null],
@@ -460,7 +463,7 @@ function statTile(label, value, colorVar, icon, note) {
 function skillsTable() {
   const card = el("div", {class: "card"}, cardHead("Skills", "Click a row for the full breakdown. Click a column to sort."));
   const cols = [["Skill", r => r.skill.rel || r.skill.name], ["Verdict", r => ["BLOCK", "REVIEW", "INCOMPLETE", "PASS"].indexOf(r.verdict)],
-    ["Security", r => r.scores.security ?? -1], ["Quality", r => r.scores.quality ?? -1], ["Reputation", r => r.scores.reputation ?? -1],
+    ["Security", r => r.scores.security ?? -1], ["Quality", r => r.scores.quality ?? -1], ["Efficiency", r => r.scores.efficiency ?? -1], ["Reputation", r => r.scores.reputation ?? -1],
     ["Live", r => r.scores.live ?? -1], ["Scanners flagging", r => r.scores.security_tools_flagging], ["Findings", r => r.scores.total_findings]];
   let sortI = 1, dir = 1;
   const body = el("div", {style: "overflow-x:auto"});
@@ -476,7 +479,7 @@ function skillsTable() {
       t.append(el("tr", {class: "click", tabindex: "0", onclick: () => openSkill(r), onkeydown: e => e.key === "Enter" && openSkill(r)},
         el("td", {}, el("div", {style: "font-weight:500", text: r.skill.name}), r.skill.rel !== r.skill.name ? el("div", {class: "muted mono", text: r.skill.rel}) : null),
         el("td", {}, el("span", {class: "status"}, el("span", {class: "dot", style: `background:${css(v.c)}`}), `${v.i} ${r.verdict}`)),
-        ...["security", "quality", "reputation", "live"].map(k => el("td", {class: "num", text: r.scores[k] == null ? "—" : fmt(r.scores[k])})),
+        ...["security", "quality", "efficiency", "reputation", "live"].map(k => el("td", {class: "num", text: r.scores[k] == null ? "—" : fmt(r.scores[k])})),
         el("td", {class: "num", text: `${r.scores.security_tools_flagging} / ${r.scores.security_tools_ran}`}),
         el("td", {}, el("div", {style: "display:flex;gap:8px;align-items:center;justify-content:flex-end"}, el("span", {class: "num", text: String(r.scores.total_findings)}), segbar(cnt)))));
     }
@@ -558,7 +561,7 @@ function compareView() {
   const labels = C.labels, names = C.names, S = ["--s1", "--s2", "--s3"];
   const res = labels.map((l, i) => byKey[C.rels[i]]);
   // grouped bars: one group per score, one bar per skill
-  const metrics = [["Security", "security"], ["Structure & quality", "quality"], ["Reputation", "reputation"], ["Live", "live"]];
+  const metrics = [["Security", "security"], ["Structure & quality", "quality"], ["Efficiency", "efficiency"], ["Reputation", "reputation"], ["Live", "live"]];
   const card = el("div", {class: "card"});
   const legend = el("div", {class: "legend", style: "margin:0 0 10px"}, labels.map((l, i) => el("span", {}, el("i", {style: `background:${css(S[i])}`}), `${l}: ${names[i]}`)));
   const bars = el("div", {class: "bars"});

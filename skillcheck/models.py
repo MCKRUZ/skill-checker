@@ -16,6 +16,7 @@ SEVERITY_RANK = {s: i for i, s in enumerate(SEVERITIES)}  # lower = worse
 KINDS = {
     "security": "Security",
     "quality": "Structure & quality",
+    "efficiency": "Efficiency",
     "dedup": "Duplication & overlap",
     "reputation": "Registry reputation",
     "live": "Live evaluation",

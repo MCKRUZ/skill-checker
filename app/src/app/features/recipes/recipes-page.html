@@ -3,14 +3,16 @@
     <div class="grow">
       <h1>Tool recipes</h1>
       <p>
-        Bring in a checker or a maker from anywhere, with no code: say how to run it and how to read what it
-        prints. Checkers join every check; makers show up wherever you improve or write a skill.
+        Bring in a checker or a maker from anywhere, with no code: say how to run it and how to read
+        what it prints. Checkers join every check; makers show up wherever you improve or write a
+        skill.
       </p>
     </div>
   </div>
 
   <p class="notice">
-    A recipe runs a program on this computer with your permissions. Only save recipes for programs you trust.
+    A recipe runs a program on this computer with your permissions. Only save recipes for programs
+    you trust.
     @if (list(); as l) {
       They live in <span class="mono">{{ l.folder }}</span>.
     }
@@ -33,13 +35,18 @@
           }
         </ul>
         @for (e of l.errors; track e.file) {
-          <p class="bad small"><span class="mono">{{ e.file }}</span>: {{ e.error }}</p>
+          <p class="bad small">
+            <span class="mono">{{ e.file }}</span
+            >: {{ e.error }}
+          </p>
         }
       }
       <h2 class="spaced">Start from a template</h2>
       <ul class="rows">
         @for (t of templates(); track t.title) {
-          <li><button class="row" (click)="startFrom(t)">{{ t.title }}</button></li>
+          <li>
+            <button class="row" (click)="startFrom(t)">{{ t.title }}</button>
+          </li>
         }
       </ul>
     </aside>
@@ -59,18 +66,26 @@
           aria-label="Recipe JSON"
         ></textarea>
         <div class="actions">
-          <button class="btn primary" (click)="save()" [disabled]="saving() || !dirty()">Save</button>
+          <button class="btn primary" (click)="save()" [disabled]="saving() || !dirty()">
+            Save
+          </button>
           @if (current(); as r) {
             <button class="btn ghost" (click)="remove()">Delete</button>
             @if (r.role === 'checker' && skills.skills().length) {
               <span class="spacer"></span>
-              <select [value]="trySkill()" (change)="trySkill.set($any($event.target).value)" aria-label="Skill to try it on">
+              <select
+                [value]="trySkill()"
+                (change)="trySkill.set($any($event.target).value)"
+                aria-label="Skill to try it on"
+              >
                 <option value="">Try it on a skill…</option>
                 @for (s of skills.skills(); track s.id) {
                   <option [value]="s.id">{{ s.name }}</option>
                 }
               </select>
-              <button class="btn" (click)="tryOn()" [disabled]="!trySkill() || dirty()">Run only this checker</button>
+              <button class="btn" (click)="tryOn()" [disabled]="!trySkill() || dirty()">
+                Run only this checker
+              </button>
             }
           }
         </div>
@@ -81,15 +96,19 @@
             <li>
               Placeholders: <code>&#123;skill_dir&#125;</code>, <code>&#123;skill_md&#125;</code>,
               <code>&#123;skill_name&#125;</code>, <code>&#123;out_file&#125;</code> for checkers;
-              <code>&#123;workdir&#125;</code> for makers, which get the brief and findings on stdin.
+              <code>&#123;workdir&#125;</code> for makers, which get the brief and findings on
+              stdin.
             </li>
             <li>
               <b>parse.format</b>: <code>sarif</code>, <code>json</code> (map fields with
-              <code>findings</code>, <code>fields</code>, <code>severity_map</code>, <code>score</code>),
-              <code>exit_code</code> (a failing code is one finding) or <code>lines</code> (a regex with named
-              groups title, severity, file, line).
+              <code>findings</code>, <code>fields</code>, <code>severity_map</code>,
+              <code>score</code>), <code>exit_code</code> (a failing code is one finding) or
+              <code>lines</code> (a regex with named groups title, severity, file, line).
             </li>
-            <li><b>kind</b> decides which score a checker feeds: security, quality, dedup, reputation or live.</li>
+            <li>
+              <b>kind</b> decides which score a checker feeds: security, quality, efficiency, dedup,
+              reputation or live.
+            </li>
           </ul>
         </details>
       } @else {

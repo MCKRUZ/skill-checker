@@ -101,6 +101,31 @@ COVERAGE:  All 108 of the owner's and plugins' skills that are now name-only had
            Only this project's sessions were measured.
 ```
 
+## What was built
+
+`skillcheck/adapters/efficiency.py`, with its own score that no verdict reads. Hits on real skills, read-only:
+
+| Rule | 62 installed skills | 45 plugin skills |
+|---|---|---|
+| Description over 600 characters | 5 | 3 |
+| Description cut off at 1,536 characters | 0 | 0 |
+| Started by hand, but still listed (a note, worth no points) | 0 | 0 |
+| End of the instructions lost in a long chat (over 5,000 tokens) | 3 | 3 |
+| "When to use" section in the body | 3 | 5 |
+| Changelog, licence or credits in the body | 0 | 0 |
+| Mostly code | 0 | 0 |
+| Repeated text | 0 | 1 |
+| File reached only through another file | 4 | 3 |
+| Long file without a contents list | 7 | 13 |
+| **Nothing to report** | **46** | **25** |
+
+* Checked by hand on installed skills: the three "when to use" sections, seven of the long files, and the files
+  reached indirectly in each of the four skills. No false alarm. The plugin hits were only spot-checked.
+* "Started by hand" is a note, so Improve never acts on it: hiding a skill also stops Claude picking it from an
+  ordinary request, and only the owner knows whether that is fine.
+* The first version hung on a 120 KB file written to be slow. Skills are checked before anyone trusts them, so the
+  patterns were replaced and a test now covers seven such files.
+
 ## Candidate rules tried on 62 installed skills
 
 A trial run of draft rules, before building, to find the ones that cry wolf.

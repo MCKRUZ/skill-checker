@@ -109,6 +109,8 @@ def score(result: SkillResult) -> None:
     rep_runs = [r for r in ok_runs if r.kind == "reputation"]
     rep_score = _avg([r.score for r in rep_runs if r.score is not None])
     live_score = _avg([r.score for r in ok_runs if r.kind == "live" and r.score is not None])
+    # Shown beside the others and used nowhere below: what a skill costs says nothing about whether it is safe.
+    efficiency_score = _avg([r.score for r in ok_runs if r.kind == "efficiency" and r.score is not None])
     dedup_pen = sum(1 for r in ok_runs for f in r.open_findings if f.category == "duplication" and f.severity != "info")
 
     flaggers = sorted({r.display for r in sec_runs if r.flagged})
@@ -165,6 +167,7 @@ def score(result: SkillResult) -> None:
     result.scores = {
         "security": security_score,
         "quality": quality_score,
+        "efficiency": efficiency_score,
         "reputation": rep_score,
         "live": live_score,
         "security_tools_ran": len(sec_runs),

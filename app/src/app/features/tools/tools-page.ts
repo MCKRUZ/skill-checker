@@ -17,6 +17,11 @@ const KINDS: ReadonlyArray<{ readonly id: string; readonly title: string; readon
       title: 'Quality & structure',
       hint: 'Spec compliance, triggers, token budget, content.',
     },
+    {
+      id: 'efficiency',
+      title: 'Efficiency',
+      hint: 'What a skill costs in tokens, and where to save. Never changes the verdict.',
+    },
     { id: 'dedup', title: 'Duplication', hint: 'Overlap with skills you already have.' },
     {
       id: 'reputation',

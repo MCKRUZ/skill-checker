@@ -1,5 +1,6 @@
 from .base import Adapter, Context
 from .builtin import BuiltinHygiene, BuiltinStructure
+from .efficiency import BuiltinEfficiency
 from .live import TriggerTest
 from .quality import SkillEvaluatorT1, SkillEvaluatorT2, SkillsRef
 from .security import Cisco, SkillGuard, SkillScan, SkillScanPredict, SkillSpector
@@ -10,6 +11,8 @@ ALL_ADAPTERS: list[type[Adapter]] = [
     BuiltinHygiene, Cisco, SkillSpector, SkillGuard, SkillScan, SkillScanPredict,
     # structure & quality
     BuiltinStructure, SkillsRef, SkillEvaluatorT1,
+    # efficiency
+    BuiltinEfficiency,
     # duplication
     SkillEvaluatorT2,
     # live
