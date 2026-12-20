@@ -10,6 +10,7 @@ from .store import Store
 DEFAULTS: dict[str, Any] = {
     "llm": False,                 # LLM-backed analyzers, trigger test, MCP server summaries (sends text to a model)
     "live": False,                # custom tools that run the skill with an agent
+    "second_look_auto": False,    # clear a serious warning Claude proves a false alarm, on skills surely yours
     "upload": False,              # tools that send skill contents to a vendor API (custom tools)
     "workers": 4,                 # checkers run in parallel
     "timeout": 300,               # per-tool timeout, seconds
@@ -26,7 +27,7 @@ DEFAULTS: dict[str, Any] = {
     "github_names": [],           # your GitHub accounts, for "made by you"; empty = git's user.name
 }
 
-BOOLS = {"llm", "live", "upload", "auto_improve", "auto_install"}
+BOOLS = {"llm", "live", "upload", "second_look_auto", "auto_improve", "auto_install"}
 INTS = {"workers": (1, 16), "timeout": (30, 3600), "max_improve_attempts": (0, 5), "maker_timeout": (60, 7200)}
 FLOATS = {"maker_budget_usd": (0.05, 25.0), "box_limit_usd": (0.5, 25.0)}
 

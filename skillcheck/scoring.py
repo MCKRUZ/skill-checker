@@ -5,7 +5,8 @@ Design rules:
   clustered, so one issue reported by four scanners costs points once - but counts as *confirmed*.
 * The verdict leans on agreement between independent engines, because single scanners have
   both false positives and false negatives.
-* A finding its owner checked and marked as not a problem stays in the report but counts toward nothing.
+* A finding its owner marked as not a problem, or a second look cleared, stays in the report but counts toward
+  nothing. The verdict without any of that is always shown too.
 """
 from __future__ import annotations
 
@@ -82,13 +83,13 @@ def _avg(xs: list[float]) -> float | None:
 
 
 def _all_checked(run: ToolRun) -> bool:
-    """Whether the owner has checked everything behind a tool's own "do not install"."""
-    return any(f.checked for f in run.findings) and all(f.severity == "info" for f in run.open_findings)
+    """Whether everything behind a tool's own "do not install" has been read and cleared."""
+    return any(f.cleared for f in run.findings) and all(f.severity == "info" for f in run.open_findings)
 
 
 def _without_marks(result: SkillResult) -> str:
-    """The verdict if nothing had been marked, so a marked report never hides what the scanners said."""
-    plain = replace(result, runs=[replace(r, findings=[replace(f, checked="") for f in r.findings])
+    """The verdict if nothing had been cleared, so a report never hides what the scanners said."""
+    plain = replace(result, runs=[replace(r, findings=[replace(f, checked="", look={}) for f in r.findings])
                                   for r in result.runs])
     score(plain)
     return plain.verdict
@@ -159,6 +160,10 @@ def score(result: SkillResult) -> None:
     if checked:
         reasons.append(f"{checked} warning{'s' if checked > 1 else ''} you checked and marked as not a problem "
                        f"{'are' if checked > 1 else 'is'} not counted")
+    looked = sum(1 for r in ok_runs for f in r.findings if f.cleared and not f.checked)
+    if looked:
+        reasons.append(f"{looked} warning{'s' if looked > 1 else ''} the second look found to be "
+                       f"{'false alarms are' if looked > 1 else 'a false alarm is'} not counted")
     if verdict == "PASS" and not reasons:
         reasons.append(f"All {len(sec_runs)} security scanners clean; no blocking quality issues")
 
@@ -177,5 +182,6 @@ def score(result: SkillResult) -> None:
         "category_matrix": category_matrix(result),
         "total_findings": sum(len(r.findings) for r in ok_runs),
         "checked_findings": checked,
-        "verdict_without_marks": _without_marks(result) if checked else verdict,
+        "looked_findings": looked,
+        "verdict_without_marks": _without_marks(result) if checked or looked else verdict,
     }

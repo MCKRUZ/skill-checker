@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
+from ..claude_code import SOURCE
 from ..targets import parse_frontmatter
 from .discover import search_skills_sh
 from .protocol import ApiError
@@ -242,11 +243,13 @@ def _label(kind: str, reason: str, source: str = "", url: str = "", by_hand: boo
 
 
 class Provenance:
-    def __init__(self, store: Store, settings: Settings, user_home: Path, lookup: Lookup | None = None) -> None:
+    def __init__(self, store: Store, settings: Settings, user_home: Path, lookup: Lookup | None = None,
+                 on_set: Callable[[str], None] = lambda ref: None) -> None:
         self.store = store
         self.settings = settings
         self.home = user_home
         self.lookup = lookup or Lookup()
+        self.on_set = on_set       # told which skill's label the owner set or cleared
         self.waiting_until = 0.0   # GitHub's limit is used up until then: a check sends nothing before it
 
     def own_names(self) -> set[str]:
@@ -265,6 +268,20 @@ class Provenance:
         if row:
             return _label(row["kind"], row["reason"], row["source"], row["url"])
         return _label("unchecked", "Not checked yet against the public skills directory.")
+
+    def surely_made(self, skill: dict) -> bool:
+        """Whether there is proof the owner made this board skill. "No public copy was found" is not proof, though
+        `label` calls such a skill made: it is also true of a download from anywhere the directory doesn't list."""
+        row = self.store.one("SELECT * FROM skill_sources WHERE id = ?", skill["origin_ref"])
+        if row and row["by_hand"]:
+            return row["kind"] == "made"
+        if skill["origin_type"] == "made":
+            return True
+        origin = skill["origin"] or {}
+        if skill["origin_type"] != SOURCE or origin.get("via") not in LOOKED_UP:
+            return False
+        local = self._local({"via": origin["via"], "path": origin.get("path", "")})
+        return bool(local) and local["kind"] == "made"
 
     def _local(self, skill: dict) -> dict | None:
         via = skill.get("via")
@@ -392,6 +409,7 @@ class Provenance:
                 if not isinstance(source, str) or len(source) > 200:
                     raise ApiError("Invalid 'source'")
                 self.set_by_hand(ref, str(p.get("kind", "")), source)
+            self.on_set(ref)
             return {"ok": True}
 
         return {"skills.check_sources": check, "skills.set_source": set_source}

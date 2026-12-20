@@ -14,7 +14,7 @@ from .store import Store, new_id, now
 from .workspace import digest
 
 Key = tuple[str, str, str, str, str, int | None, str]
-_COLUMNS = ("tool", "severity", "rule", "title", "file", "line", "content")
+COLUMNS = ("tool", "severity", "rule", "title", "file", "line", "content")
 
 
 class Marks:
@@ -22,26 +22,26 @@ class Marks:
         self.store = store
 
     def add(self, skill_id: str, folder: Path, findings: list[Finding], reason: str) -> None:
-        keys = _keys(folder, findings)
+        keys = finding_keys(folder, findings)
         self.remove(skill_id, folder, findings)      # marking again replaces the reason
         for key in dict.fromkeys(keys):
             self.store.insert("finding_marks", {"id": new_id("mrk"), "skill_id": skill_id,
-                                                **dict(zip(_COLUMNS, key, strict=True)), "reason": reason, "at": now()})
+                                                **dict(zip(COLUMNS, key, strict=True)), "reason": reason, "at": now()})
 
     def remove(self, skill_id: str, folder: Path, findings: list[Finding]) -> None:
-        gone = set(_keys(folder, findings))
+        gone = set(finding_keys(folder, findings))
         for row in self._rows(skill_id):
-            if _row_key(row) in gone:
+            if row_key(row) in gone:
                 self.store.delete("finding_marks", row["id"])
 
     def apply(self, skill_id: str, folder: Path, result: SkillResult) -> bool:
         """Note on each finding why it was checked, or clear a note that no longer holds. True if any changed."""
-        reasons = {_row_key(row): row["reason"] for row in self._rows(skill_id)}
+        reasons = {row_key(row): row["reason"] for row in self._rows(skill_id)}
         findings = [f for run in result.runs for f in run.findings]
         if not reasons and not any(f.checked for f in findings):
             return False
         changed = False
-        for f, key in zip(findings, _keys(folder, findings), strict=True):
+        for f, key in zip(findings, finding_keys(folder, findings), strict=True):
             reason = reasons.get(key, "")
             changed = changed or f.checked != reason
             f.checked = reason
@@ -51,11 +51,11 @@ class Marks:
         return self.store.all("SELECT * FROM finding_marks WHERE skill_id = ?", skill_id)
 
 
-def _row_key(row: dict) -> Key:
-    return tuple(row[c] for c in _COLUMNS)  # type: ignore[return-value]
+def row_key(row: dict) -> Key:
+    return tuple(row[c] for c in COLUMNS)  # type: ignore[return-value]
 
 
-def _keys(folder: Path, findings: list[Finding]) -> list[Key]:
+def finding_keys(folder: Path, findings: list[Finding]) -> list[Key]:
     skill = digest(folder)
     keys = []
     for f in findings:

@@ -5,6 +5,7 @@ import json
 import os
 import threading
 from pathlib import Path
+from typing import Callable
 
 from ..adapters import Context
 from ..ai_keys import anthropic_key, openrouter_key
@@ -14,8 +15,10 @@ from ..recipes import recipe_adapters
 from ..report.html import write_html
 from ..scoring import score
 from .jobs import Job
+from .looks import Looks
 from .marks import Marks
 from .protocol import ApiError
+from .second_look import counting
 from .settings import Settings
 from .store import Store, new_id, now
 from .workspace import Workspace, digest
@@ -62,13 +65,15 @@ def _save_report(out: Path, data: dict) -> None:
 
 
 class Checks:
-    def __init__(self, store: Store, workspace: Workspace, settings: Settings, home: Path) -> None:
+    def __init__(self, store: Store, workspace: Workspace, settings: Settings, home: Path,
+                 looks: Looks) -> None:
         self.store = store
         self.workspace = workspace
         self.settings = settings
         self.reports = home / "reports"
         self.recipes_dir = home / "recipes"
         self.marks = Marks(store)
+        self.looks = looks
         self._marking = threading.Lock()
         self._slots = threading.BoundedSemaphore(MAX_PARALLEL_CHECKS)
 
@@ -98,7 +103,8 @@ class Checks:
         self.store.insert("checks", {"id": check_id, "version_id": version_id, "status": "running",
                                      "report_dir": str(out), "options": opts, "started_at": now()})
         partial = bool(opts["only"])
-        before = self.workspace.skill(version["skill_id"])["stage"]
+        skill = self.workspace.skill(version["skill_id"])
+        before = skill["stage"]
         if not partial:
             self.store.update("skills", version["skill_id"], {"stage": "checking", "updated_at": now()})
         job.emit("check.created", {"check": check_id, "version": version_id, "skill_id": version["skill_id"]})
@@ -110,7 +116,7 @@ class Checks:
         ctx.cancel = job.cancel
         ctx.extra_adapters = recipe_adapters(self.recipes_dir)
         folder = self.workspace.version_dir(version)
-        ctx.before_score = lambda result: self.marks.apply(version["skill_id"], folder, result)
+        ctx.before_score = lambda result: self._settle(job, skill, folder, result, opts["llm"], partial)
         try:
             report = run_check([str(folder)], ctx, mode="single", workers=opts["workers"],
                                emit=_tracking_emit(job, check_id))
@@ -131,6 +137,18 @@ class Checks:
             self.store.update("skills", version["skill_id"], {"stage": stage, "updated_at": now()})
         return row or {}
 
+    def _settle(self, job: Job, skill: dict, folder: Path, result: SkillResult, llm: bool, partial: bool) -> None:
+        """Before a verdict: what the owner has marked, then a second look at what still keeps it from passing."""
+        self.marks.apply(skill["id"], folder, result)
+        score(result)
+        if result.verdict in ("REVIEW", "BLOCK") and counting(result) and not partial and not job.cancelled():
+            if llm:
+                job.step("Taking a second look at the security warnings")
+                self.looks.take(skill, folder, result, job.cancel)
+            else:
+                result.second_look = {"status": "off", "note": "", "asked": 0, "cost_usd": None}
+        self.looks.apply(skill, folder, result)
+
     def report(self, check_id: str) -> dict:
         row = self.get(check_id)
         path = Path(row["report_dir"]) / "report.json"
@@ -141,8 +159,21 @@ class Checks:
 
     # ------------------------------------------------------------------ "checked, not a problem"
     def mark(self, check_id: str, refs: list, reason: str | None) -> dict:
-        """Mark findings of this check as not a problem, or with no reason, count them again. Saved reports of the
-        skill are scored again at once, without running any checker. Returns this check's report."""
+        """Mark findings of this check as not a problem, or with no reason, count them again."""
+        def decide(skill_id: str, folder: Path, findings: list[Finding]) -> None:
+            if reason is None:
+                self.marks.remove(skill_id, folder, findings)
+            else:
+                self.marks.add(skill_id, folder, findings, reason)
+        return self._decide(check_id, refs, decide)
+
+    def overrule(self, check_id: str, refs: list, count: bool) -> dict:
+        """Count findings the second look cleared, or let it decide about them again."""
+        return self._decide(check_id, refs, lambda *where: self.looks.overrule(*where, count))
+
+    def _decide(self, check_id: str, refs: list, decide: Callable[[str, Path, list[Finding]], None]) -> dict:
+        """Record what the owner decided about findings of this check. Saved reports of the skill are scored again at
+        once, without running any checker. Returns this check's report."""
         with self._marking:
             row = self.get(check_id)
             version = self.workspace.version(row["version_id"])
@@ -150,14 +181,17 @@ class Checks:
             if not folder.is_dir() or digest(folder) != version["digest"]:
                 raise ApiError("This version's files changed after it was checked. Check it again first.")
             findings = _pick(skill_result(self.report(check_id)["report"]["results"][0]), refs)
-            if reason is None:
-                self.marks.remove(version["skill_id"], folder, findings)
-            else:
-                self.marks.add(version["skill_id"], folder, findings, reason)
+            decide(version["skill_id"], folder, findings)
             self._score_again(version["skill_id"])
             return self.report(check_id)
 
+    def score_again(self, skill_id: str) -> None:
+        """Something outside the reports changed what may be cleared, such as who made the skill."""
+        with self._marking:
+            self._score_again(skill_id)
+
     def _score_again(self, skill_id: str) -> None:
+        skill = self.workspace.skill(skill_id)
         for row in self.store.all("SELECT c.*, v.path FROM checks c JOIN versions v ON v.id = c.version_id "
                                   "WHERE v.skill_id = ? AND c.status = 'done'", skill_id):
             out, folder = Path(row["report_dir"]), Path(row["path"])
@@ -165,7 +199,8 @@ class Checks:
                 continue
             data = json.loads((out / "report.json").read_text(encoding="utf-8"))
             result = skill_result(data["results"][0])
-            if not self.marks.apply(skill_id, folder, result):
+            marked = self.marks.apply(skill_id, folder, result)
+            if not self.looks.apply(skill, folder, result) and not marked:
                 continue
             score(result)
             _save_report(out, {**data, "results": [to_dict(result)]})

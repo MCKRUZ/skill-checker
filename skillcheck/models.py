@@ -111,6 +111,7 @@ class Finding:
     evidence: str = ""
     remediation: str = ""
     checked: str = ""    # why the owner marked this as not a problem; a checked finding counts toward nothing
+    look: dict[str, Any] = field(default_factory=dict)   # what the second look said about it (service/looks.py)
 
     def __post_init__(self) -> None:
         self.severity = norm_severity(self.severity)
@@ -118,6 +119,11 @@ class Finding:
             self.category = categorize(self.category, self.rule, self.title, self.message)
         if self.evidence and len(self.evidence) > 300:
             self.evidence = self.evidence[:297] + "..."
+
+    @property
+    def cleared(self) -> bool:
+        """Read and found harmless, by the owner or by a second look allowed to decide: it counts toward nothing."""
+        return bool(self.checked or self.look.get("cleared"))
 
 
 @dataclass
@@ -141,7 +147,7 @@ class ToolRun:
 
     @property
     def open_findings(self) -> list[Finding]:
-        return [f for f in self.findings if not f.checked]
+        return [f for f in self.findings if not f.cleared]
 
     def counts(self) -> dict[str, int]:
         c = {s: 0 for s in SEVERITIES}
@@ -169,6 +175,7 @@ class SkillResult:
     scores: dict[str, Any] = field(default_factory=dict)
     verdict: str = ""
     verdict_reasons: list[str] = field(default_factory=list)
+    second_look: dict[str, Any] = field(default_factory=dict)   # whether one was taken, and what it cost
 
 
 @dataclass

@@ -45,7 +45,8 @@ def _is_note(f: dict) -> bool:
 
 def collect_findings(report: dict) -> list[dict]:
     """Every problem from the tools that ran, worst first, one per (title, file, line). Notes are left out: an
-    improver that acts on remarks about parts that passed breaks them. So are findings the owner checked."""
+    improver that acts on remarks about parts that passed breaks them. So are findings the owner
+    checked or a second look cleared."""
     seen: set[tuple] = set()
     rows: list[dict] = []
     for result in report.get("results", []):
@@ -53,7 +54,7 @@ def collect_findings(report: dict) -> list[dict]:
             if run.get("status") != "ok":
                 continue
             for f in run.get("findings", []):
-                if _is_note(f) or f.get("checked"):
+                if _is_note(f) or f.get("checked") or (f.get("look") or {}).get("cleared"):
                     continue
                 key = (str(f.get("title", "")).lower(), f.get("file", ""), f.get("line"))
                 if key in seen:

@@ -1,8 +1,9 @@
 """No test may start NVIDIA's harbor or a real Tier 3 run: on 2026-12-18 one such run left this machine needing a
 hard reset. Test discovery imports this module first (it sorts first), and importing it makes every later attempt
 to start either one fail the test loudly instead of running. The same goes for waza, SkillOpt, any Docker container,
-and a real call to Claude's API, which costs money."""
+and a real call to Claude, through its API or the installed claude program, which costs money or allowance."""
 import subprocess
+import tempfile
 import unittest
 import urllib.request
 from pathlib import Path
@@ -23,9 +24,17 @@ def is_agent_run(cmd: object) -> bool:
             or ("tier3" in names and "evaluate" in names))
 
 
+def is_claude_run(cmd: object) -> bool:
+    """The installed claude answering a prompt. Tests may start a stand-in of that name, which lives in a temp folder."""
+    args = [str(a) for a in cmd] if isinstance(cmd, (list, tuple)) else str(cmd).split()
+    started = [Path(a) for a in args[:4] if Path(a).stem.lower() == "claude"]
+    temp = Path(tempfile.gettempdir()).resolve()
+    return "-p" in args and any(not p.resolve().is_relative_to(temp) for p in started)
+
+
 class _GuardedPopen(_REAL_POPEN):  # type: ignore[misc, valid-type]
     def __init__(self, args, *rest, **kwargs):
-        if is_agent_run(args):
+        if is_agent_run(args) or is_claude_run(args):
             # Not an OSError: the runner reports those as a failed start, which would hide the attempt.
             raise AssertionError(f"a test tried to start an agent run: {args!r}")
         super().__init__(args, *rest, **kwargs)
@@ -47,6 +56,11 @@ urllib.request.urlopen = _guarded_urlopen
 
 
 class NoAgentRunsTest(unittest.TestCase):
+    def test_the_installed_claude_is_refused_but_a_stand_in_is_not(self):
+        with self.assertRaises(AssertionError):
+            subprocess.Popen([r"C:\nowhere\claude.exe", "-p", "--model", "x"])
+        self.assertFalse(is_claude_run([str(Path(tempfile.gettempdir()) / "t" / "claude.cmd"), "-p"]))
+
     def test_starting_harbor_fails_the_test_instead_of_running(self):
         with self.assertRaises(AssertionError):
             subprocess.Popen([r"C:\nowhere\Scripts\harbor.exe", "--version"])

@@ -30,6 +30,7 @@ from .makers import Maker, all_makers
 from .recipes import Recipes
 from .pipelines import Pipelines
 from .protocol import ApiError, Channel
+from .looks import Looks
 from .provenance import Provenance
 from .recovery import recover
 from .reorg import ACTIONS, MODES, Reorg
@@ -89,7 +90,10 @@ class Service:
         self.workspace = Workspace(self.store, self.home)
         self.jobs = Jobs(channel)
         recover(self.store, self.workspace)
-        self.checks = Checks(self.store, self.workspace, self.settings, self.home)
+        user_home = claude_home or Path.home()
+        self.provenance = Provenance(self.store, self.settings, user_home, on_set=self._label_set)
+        self.checks = Checks(self.store, self.workspace, self.settings, self.home,
+                             Looks(self.store, self.settings, self.provenance.surely_made))
         self.recipes = Recipes(self.home / "recipes")
         fixed = makers
         self.improver = Improver(self.store, self.workspace, self.checks, self.settings, self.home,
@@ -98,7 +102,6 @@ class Service:
         self.pipelines = Pipelines(self.store, self.workspace, self.checks, self.improver, self.settings,
                                    self.installs)
         self.trials = Trials(self.store, self.workspace, self.checks, self.settings, self.jobs, self._improve)
-        user_home = claude_home or Path.home()
         self.reorg = Reorg(self.store, self.workspace, self.installs, user_home, self.home)
         self.packs = Packs(self.store, user_home, self.home)
         self.switches = SwitchApi(self.store, self.workspace, self.jobs, user_home, self.home, self._skill_rows,
@@ -108,7 +111,6 @@ class Service:
                            loaded=lambda: claude_code.find_skills(user_home), switch_source=self.switches.events)
         self.tokens = TokenUsage(self.store, user_home / ".claude" / "projects")
         self.insights = Insights(user_home / ".claude" / "usage-data", self.tokens.session_totals)
-        self.provenance = Provenance(self.store, self.settings, user_home)
         self.inventory = SkillInventory(self.store, self.switches, self.usage, self._latest_check, user_home,
                                         self.provenance.label)
         self.projects = Projects(user_home, self.switches.plugins.state)
@@ -195,6 +197,8 @@ class Service:
             "checks.report": lambda p: self.checks.report(need(p, "check_id")),
             "marks.add": lambda p: self._mark(p, need(p, "reason").strip()),
             "marks.remove": lambda p: self._mark(p, None),
+            "looks.overrule": self._overrule,
+            "looks.mine": self._mine,
             "makers.list": lambda p: self.improver.list_makers(),
             "recipes.list": lambda p: self.recipes.list(),
             "recipes.save": lambda p: self.recipes.save(need(p, "text")),
@@ -220,12 +224,35 @@ class Service:
                 "examples": str(examples) if examples.is_dir() else ""}
 
     def _mark(self, p: dict, reason: str | None) -> dict:
-        check_id, refs = need(p, "check_id"), need(p, "findings", list)
+        refs = need(p, "findings", list)
         if reason is not None and len(reason) > MAX_REASON_CHARS:
             raise ApiError(f"Keep the reason under {MAX_REASON_CHARS} characters")
+        return self._decide(p, lambda check_id, skill: self.checks.mark(check_id, refs, reason))
+
+    def _overrule(self, p: dict) -> dict:
+        refs, count = need(p, "findings", list), need(p, "count", bool)
+        return self._decide(p, lambda check_id, skill: self.checks.overrule(check_id, refs, count))
+
+    def _mine(self, p: dict) -> dict:
+        """The owner says they made this skill, so the second look may clear false alarms on it."""
+        def made(check_id: str, skill: dict) -> dict:
+            self.provenance.set_by_hand(skill["origin_ref"], "made")
+            self.checks.score_again(skill["id"])
+            return self.checks.report(check_id)
+        return self._decide(p, made)
+
+    def _label_set(self, ref: str) -> None:
+        """Who made a skill changed on the Skills page. A check that is running reads the new label by itself."""
+        row = self.store.one("SELECT id FROM skills WHERE origin_ref = ?", ref)
+        if row and not self.jobs.busy(row["id"]):
+            self.checks.score_again(row["id"])
+            self.channel.event("skill.changed", {"skill_id": row["id"]})
+
+    def _decide(self, p: dict, decide: Callable[[str, dict], dict]) -> dict:
+        check_id = need(p, "check_id")
         skill_id = self.workspace.version(self.checks.get(check_id)["version_id"])["skill_id"]
         self._free(skill_id)
-        out = self.checks.mark(check_id, refs, reason)
+        out = decide(check_id, self.workspace.skill(skill_id))
         self.channel.event("skill.changed", {"skill_id": skill_id})
         return out
 
