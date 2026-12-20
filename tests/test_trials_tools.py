@@ -19,16 +19,33 @@ TASKS = SkillTasks(tuple(
 SKILL = "---\nname: my-skill\n---\nAnswer in rhyme.\n"
 
 
-def half(*passed: bool, **extra) -> dict:
-    tasks = [{"test_id": f"t{i:02d}", "status": "passed" if ok else "failed", "runs": [{
-        "final_output": f"answer {i}", "status": "passed" if ok else "failed", "error_msg": "",
-        "validations": {"checklist": {"passed": ok, "feedback": "All prompts passed" if ok else "no rhyme"}}}]}
-        for i, ok in enumerate(passed, 1)]
-    return {"tasks": tasks, **extra}
+CHECKS = tuple(f"The answer does {word}" for word in ("one", "two", "three", "four"))
+EXAM = SkillTasks(tuple(SkillTask(f"t{i:02d}", f"Do {i}", "Done", CHECKS, i < 10, "") for i in range(1, 11)))
+FULL = ("1111",) * 10
+
+
+def half(*tasks: str, **extra) -> dict:
+    """waza's own shape. One mark per check: 1 met, 0 missed, ? never marked."""
+    def said(marks: str, which: str, word: str, why: str) -> str:
+        return ";".join(f"{word}: {n}: {why}" for n, mark in enumerate(marks, 1) if mark == which)
+
+    return {"tasks": [{"test_id": f"t{i:02d}", "status": "passed", "runs": [{
+        "final_output": f"answer {i}", "status": "passed", "error_msg": "",
+        "validations": {"checklist": {"passed": "0" not in marks, "feedback": "x", "details": {
+            "passes": said(marks, "1", "pass", "fine"), "failures": said(marks, "0", "fail", "no rhyme; none")}}}}]}
+        for i, marks in enumerate(tasks, 1)], **extra}
 
 
 def report(with_: tuple, without: tuple, **extra) -> dict:
     return {**half(*with_), "is_baseline": True, "baseline_outcome": half(*without), **extra}
+
+
+def rehearsed() -> dict:
+    """The scripted judge passes each task once and never says which check it means."""
+    good = report(FULL, FULL)
+    for task in good["tasks"] + good["baseline_outcome"]["tasks"]:
+        task["runs"][0]["validations"]["checklist"]["details"] = {"passes": "pass: : ", "failures": ""}
+    return good
 
 
 class FakeBox:
@@ -70,36 +87,81 @@ class ToolTest(unittest.TestCase):
 class WazaTest(ToolTest):
     def score(self, fake: FakeBox) -> dict:
         self.use(fake)
-        return waza.score(self.folder, "my-skill", TASKS, key="sk", limit_usd=2.0, cancel=threading.Event(),
+        return waza.score(self.folder, "my-skill", EXAM, key="sk", limit_usd=2.0, cancel=threading.Event(),
                           step=self.steps.append)
 
     def results(self, *args, **extra) -> FakeBox:
-        return FakeBox({"results.json": report(*args, **extra)})
+        fake = FakeBox({"results.json": report(*args, **extra)})
+        fake.rehearsal = {"files": {"results.json": rehearsed()}}
+        return fake
 
-    def test_both_halves_are_counted_and_each_task_keeps_its_story(self):
-        out = self.score(self.results((True, True, True, True), (True, False, False, True)))
-        self.assertEqual((out["with"], out["without"], out["of"], out["reading"]), (4, 2, 4, "better"))
+    def test_the_score_counts_checks_and_every_miss_keeps_its_reason(self):
+        out = self.score(self.results(FULL, ("1111", "1001") + FULL[2:]))
+        self.assertEqual((out["with"], out["without"], out["of"], out["per"]), (40, 38, 40, "check"))
         self.assertEqual(out["cost_usd"], 0.4)
         second = out["tasks"][1]
-        self.assertEqual((second["prompt"], second["with"]["passed"], second["without"]["missed"]),
-                         ("Do 2", True, "no rhyme"))
-        self.assertEqual(second["without"]["answer"], "answer 2")
+        self.assertEqual((second["prompt"], second["without"]["answer"]), ("Do 2", "answer 2"))
+        self.assertEqual([m["met"] for m in second["without"]["marks"]], [True, False, False, True])
+        self.assertEqual(second["without"]["marks"][1]["why"], "no rhyme; none")
 
-    def test_one_task_of_difference_is_not_called_a_difference(self):
-        for with_, without, reading in (((True, True, True, True), (True, True, True, False), "unclear"),
-                                        ((True, True, False, False), (True, True, True, True), "worse"),
-                                        ((True,) * 4, (True,) * 4, "unclear")):
-            self.assertEqual(self.score(self.results(with_, without))["reading"], reading)
+    def test_only_a_gap_that_chance_would_rarely_make_is_called_a_difference(self):
+        def short(tasks: int, marks: str = "1110") -> tuple:
+            return (marks,) * tasks + FULL[tasks:]
+        for name, with_, without, reading in (
+                ("no gap", FULL, FULL, "unclear"),
+                ("36 against 38 of 40, the near-tie this rule exists for", short(4), short(2), "unclear"),
+                ("one task lost outright", FULL, short(1, "0000"), "unclear"),
+                ("one check in five tasks", FULL, short(5), "unclear"),
+                ("one check in six tasks", FULL, short(6), "better"),
+                ("seven tasks lost", short(7, "1000"), FULL, "worse")):
+            with self.subTest(name):
+                self.assertEqual(self.score(self.results(with_, without))["reading"], reading)
+
+    def test_a_check_left_unmarked_on_one_side_counts_for_neither(self):
+        out = self.score(self.results(("11?1",) + FULL[1:], ("1101",) + FULL[1:]))
+        self.assertEqual((out["with"], out["without"], out["of"]), (39, 39, 39))
+
+    def test_marks_are_matched_to_checks_however_the_judge_words_the_number(self):
+        for passes, failures, marks in (
+                ("pass: 4: a;pass: 1: b;pass: 2: c", "fail: 3: d", [True, True, False, True]),
+                ("pass: Check 1: a;pass: #2: b;pass: 3. The answer does three: c;pass: 4: d", "", [True] * 4),
+                ("pass: 1: a;pass: 1: again;pass: 2: b;pass: 3: c;pass: 4: d", "", [True] * 4),
+                ("pass: 1: a;pass: 2: b;pass: 3: c;pass: 4: d", "fail: 2: no", [True, None, True, True]),
+                ("pass: : a;pass: 2: b;pass: 9: c;pass: 3: 4 of 4;pass: The answer does 4: d", "",
+                 [None, True, True, None])):
+            with self.subTest(passes):
+                data = report(FULL, FULL)
+                data["tasks"][0]["runs"][0]["validations"]["checklist"]["details"] = {"passes": passes,
+                                                                                    "failures": failures}
+                fake = self.results(FULL, FULL)
+                fake.files = {"results.json": data}
+                self.assertEqual([m["met"] for m in self.score(fake)["tasks"][0]["with"]["marks"]], marks)
+
+    def test_the_judge_is_told_to_number_each_mark_and_stay_on_the_check(self):
+        fake = self.results(FULL, FULL)
+        self.score(fake)
+        asked = json.loads(fake.jobs[0]["job"].files["tasks/t01.yaml"])["graders"][0]["config"]["prompt"]
+        self.assertIn("1. The answer does one\n2. The answer does two", asked)
+        self.assertIn("number", asked)
+        self.assertIn("only on what it says", asked)
+
+    def test_marks_that_do_not_come_through_stop_it_before_any_money_is_spent(self):
+        fake, bare = self.results(FULL, FULL), rehearsed()
+        del bare["baseline_outcome"]["tasks"][3]["runs"][0]["validations"]["checklist"]["details"]
+        fake.rehearsal = {"files": {"results.json": bare}}
+        with self.assertRaisesRegex(box.BoxError, "marks"):
+            self.score(fake)
+        self.assertEqual(len(fake.jobs), 1)
 
     def test_a_free_rehearsal_comes_first_and_the_key_stays_out_of_it(self):
-        fake = self.results((True,) * 4, (True,) * 4)
+        fake = self.results(FULL, FULL)
         self.score(fake)
         self.assertEqual([(j["practice"], j["key"]) for j in fake.jobs], [(True, ""), (False, "sk")])
         self.assertEqual(fake.jobs[1]["limit"], 2.0)
 
     def test_the_relay_looks_for_each_task_exactly_as_waza_is_given_it(self):
         odd = SkillTask("t01", "Fix\u200b this\x07 memo", "Done", ("It is fixed",), True, "learn")
-        tasks, fake = SkillTasks((odd, *TASKS.tasks[1:])), self.results((True,) * 4, (True,) * 4)
+        tasks, fake = SkillTasks((odd, *EXAM.tasks[1:])), self.results(FULL, FULL)
         self.use(fake)
         waza.score(self.folder, "my-skill", tasks, key="sk", limit_usd=2.0, cancel=threading.Event(),
                    step=self.steps.append)
@@ -107,14 +169,14 @@ class WazaTest(ToolTest):
         self.assertEqual(fake.jobs[0]["prompts"][0], given)
 
     def test_a_skill_that_never_reaches_the_ai_stops_before_any_money_is_spent(self):
-        fake = self.results((True,) * 4, (True,) * 4)
+        fake = self.results(FULL, FULL)
         fake.rehearsal = {"seen_with": frozenset()}
         with self.assertRaisesRegex(box.BoxError, "skill"):
             self.score(fake)
         self.assertEqual(len(fake.jobs), 1)
 
     def test_a_result_that_does_not_prove_both_halves_ran_is_an_error_never_a_score(self):
-        good = report((True,) * 4, (True,) * 4)
+        good = report(FULL, FULL)
         cases = {"no second half": {**good, "baseline_outcome": None}, "not marked": {**good, "is_baseline": False},
                  "missing task": {**good, "tasks": good["tasks"][:3]}, "not an object": [], "odd": {**good, "tasks": 7}}
         for name, bad in cases.items():
@@ -125,7 +187,7 @@ class WazaTest(ToolTest):
             self.assertIn("$0.40", str(caught.exception))          # money already spent is always owned up to
 
     def test_no_results_file_or_a_skill_that_went_missing_in_the_paid_run_is_an_error(self):
-        good = {"results.json": report((True,) * 4, (True,) * 4)}
+        good = {"results.json": report(FULL, FULL)}
         for extra in ({"files": {}}, {"files": {"results.json": b"not json"}},
                       {"seen_with": frozenset({0, 1, 2})}, {"seen_without": frozenset({0})}):
             with self.subTest(str(extra)), self.assertRaises(box.BoxError):
@@ -133,38 +195,41 @@ class WazaTest(ToolTest):
 
     def test_a_run_stopped_at_the_limit_is_an_error_that_says_so(self):
         with self.assertRaisesRegex(box.BoxError, "spending limit"):
-            self.score(FakeBox({"results.json": report((True,) * 4, (True,) * 4)},
+            self.score(FakeBox({"results.json": report(FULL, FULL)},
                                stopped="the $2.00 spending limit was reached"))
 
     def test_a_task_the_judge_never_graded_is_left_out_of_both_halves(self):
-        data = report((True, True, True, True), (False, False, False, True))
+        data = report(FULL, ("0000",) + FULL[1:])
         data["baseline_outcome"]["tasks"][0]["runs"][0]["validations"]["checklist"]["feedback"] = \
             "Judge returned no verdict"
-        out = self.score(FakeBox({"results.json": data}))
-        self.assertEqual((out["with"], out["without"], out["of"]), (3, 1, 3))
-        self.assertTrue(out["tasks"][0]["ungraded"])
+        fake = self.results(FULL, FULL)
+        fake.files = {"results.json": data}
+        out = self.score(fake)
+        self.assertEqual((out["with"], out["without"], out["of"]), (36, 36, 36))
+        self.assertEqual({m["met"] for m in out["tasks"][0]["without"]["marks"]}, {None})
+        self.assertIn("no verdict", out["tasks"][0]["without"]["error"])
 
     def test_too_many_ungraded_tasks_is_an_error(self):
-        data = report((True,) * 4, (True,) * 4)
+        data = report(FULL, FULL)
         for t in data["tasks"][:2]:
             t["status"] = t["runs"][0]["status"] = "error"
         with self.assertRaisesRegex(box.BoxError, "graded"):
             self.score(FakeBox({"results.json": data}))
 
     def test_progress_tells_the_calls_and_the_money(self):
-        self.score(self.results((True,) * 4, (True,) * 4))
+        self.score(self.results(FULL, FULL))
         self.assertTrue(any("3 AI calls" in s and "$0.12" in s for s in self.steps))
 
     def test_the_whole_skill_folder_goes_in(self):
         (self.folder / "reference").mkdir()
         (self.folder / "reference" / "a.md").write_text("more", encoding="utf-8")
-        fake = self.results((True,) * 4, (True,) * 4)
+        fake = self.results(FULL, FULL)
         self.score(fake)
         self.assertIn("skills/my-skill/reference/a.md", fake.jobs[0]["job"].files)
 
     def test_an_odd_skill_name_is_made_safe_for_a_path(self):
-        fake = self.use(self.results((True,) * 4, (True,) * 4))
-        waza.score(self.folder, "../My Skill!", TASKS, key="sk", limit_usd=2.0, cancel=threading.Event(),
+        fake = self.use(self.results(FULL, FULL))
+        waza.score(self.folder, "../My Skill!", EXAM, key="sk", limit_usd=2.0, cancel=threading.Event(),
                    step=self.steps.append)
         self.assertIn("skills/My-Skill/SKILL.md", fake.jobs[0]["job"].files)
 

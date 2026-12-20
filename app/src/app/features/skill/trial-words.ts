@@ -1,5 +1,12 @@
 import { Version } from '../../core/models';
-import { BoxStatus, TaskGroup, TestTasks, TrialResult, TrialRun } from '../../core/trial-models';
+import {
+  BoxStatus,
+  TaskAnswer,
+  TaskGroup,
+  TestTasks,
+  TrialResult,
+  TrialRun,
+} from '../../core/trial-models';
 
 const BUSY = 'Another job is working on this skill';
 const NOT_PASSED = 'Only a version that passed its check can be tested';
@@ -44,10 +51,41 @@ const READINGS: Record<TrialResult['reading'], Pick<Headline, 'title' | 'tone'>>
 
 export function headline(r: TrialResult): Headline {
   if (r.unfair) return { title: "Can't be tested fairly", score: r.unfair, tone: 'plain' };
+  const unit = r.per ? 'checks met' : 'tasks passed';
   return {
-    ...READINGS[r.reading],
-    score: `${r.with} of ${r.of} with the skill, ${r.without} of ${r.of} without`,
+    ...(r.per ? READINGS[r.reading] : { title: 'Scored the older way', tone: 'plain' }),
+    score: `${r.with} of ${r.of} ${unit} with the skill, ${r.without} of ${r.of} without`,
   };
+}
+
+export interface Miss {
+  readonly task: number;
+  readonly check: string;
+  readonly why: string;
+}
+
+/** Every check one half missed, so a small gap can't hide a serious miss. */
+export function misses(r: TrialResult, half: 'with' | 'without'): Miss[] {
+  return r.tasks.flatMap((t, i) =>
+    (t[half].marks ?? []).flatMap((m, n) =>
+      m.met === false ? [{ task: i + 1, check: t.checks[n], why: m.why }] : [],
+    ),
+  );
+}
+
+/** One answer's own score. */
+export function tally(answer: TaskAnswer): string {
+  if (answer.passed !== undefined && answer.passed !== null)
+    return answer.passed ? 'passed' : 'failed';
+  const graded = (answer.marks ?? []).filter((m) => m.met !== null);
+  if (!graded.length) return 'not graded';
+  return `${graded.filter((m) => m.met).length} of ${graded.length} checks met`;
+}
+
+/** How many checks the score leaves out, because the judge didn't mark them in both halves. */
+export function leftOut(r: TrialResult): number {
+  if (!r.per || r.unfair) return 0;
+  return r.tasks.reduce((sum, t) => sum + t.checks.length, 0) - r.of;
 }
 
 /** What to keep in mind about one score: each is a reason it may mislead. */
@@ -58,6 +96,9 @@ export function notes(
 ): string[] {
   const older = !!tasks && Date.parse(run.started_at) < Date.parse(tasks.written_at);
   return [
+    run.result && !run.result.per
+      ? "One missed check failed a whole task then, so don't compare this with newer scores."
+      : '',
     older ? "This run used older test tasks, so don't compare it with newer runs." : '',
     practised(run.version_id, versions)
       ? 'SkillOpt practised on some of these tasks before this version, so the score flatters it.'

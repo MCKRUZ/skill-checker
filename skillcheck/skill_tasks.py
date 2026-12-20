@@ -77,7 +77,7 @@ For each request give:
 - "assertions": 2 to 4 checks, each "The answer [does something visible]" in a way that can be verified from the request
   and the reply alone
 
-A reply that misses any one check fails, so a check must be something the person would be right to complain about:
+Every check counts the same, so each must be something the person would be right to complain about:
 - the reply gets something wrong, makes something up, leaves out something they need, or isn't what they asked for
 - never a matter of taste, such as layout, wording, length they didn't limit, or an extra they didn't ask for
 - if good replies could differ on it, it is not a check
@@ -242,10 +242,13 @@ def waza_files(tasks: SkillTasks, folder: str) -> dict[str, bytes]:
         "metrics": [{"name": "task_completion", "weight": 1.0, "threshold": 0.5}],
         "tasks": ["tasks/*.yaml"]})}
     for task, prompt in zip(tasks.tasks, waza_prompts(tasks), strict=True):
+        checks = "\n".join(f"{n}. {_clean(check)}" for n, check in enumerate(task.checks, 1))
         judge = (f"A good answer: {_clean(task.expected)}\n\n"
-                 f"Check the answer against each line:\n{_checklist(task)}\n\n"
-                 "For each line, call set_waza_grade_pass if the answer meets it, or set_waza_grade_fail with a short "
-                 "reason if it doesn't. Grade every line once.")
+                 f"The checks:\n{checks}\n\n"
+                 "Go through the checks one by one. For each, call set_waza_grade_pass if the answer meets it, or "
+                 "set_waza_grade_fail if it doesn't. Give the check's number alone as the description, and one short "
+                 "sentence as the reason. Judge each check only on what it says, not on anything else you notice. "
+                 "Grade every check once.")
         files[f"tasks/{task.id}.yaml"] = _json({
             "id": task.id, "name": task.id, "inputs": {"prompt": prompt},
             "graders": [{"name": "checklist", "type": "prompt", "config": {"prompt": judge, "model": WORKER}}]})

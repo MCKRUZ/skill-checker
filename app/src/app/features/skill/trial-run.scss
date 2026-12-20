@@ -34,6 +34,12 @@ summary {
   cursor: pointer;
   font-size: 13px;
 }
+ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
 ol {
   margin: 10px 0 0;
   padding-left: 22px;
@@ -52,10 +58,17 @@ ol {
   gap: 12px;
   margin-top: 6px;
 }
+.misses {
+  margin-top: 14px;
+}
+.misses li + li {
+  margin-top: 8px;
+}
 .pair > div {
   min-width: 0;
 }
 .half {
+  font-size: 13px;
   font-weight: 500;
 }
 .missed {

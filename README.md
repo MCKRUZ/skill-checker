@@ -132,8 +132,8 @@ your Anthropic API key. No check, setting or workflow can start one.
 * **Test tasks**: Claude reads the skill and writes 10 tasks. A second call, which never sees the skill, writes the
   checklists, so they don't just reward the skill's habits. You can read them before paying for a run, and every
   version of the skill gets the same tasks.
-* **waza** does each task with and without the skill and compares the answers. A gap of one task counts as no clear
-  difference.
+* **waza** does each task with and without the skill and compares the answers. The score is how many checks each half
+  met, and every miss is listed. A gap that chance could easily make counts as no clear difference.
 * **SkillOpt** tries adding rules to the end of `SKILL.md`. It makes a new version only if that version beats the
   original on three tasks SkillOpt never saw, and the new version is then checked as usual.
 

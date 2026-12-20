@@ -3,9 +3,9 @@ import { Version } from '../../core/models';
 import { TestTasks, TrialRun } from '../../core/trial-models';
 import { AgoPipe } from '../../shared/format';
 import { dollars } from '../usage/usage-words';
-import { headline, notes } from './trial-words';
+import { headline, leftOut, misses, notes, tally } from './trial-words';
 
-/** One waza run: the two scores, why they may mislead, and both answers to every task. */
+/** One waza run: the two scores, why they may mislead, what each half missed, and both answers to every task. */
 @Component({
   selector: 'sc-trial-run',
   imports: [AgoPipe],
@@ -23,11 +23,31 @@ import { headline, notes } from './trial-words';
       <p class="score">{{ h.score }}</p>
       @if (ungraded(); as n) {
         <p class="note">
-          {{ n === 1 ? '1 task' : n + ' tasks' }} could not be graded, so the score leaves that out.
+          {{ n === 1 ? '1 check' : n + ' checks' }} could not be graded, so the score leaves that
+          out.
         </p>
       }
       @for (n of notes(); track n) {
         <p class="note">{{ n }}</p>
+      }
+      @if (missed(); as both) {
+        <div class="pair misses">
+          @for (half of both; track half.label) {
+            <div>
+              <p class="half">{{ half.label }}: {{ half.items.length || 'nothing' }}</p>
+              <ul>
+                @for (m of half.items; track $index) {
+                  <li>
+                    Task {{ m.task }}: {{ m.check }}
+                    @if (m.why) {
+                      <p class="missed">{{ m.why }}</p>
+                    }
+                  </li>
+                }
+              </ul>
+            </div>
+          }
+        </div>
       }
       <details>
         <summary>Both answers to every task</summary>
@@ -41,12 +61,9 @@ import { headline, notes } from './trial-words';
               <div class="pair">
                 @for (half of halves(t); track half.label) {
                   <div>
-                    <p class="half">
-                      {{ half.label }}:
-                      <span [attr.data-tone]="half.tone">{{ half.word }}</span>
-                    </p>
-                    @if (half.missed) {
-                      <p class="missed">{{ half.missed }}</p>
+                    <p class="half">{{ half.label }}: {{ half.tally }}</p>
+                    @if (half.error || half.missed; as why) {
+                      <p class="missed">{{ why }}</p>
                     }
                     <pre tabindex="0">{{ half.answer || 'No answer' }}</pre>
                   </div>
@@ -77,7 +94,15 @@ export class TrialRunView {
   protected readonly notes = computed(() => notes(this.run(), this.versions(), this.tasks()));
   protected readonly ungraded = computed(() => {
     const result = this.run().result;
-    return result && !result.unfair ? result.tasks.filter((t) => t.ungraded).length : 0;
+    return result ? leftOut(result) : 0;
+  });
+  protected readonly missed = computed(() => {
+    const result = this.run().result;
+    if (!result?.per || result.unfair) return null;
+    return [
+      { label: 'Missed with the skill', items: misses(result, 'with') },
+      { label: 'Missed without it', items: misses(result, 'without') },
+    ];
   });
   protected readonly cost = dollars;
 
@@ -85,10 +110,6 @@ export class TrialRunView {
     return [
       { label: 'With the skill', ...t.with },
       { label: 'Without it', ...t.without },
-    ].map((h) => ({
-      ...h,
-      word: h.passed === null ? 'not graded' : h.passed ? 'passed' : 'failed',
-      tone: h.passed === null ? 'plain' : h.passed ? 'good' : 'bad',
-    }));
+    ].map((h) => ({ ...h, tally: tally(h) }));
   }
 }

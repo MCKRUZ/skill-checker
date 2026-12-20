@@ -22,11 +22,21 @@ export interface TestTasks {
   readonly written_at: string;
 }
 
+/** The judge's mark for one check: null when it gave none, or marked it both ways. */
+export interface CheckMark {
+  readonly met: boolean | null;
+  readonly why: string;
+}
+
 export interface TaskAnswer {
-  /** null when the answer could not be graded. */
-  readonly passed: boolean | null;
   readonly answer: string;
-  readonly missed: string;
+  /** One for each check, in order. */
+  readonly marks?: readonly CheckMark[];
+  /** Why none of it could be graded, or ''. */
+  readonly error?: string;
+  /** Instead of marks, on a run scored by whole tasks. */
+  readonly passed?: boolean | null;
+  readonly missed?: string;
 }
 
 export interface TaskResult {
@@ -36,10 +46,11 @@ export interface TaskResult {
   readonly checks: readonly string[];
   readonly with: TaskAnswer;
   readonly without: TaskAnswer;
-  readonly ungraded: boolean;
 }
 
 export interface TrialResult {
+  /** Missing on a run scored by whole tasks, the older way. */
+  readonly per?: 'check';
   readonly with: number;
   readonly without: number;
   readonly of: number;

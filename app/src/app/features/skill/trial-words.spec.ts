@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { Check, Version } from '../../core/models';
 import { BoxStatus, TestTasks, TrialResult, TrialRun } from '../../core/trial-models';
-import { cannotTest, cannotWrite, headline, notes, passedCheck } from './trial-words';
+import {
+  cannotTest,
+  cannotWrite,
+  headline,
+  leftOut,
+  misses,
+  notes,
+  passedCheck,
+  tally,
+} from './trial-words';
 
 const READY: BoxStatus = { ready: true, why: '', can_build: false };
 const TASKS: TestTasks = {
@@ -17,9 +26,10 @@ function version(checks: Partial<Check>[] = [{ status: 'done', verdict: 'PASS' }
 
 function result(over: Partial<TrialResult> = {}): TrialResult {
   return {
-    with: 8,
-    without: 5,
-    of: 10,
+    per: 'check',
+    with: 38,
+    without: 25,
+    of: 40,
     reading: 'better',
     tasks: [],
     cost_usd: 1,
@@ -79,11 +89,58 @@ describe('cannotTest', () => {
 describe('headline', () => {
   it('says both scores, and calls a small gap no clear difference instead of a win', () => {
     expect(headline(result()).title).toBe('The skill helped');
-    expect(headline(result()).score).toBe('8 of 10 with the skill, 5 of 10 without');
-    expect(headline(result({ with: 6, reading: 'unclear' })).title).toBe('No clear difference');
+    expect(headline(result()).score).toBe('38 of 40 checks met with the skill, 25 of 40 without');
+    expect(headline(result({ with: 26, reading: 'unclear' })).title).toBe('No clear difference');
     expect(headline(result({ with: 3, reading: 'worse' })).title).toBe(
       'The skill made things worse',
     );
+  });
+
+  it('draws no conclusion from a run scored by whole tasks, and says why', () => {
+    const old = result({ per: undefined, with: 6, without: 8, of: 10, reading: 'worse' });
+    expect(headline(old)).toEqual({
+      title: 'Scored the older way',
+      tone: 'plain',
+      score: '6 of 10 tasks passed with the skill, 8 of 10 without',
+    });
+    expect(notes(run({ result: old }), [version()], TASKS)[0]).toContain('failed a whole task');
+  });
+});
+
+describe('the marks behind a score', () => {
+  const met = { met: true, why: '' };
+  const missed = { met: false, why: 'It made up a date' };
+  const none = { met: null, why: '' };
+  const task = {
+    id: 't01',
+    prompt: 'Fix this memo',
+    should_use: true,
+    checks: ['The answer leads with the ask', 'The answer makes nothing up'],
+    with: { answer: 'a', error: '', marks: [met, missed] },
+    without: { answer: 'b', error: '', marks: [met, none] },
+  };
+
+  it('lists every miss with its task, its check and the reason', () => {
+    const r = result({ tasks: [task], with: 1, without: 1, of: 1 });
+    expect(misses(r, 'with')).toEqual([
+      { task: 1, check: 'The answer makes nothing up', why: 'It made up a date' },
+    ]);
+    expect(misses(r, 'without')).toEqual([]);
+    expect(leftOut(r)).toBe(1);
+  });
+
+  it('never calls an unmarked check a miss', () => {
+    expect(tally(task.with)).toBe('1 of 2 checks met');
+    expect(tally(task.without)).toBe('1 of 1 checks met');
+    expect(tally({ answer: '', error: 'x', marks: [none, none] })).toBe('not graded');
+  });
+
+  it('still opens a run scored the older way, whose answers have no marks', () => {
+    const before = { answer: 'a', passed: false, missed: 'x' };
+    const r = result({ per: undefined, tasks: [{ ...task, with: before, without: before }] });
+    expect(misses(r, 'with')).toEqual([]);
+    expect(tally(before)).toBe('failed');
+    expect(leftOut(r)).toBe(0);
   });
 });
 

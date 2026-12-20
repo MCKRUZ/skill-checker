@@ -29,6 +29,7 @@ const RUN: TrialRun = {
   started_at: '2026-12-18T11:00:00-05:00',
   finished_at: '2026-12-18T11:05:00-05:00',
   result: {
+    per: 'check',
     with: 2,
     without: 0,
     of: 2,
@@ -43,9 +44,12 @@ const RUN: TrialRun = {
         prompt: TASK.prompt,
         should_use: true,
         checks: TASK.checks,
-        ungraded: false,
-        with: { passed: true, answer: 'Decide today.', missed: '' },
-        without: { passed: false, answer: 'A long memo', missed: 'Buried the decision' },
+        with: { answer: 'Decide today.', error: '', marks: [{ met: true, why: '' }] },
+        without: {
+          answer: 'A long memo',
+          error: '',
+          marks: [{ met: false, why: 'Buried the decision' }],
+        },
       },
     ],
   },
@@ -192,8 +196,12 @@ describe('TrialsTab', () => {
 
   it('shows both scores and what the answer without the skill missed', async () => {
     const { el } = await setup({ trials: { tasks: TASKS, runs: [RUN] } });
-    expect(el.textContent).toContain('2 of 2 with the skill, 0 of 2 without');
-    expect(el.textContent).toContain('Buried the decision');
+    expect(el.textContent).toContain('2 of 2 checks met with the skill, 0 of 2 without');
+    const misses = el.querySelector('.misses')!;
+    expect(misses.closest('details')).toBeNull();
+    expect(misses.textContent).toContain('Missed with the skill: nothing');
+    expect(misses.textContent).toContain('Task 1: Starts with the decision');
+    expect(misses.textContent).toContain('Buried the decision');
   });
 
   it('keeps an earlier score in view when a later run fails', async () => {
@@ -206,7 +214,7 @@ describe('TrialsTab', () => {
     };
     const { el } = await setup({ trials: { tasks: TASKS, runs: [failed, RUN] } });
     expect(el.textContent).toContain('Hit the limit');
-    expect(el.textContent).toContain('2 of 2 with the skill');
+    expect(el.textContent).toContain('2 of 2 checks met with the skill');
   });
 
   it('says what SkillOpt did, even when it changed nothing', async () => {
