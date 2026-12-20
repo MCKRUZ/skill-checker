@@ -1,17 +1,20 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { CheckReport, Finding, FindingRef, SEVERITIES, Severity, ToolRun } from '../../core/models';
 import { FindingMark } from './finding-mark';
+import { SecondLook } from './second-look';
 
 interface Row extends Finding {
   readonly display: string;
   readonly key: string;
   readonly ref: FindingRef;
+  /** Read and found harmless, by the owner or the second look. */
+  readonly settled: boolean;
 }
 
 /** Every finding from every tool, filterable. Skill text is shown through interpolation only (escaped). */
 @Component({
   selector: 'sc-findings-table',
-  imports: [FindingMark],
+  imports: [FindingMark, SecondLook],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="filters">
@@ -55,7 +58,7 @@ interface Row extends Finding {
           @for (f of rows(); track f.key) {
             <tr
               class="click"
-              [class.checked]="!!f.checked"
+              [class.checked]="f.settled"
               (click)="open.set(open() === f.key ? '' : f.key)"
               [attr.aria-expanded]="open() === f.key"
             >
@@ -66,6 +69,8 @@ interface Row extends Finding {
                 {{ f.title }}
                 @if (f.checked) {
                   <span class="tag">checked</span>
+                } @else if (f.look?.cleared) {
+                  <span class="tag">false alarm</span>
                 }
                 @if (open() === f.key) {
                   <div class="more">
@@ -81,7 +86,14 @@ interface Row extends Finding {
                     @if (f.rule) {
                       <p class="faint mono">{{ f.rule }}</p>
                     }
-                    @if (f.severity !== 'info') {
+                    <sc-second-look
+                      [checkId]="checkId()"
+                      [finding]="f"
+                      [ref]="f.ref"
+                      (changed)="changed.emit($event)"
+                      (click)="$event.stopPropagation()"
+                    />
+                    @if (f.severity !== 'info' && !f.look?.cleared) {
                       <sc-finding-mark
                         [checkId]="checkId()"
                         [finding]="f"
@@ -197,6 +209,7 @@ export class FindingsTable {
         display: r.display,
         key: `${r.tool}-${i}`,
         ref: { tool: r.tool, index: i },
+        settled: !!f.checked || !!f.look?.cleared,
       })),
     ),
   );
@@ -211,7 +224,7 @@ export class FindingsTable {
     const one = this.all().find((f) => f.key === this.open());
     if (!one?.rule) return [];
     return this.all()
-      .filter((f) => f.key !== one.key && !f.checked && f.tool === one.tool)
+      .filter((f) => f.key !== one.key && !f.settled && f.tool === one.tool)
       .filter((f) => f.rule === one.rule && f.severity === one.severity)
       .map((f) => ({ ref: f.ref, where: `${f.file}${f.line ? ':' + f.line : ''}` }));
   });
@@ -224,7 +237,7 @@ export class FindingsTable {
       .filter(
         (f) => !q || `${f.title} ${f.message} ${f.file} ${f.display}`.toLowerCase().includes(q),
       )
-      .sort((a, b) => +!!a.checked - +!!b.checked || rank(a.severity) - rank(b.severity));
+      .sort((a, b) => +a.settled - +b.settled || rank(a.severity) - rank(b.severity));
   });
 
   protected toggle(s: Severity): void {

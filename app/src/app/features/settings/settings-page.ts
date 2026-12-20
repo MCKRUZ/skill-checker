@@ -5,7 +5,7 @@ import { Notifier } from '../../core/notifier';
 import { BoxStatusView } from '../../shared/box-status';
 
 interface Toggle {
-  readonly key: 'llm' | 'live' | 'upload' | 'auto_improve' | 'auto_install';
+  readonly key: 'llm' | 'live' | 'upload' | 'second_look_auto' | 'auto_improve' | 'auto_install';
   readonly title: string;
   readonly detail: string;
   readonly cost: string;
@@ -18,6 +18,13 @@ const TOGGLES: readonly Toggle[] = [
     detail:
       'Adds the trigger-routing test, SkillScan predict, SkillSpector LLM review and SkillEvaluator dedup, and a one-line summary of each MCP server you test.',
     cost: 'Sends skill text, and a tested MCP server’s tool list, to a model (your Claude Code sign-in when available). Costs tokens.',
+  },
+  {
+    key: 'second_look_auto',
+    title: 'Clear false alarms automatically',
+    detail:
+      'Claude reads the code behind each security warning on a skill that would not pass. With this on, a warning it proves to be a false alarm stops counting, but only on skills you surely made. On any other skill it only suggests.',
+    cost: 'Needs LLM analysis. You can undo any of them in the report, and the verdict without them always shows.',
   },
   {
     key: 'live',

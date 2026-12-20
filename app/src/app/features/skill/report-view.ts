@@ -5,6 +5,7 @@ import { ScoreMeter } from '../../shared/score-meter';
 import { VerdictBadge } from '../../shared/verdict-badge';
 import { CostPanel } from './cost-panel';
 import { FindingsTable } from './findings-table';
+import { LookPanel } from './look-panel';
 import { ToolsTable } from './tools-table';
 
 const CATEGORY: Record<string, string> = {
@@ -34,7 +35,7 @@ const CATEGORY: Record<string, string> = {
  * every finding. */
 @Component({
   selector: 'sc-report-view',
-  imports: [VerdictBadge, ScoreMeter, CostPanel, ToolsTable, FindingsTable, AgoPipe],
+  imports: [VerdictBadge, ScoreMeter, CostPanel, LookPanel, ToolsTable, FindingsTable, AgoPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './report-view.html',
   styleUrl: './report-view.scss',
@@ -56,6 +57,11 @@ export class ReportView {
   protected readonly errored = computed(
     () => this.result().runs.filter((r) => r.status === 'error').length,
   );
+  /** Warnings that don't count because someone read them: the owner, or the second look. */
+  protected readonly cleared = computed(() => {
+    const s = this.result().scores;
+    return (s.checked_findings ?? 0) + (s.looked_findings ?? 0);
+  });
   protected readonly clusters = computed(() => this.result().scores.clusters ?? []);
   protected readonly names = computed(() =>
     Object.fromEntries(this.result().runs.map((r) => [r.tool, r.display])),

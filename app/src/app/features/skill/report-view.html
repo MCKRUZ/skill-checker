@@ -22,10 +22,8 @@
           <li>{{ reason }}</li>
         }
       </ul>
-      @if (r.scores.checked_findings && r.scores.verdict_without_marks !== r.verdict) {
-        <p class="muted">
-          Without what you marked, this would be {{ r.scores.verdict_without_marks }}.
-        </p>
+      @if (cleared() && r.scores.verdict_without_marks !== r.verdict) {
+        <p class="muted">Counting those too, this would be {{ r.scores.verdict_without_marks }}.</p>
       }
       @if (r.verdict === 'BLOCK' || r.verdict === 'REVIEW') {
         <p class="muted">
@@ -50,6 +48,8 @@
   <div class="card"><sc-score label="Reputation" [value]="r.scores.reputation" /></div>
   <div class="card"><sc-score label="Live evaluation" [value]="r.scores.live" /></div>
 </section>
+
+<sc-look-panel [result]="r" [checkId]="check().id" (changed)="changed.emit($event)" />
 
 <sc-cost-panel [runs]="r.runs" />
 

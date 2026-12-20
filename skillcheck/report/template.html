@@ -396,7 +396,9 @@ function findingsCard(res) {
           ? el("details", {}, el("summary", {class: "ev", style: "display:list-item", text: f.evidence.split("\n")[0].slice(0, 160) + " …"}), el("div", {class: "ev", text: f.evidence}))
           : el("div", {class: "ev", text: f.evidence})) : null,
         f.remediation ? el("div", {style: "font-size:12px;margin-top:4px"}, el("span", {class: "muted", text: "Fix: "}), f.remediation) : null,
-        f.checked ? el("div", {style: "font-size:12px;margin-top:4px"}, el("strong", {text: "Checked, not counted: "}), f.checked) : null];
+        f.checked ? el("div", {style: "font-size:12px;margin-top:4px"}, el("strong", {text: "Checked, not counted: "}), f.checked) : null,
+        f.look && f.look.answer && !f.checked ? el("div", {style: "font-size:12px;margin-top:4px"},
+          el("strong", {text: f.look.cleared ? "Second look, not counted: " : "Second look, still counted: "}), f.look.why) : null];
       t.append(el("tr", {},
         el("td", {}, sevBadge(f.severity)),
         el("td", {style: "max-width:560px"}, el("div", {style: "font-weight:500", text: f.title}), detail),

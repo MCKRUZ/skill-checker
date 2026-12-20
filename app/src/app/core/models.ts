@@ -21,6 +21,7 @@ export interface Scores {
   readonly category_matrix?: Readonly<Record<string, Readonly<Record<string, Severity>>>>;
   readonly total_findings?: number;
   readonly checked_findings?: number;
+  readonly looked_findings?: number;
   /** The verdict if none of the owner's marks counted. */
   readonly verdict_without_marks?: Verdict;
 }
@@ -289,6 +290,21 @@ export interface InstallPreview {
   } | null;
 }
 
+export type LookAnswer = 'false_alarm' | 'expected' | 'problem' | 'unsure';
+
+/** What the second look said about a finding. Empty when it wasn't asked. */
+export interface Look {
+  readonly answer?: LookAnswer;
+  readonly why?: string;
+  readonly quote?: string;
+  readonly line?: number | null;
+  /** It counts toward nothing. */
+  readonly cleared?: boolean;
+  /** Who or what kept a false alarm counting: the owner, a safety rule, no proof of who made the skill, the setting. */
+  readonly held_by?: '' | 'you' | 'guard' | 'owner' | 'off';
+  readonly held?: string;
+}
+
 export interface Finding {
   readonly tool: string;
   readonly severity: Severity;
@@ -302,6 +318,7 @@ export interface Finding {
   readonly remediation: string;
   /** Why the owner marked it as not a problem; it then counts toward nothing. Absent in older reports. */
   readonly checked?: string;
+  readonly look?: Look;
 }
 
 /** Which finding of a report, by checker and place in its list. */
@@ -341,6 +358,12 @@ export interface SkillResult {
   readonly scores: Scores;
   readonly verdict: Verdict;
   readonly verdict_reasons: readonly string[];
+  /** How the second look went; empty when nothing needed one. Absent in older reports. */
+  readonly second_look?: {
+    readonly status?: 'done' | 'failed' | 'off';
+    readonly note?: string;
+    readonly cost_usd?: number | null;
+  };
 }
 
 export interface Report {
@@ -406,6 +429,7 @@ export interface Settings {
   readonly skip: readonly string[];
   readonly install_root: string;
   readonly auto_improve: boolean;
+  readonly second_look_auto: boolean;
   readonly auto_install: boolean;
   readonly max_improve_attempts: number;
   readonly maker: string;
