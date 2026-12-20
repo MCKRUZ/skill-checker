@@ -22,6 +22,18 @@
           <li>{{ reason }}</li>
         }
       </ul>
+      @if (r.scores.checked_findings && r.scores.verdict_without_marks !== r.verdict) {
+        <p class="muted">
+          Without what you marked, this would be {{ r.scores.verdict_without_marks }}.
+        </p>
+      }
+      @if (r.verdict === 'BLOCK' || r.verdict === 'REVIEW') {
+        <p class="muted">
+          To see what caused this, open the critical and high warnings under All findings. Each
+          shows the exact lines. If you've read one and it's harmless, mark it there and the verdict
+          stops counting it.
+        </p>
+      }
     } @else {
       <p class="muted">
         No scanner found a known problem. A pass is not a guarantee: read the scripts of anything
@@ -136,5 +148,5 @@
     {{ r.scores.total_findings ?? 0 }} in total. Informational findings are hidden until you turn
     them on.
   </p>
-  <sc-findings-table [runs]="r.runs" />
+  <sc-findings-table [runs]="r.runs" [checkId]="check().id" (changed)="changed.emit($event)" />
 </section>

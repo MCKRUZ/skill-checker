@@ -123,7 +123,11 @@
         @if (progress(); as p) {
           <sc-check-progress [progress]="p" />
         } @else if (report(); as rep) {
-          <sc-report-view [result]="rep.report.results[0]" [check]="rep.check" />
+          <sc-report-view
+            [result]="rep.report.results[0]"
+            [check]="rep.check"
+            (changed)="report.set($event)"
+          />
         } @else if (!lastCheck()) {
           <div class="card empty">
             <p>Version {{ version()?.number }} hasn't been checked yet.</p>

@@ -108,6 +108,7 @@ class Finding:
     line: int | None = None
     evidence: str = ""
     remediation: str = ""
+    checked: str = ""    # why the owner marked this as not a problem; a checked finding counts toward nothing
 
     def __post_init__(self) -> None:
         self.severity = norm_severity(self.severity)
@@ -134,11 +135,15 @@ class ToolRun:
 
     @property
     def flagged(self) -> bool:
-        return any(SEVERITY_RANK[f.severity] <= SEVERITY_RANK["high"] for f in self.findings)
+        return any(SEVERITY_RANK[f.severity] <= SEVERITY_RANK["high"] for f in self.open_findings)
+
+    @property
+    def open_findings(self) -> list[Finding]:
+        return [f for f in self.findings if not f.checked]
 
     def counts(self) -> dict[str, int]:
         c = {s: 0 for s in SEVERITIES}
-        for f in self.findings:
+        for f in self.open_findings:
             c[f.severity] += 1
         return c
 
@@ -174,6 +179,16 @@ class Report:
     compare: dict[str, Any] = field(default_factory=dict)
     environment: dict[str, Any] = field(default_factory=dict)
     tools: list[dict[str, Any]] = field(default_factory=list)
+
+
+def skill_result(data: dict) -> SkillResult:
+    """A result read back from a saved report, ready to score again."""
+    def known(kind: type, values: dict) -> dict:
+        return {f.name: values[f.name] for f in dataclasses.fields(kind) if f.name in values}
+
+    runs = [ToolRun(**{**known(ToolRun, r), "findings": [Finding(**known(Finding, f)) for f in r.get("findings", [])]})
+            for r in data["runs"]]
+    return SkillResult(**{**known(SkillResult, data), "skill": Skill(**known(Skill, data["skill"])), "runs": runs})
 
 
 def to_dict(obj: Any) -> Any:

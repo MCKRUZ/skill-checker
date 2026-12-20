@@ -119,6 +119,7 @@ def run_check(targets: list[str], ctx: Context, mode: str | None = None, refresh
 
     for key, res in results.items():
         res.runs.sort(key=lambda r: order.get(r.tool, 999))
+        ctx.before_score(res)
         score(res)
         emit("check.skill_scored", {"skill": key, "verdict": res.verdict, "scores": res.scores,
                                     "reasons": res.verdict_reasons})

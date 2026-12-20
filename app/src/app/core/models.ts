@@ -18,6 +18,9 @@ export interface Scores {
   readonly clusters?: readonly Cluster[];
   readonly category_matrix?: Readonly<Record<string, Readonly<Record<string, Severity>>>>;
   readonly total_findings?: number;
+  readonly checked_findings?: number;
+  /** The verdict if none of the owner's marks counted. */
+  readonly verdict_without_marks?: Verdict;
 }
 
 export interface Cluster {
@@ -295,6 +298,19 @@ export interface Finding {
   readonly line: number | null;
   readonly evidence: string;
   readonly remediation: string;
+  /** Why the owner marked it as not a problem; it then counts toward nothing. Absent in older reports. */
+  readonly checked?: string;
+}
+
+/** Which finding of a report, by checker and place in its list. */
+export interface FindingRef {
+  readonly tool: string;
+  readonly index: number;
+}
+
+export interface CheckReport {
+  readonly check: Check;
+  readonly report: Report;
 }
 
 export interface ToolRun {

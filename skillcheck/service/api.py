@@ -45,6 +45,7 @@ from .usage import Usage
 from .workspace import Workspace, app_home
 
 MAX_FILE_BYTES = 512_000
+MAX_REASON_CHARS = 500
 
 
 def need(params: dict, key: str, kind: type = str) -> Any:
@@ -192,6 +193,8 @@ class Service:
             "usage.summary": lambda p: self.usage.summary(self._skill_rows()),
             "checks.start": self.checks_start,
             "checks.report": lambda p: self.checks.report(need(p, "check_id")),
+            "marks.add": lambda p: self._mark(p, need(p, "reason").strip()),
+            "marks.remove": lambda p: self._mark(p, None),
             "makers.list": lambda p: self.improver.list_makers(),
             "recipes.list": lambda p: self.recipes.list(),
             "recipes.save": lambda p: self.recipes.save(need(p, "text")),
@@ -215,6 +218,16 @@ class Service:
         examples = Path(__file__).resolve().parents[2] / "examples" / "library"
         return {"version": __version__, "home": str(self.home), "pid": os.getpid(),
                 "examples": str(examples) if examples.is_dir() else ""}
+
+    def _mark(self, p: dict, reason: str | None) -> dict:
+        check_id, refs = need(p, "check_id"), need(p, "findings", list)
+        if reason is not None and len(reason) > MAX_REASON_CHARS:
+            raise ApiError(f"Keep the reason under {MAX_REASON_CHARS} characters")
+        skill_id = self.workspace.version(self.checks.get(check_id)["version_id"])["skill_id"]
+        self._free(skill_id)
+        out = self.checks.mark(check_id, refs, reason)
+        self.channel.event("skill.changed", {"skill_id": skill_id})
+        return out
 
     def tools_list(self, _p: dict) -> list[dict]:
         s = self.settings.all()

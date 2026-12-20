@@ -11,7 +11,7 @@ import {
 import { Router, RouterLink } from '@angular/router';
 import { ActivityStore } from '../../core/activity.store';
 import { Engine } from '../../core/engine';
-import { Check, InstallPreview, Report, SkillDetail, Version } from '../../core/models';
+import { CheckReport, InstallPreview, SkillDetail, Version } from '../../core/models';
 import { Notifier } from '../../core/notifier';
 import { SkillsStore } from '../../core/skills.store';
 import { AgoPipe, OutcomePipe, StagePipe, originLabel } from '../../shared/format';
@@ -70,7 +70,7 @@ export class SkillPage {
   protected readonly tab = signal<Tab>('report');
   /** The version whose changes (against its parent) are open in the Versions tab. */
   protected readonly compareId = signal<string>('');
-  protected readonly report = signal<{ check: Check; report: Report } | null>(null);
+  protected readonly report = signal<CheckReport | null>(null);
   protected readonly missing = signal(false);
   /** The install offer the user opened; shown only while its version is the one on screen. */
   protected readonly openedPlan = signal<InstallPreview | null>(null);

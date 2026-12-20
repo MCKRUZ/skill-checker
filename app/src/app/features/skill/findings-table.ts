@@ -1,14 +1,17 @@
-import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
-import { Finding, SEVERITIES, Severity, ToolRun } from '../../core/models';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { CheckReport, Finding, FindingRef, SEVERITIES, Severity, ToolRun } from '../../core/models';
+import { FindingMark } from './finding-mark';
 
 interface Row extends Finding {
   readonly display: string;
   readonly key: string;
+  readonly ref: FindingRef;
 }
 
 /** Every finding from every tool, filterable. Skill text is shown through interpolation only (escaped). */
 @Component({
   selector: 'sc-findings-table',
+  imports: [FindingMark],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="filters">
@@ -52,6 +55,7 @@ interface Row extends Finding {
           @for (f of rows(); track f.key) {
             <tr
               class="click"
+              [class.checked]="!!f.checked"
               (click)="open.set(open() === f.key ? '' : f.key)"
               [attr.aria-expanded]="open() === f.key"
             >
@@ -60,6 +64,9 @@ interface Row extends Finding {
               </td>
               <td>
                 {{ f.title }}
+                @if (f.checked) {
+                  <span class="tag">checked</span>
+                }
                 @if (open() === f.key) {
                   <div class="more">
                     @if (f.message && f.message !== f.title) {
@@ -73,6 +80,16 @@ interface Row extends Finding {
                     }
                     @if (f.rule) {
                       <p class="faint mono">{{ f.rule }}</p>
+                    }
+                    @if (f.severity !== 'info') {
+                      <sc-finding-mark
+                        [checkId]="checkId()"
+                        [finding]="f"
+                        [ref]="f.ref"
+                        [alike]="alike()"
+                        (changed)="changed.emit($event)"
+                        (click)="$event.stopPropagation()"
+                      />
                     }
                   </div>
                 }
@@ -129,6 +146,17 @@ interface Row extends Finding {
       border-radius: 2px;
       display: inline-block;
     }
+    tr.checked {
+      opacity: 0.65;
+    }
+    .tag {
+      margin-left: 6px;
+      padding: 1px 7px;
+      border-radius: 4px;
+      font-size: 11.5px;
+      background: var(--hover);
+      color: var(--ink-2);
+    }
     .nowrap {
       white-space: nowrap;
     }
@@ -154,6 +182,8 @@ interface Row extends Finding {
 })
 export class FindingsTable {
   readonly runs = input.required<readonly ToolRun[]>();
+  readonly checkId = input.required<string>();
+  readonly changed = output<CheckReport>();
   protected readonly severities = SEVERITIES;
   protected readonly query = signal('');
   protected readonly tool = signal('');
@@ -162,7 +192,12 @@ export class FindingsTable {
 
   protected readonly all = computed<readonly Row[]>(() =>
     this.runs().flatMap((r) =>
-      r.findings.map((f, i) => ({ ...f, display: r.display, key: `${r.tool}-${i}` })),
+      r.findings.map((f, i) => ({
+        ...f,
+        display: r.display,
+        key: `${r.tool}-${i}`,
+        ref: { tool: r.tool, index: i },
+      })),
     ),
   );
   protected readonly tools = computed(() => this.runs().filter((r) => r.findings.length));
@@ -170,6 +205,15 @@ export class FindingsTable {
     const c: Record<string, number> = Object.fromEntries(SEVERITIES.map((s) => [s, 0]));
     this.all().forEach((f) => (c[f.severity] += 1));
     return c;
+  });
+  /** The open finding's twins elsewhere in the skill: one reading often settles them all. */
+  protected readonly alike = computed(() => {
+    const one = this.all().find((f) => f.key === this.open());
+    if (!one?.rule) return [];
+    return this.all()
+      .filter((f) => f.key !== one.key && !f.checked && f.tool === one.tool)
+      .filter((f) => f.rule === one.rule && f.severity === one.severity)
+      .map((f) => ({ ref: f.ref, where: `${f.file}${f.line ? ':' + f.line : ''}` }));
   });
   protected readonly rows = computed(() => {
     const q = this.query().trim().toLowerCase();
@@ -180,7 +224,7 @@ export class FindingsTable {
       .filter(
         (f) => !q || `${f.title} ${f.message} ${f.file} ${f.display}`.toLowerCase().includes(q),
       )
-      .sort((a, b) => rank(a.severity) - rank(b.severity));
+      .sort((a, b) => +!!a.checked - +!!b.checked || rank(a.severity) - rank(b.severity));
   });
 
   protected toggle(s: Severity): void {

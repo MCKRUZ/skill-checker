@@ -2,20 +2,23 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 from pathlib import Path
 
 from ..adapters import Context
 from ..ai_keys import anthropic_key, openrouter_key
 from ..engine import run_check
-from ..models import to_dict
+from ..models import Finding, SkillResult, skill_result, to_dict
 from ..recipes import recipe_adapters
 from ..report.html import write_html
+from ..scoring import score
 from .jobs import Job
+from .marks import Marks
 from .protocol import ApiError
 from .settings import Settings
 from .store import Store, new_id, now
-from .workspace import Workspace
+from .workspace import Workspace, digest
 
 # Where a skill sits in the workflow after a check, by verdict.
 # A check run with `only` (trying one checker) is partial: it keeps its report but never decides a skill's verdict.
@@ -50,6 +53,14 @@ def _tracking_emit(job: Job, check_id: str):
     return emit
 
 
+def _save_report(out: Path, data: dict) -> None:
+    text = json.dumps(data, indent=1, default=str)
+    fresh = out / "report.json.new"
+    fresh.write_text(text, encoding="utf-8")
+    os.replace(fresh, out / "report.json")       # a report being read is never half written
+    write_html(json.loads(text), out / "report.html")
+
+
 class Checks:
     def __init__(self, store: Store, workspace: Workspace, settings: Settings, home: Path) -> None:
         self.store = store
@@ -57,6 +68,8 @@ class Checks:
         self.settings = settings
         self.reports = home / "reports"
         self.recipes_dir = home / "recipes"
+        self.marks = Marks(store)
+        self._marking = threading.Lock()
         self._slots = threading.BoundedSemaphore(MAX_PARALLEL_CHECKS)
 
     def run(self, job: Job, version_id: str, overrides: dict | None = None) -> dict:
@@ -96,9 +109,10 @@ class Checks:
                       timeout=opts["timeout"], only=set(opts["only"]), skip=set(opts["skip"]))
         ctx.cancel = job.cancel
         ctx.extra_adapters = recipe_adapters(self.recipes_dir)
-        path = str(self.workspace.version_dir(version))
+        folder = self.workspace.version_dir(version)
+        ctx.before_score = lambda result: self.marks.apply(version["skill_id"], folder, result)
         try:
-            report = run_check([path], ctx, mode="single", workers=opts["workers"],
+            report = run_check([str(folder)], ctx, mode="single", workers=opts["workers"],
                                emit=_tracking_emit(job, check_id))
         except Exception:
             self.store.update("checks", check_id, {"status": "error", "finished_at": now()})
@@ -106,8 +120,7 @@ class Checks:
             raise
         job.progress.pop("check", None)      # this check is over even if the job (a workflow) goes on
         data = to_dict(report)
-        (out / "report.json").write_text(json.dumps(data, indent=1, default=str), encoding="utf-8")
-        write_html(json.loads(json.dumps(data, default=str)), out / "report.html")
+        _save_report(out, data)
         result = report.results[0]
         status = "cancelled" if job.cancelled() else "done"
         row = self.store.update("checks", check_id, {"status": status, "verdict": result.verdict,
@@ -126,6 +139,45 @@ class Checks:
         data = json.loads(path.read_text(encoding="utf-8"))
         return {"check": row, "report": data}
 
+    # ------------------------------------------------------------------ "checked, not a problem"
+    def mark(self, check_id: str, refs: list, reason: str | None) -> dict:
+        """Mark findings of this check as not a problem, or with no reason, count them again. Saved reports of the
+        skill are scored again at once, without running any checker. Returns this check's report."""
+        with self._marking:
+            row = self.get(check_id)
+            version = self.workspace.version(row["version_id"])
+            folder = self.workspace.version_dir(version)
+            if not folder.is_dir() or digest(folder) != version["digest"]:
+                raise ApiError("This version's files changed after it was checked. Check it again first.")
+            findings = _pick(skill_result(self.report(check_id)["report"]["results"][0]), refs)
+            if reason is None:
+                self.marks.remove(version["skill_id"], folder, findings)
+            else:
+                self.marks.add(version["skill_id"], folder, findings, reason)
+            self._score_again(version["skill_id"])
+            return self.report(check_id)
+
+    def _score_again(self, skill_id: str) -> None:
+        for row in self.store.all("SELECT c.*, v.path FROM checks c JOIN versions v ON v.id = c.version_id "
+                                  "WHERE v.skill_id = ? AND c.status = 'done'", skill_id):
+            out, folder = Path(row["report_dir"]), Path(row["path"])
+            if not folder.is_dir() or not (out / "report.json").is_file():
+                continue
+            data = json.loads((out / "report.json").read_text(encoding="utf-8"))
+            result = skill_result(data["results"][0])
+            if not self.marks.apply(skill_id, folder, result):
+                continue
+            score(result)
+            _save_report(out, {**data, "results": [to_dict(result)]})
+            self.store.update("checks", row["id"], {"verdict": result.verdict, "scores": result.scores,
+                                                    "reasons": result.verdict_reasons})
+        latest = self.store.one("SELECT c.verdict FROM checks c JOIN versions v ON v.id = c.version_id "
+                                f"WHERE v.skill_id = ? AND c.status = 'done' AND {FULL_CHECK} "
+                                "ORDER BY c.started_at DESC, c.rowid DESC LIMIT 1", skill_id)
+        if latest and self.workspace.skill(skill_id)["stage"] in STAGE_FOR_VERDICT.values():
+            self.store.update("skills", skill_id, {"stage": STAGE_FOR_VERDICT.get(latest["verdict"], "needs_review"),
+                                                   "updated_at": now()})
+
     def get(self, check_id: str) -> dict:
         row = self.store.one("SELECT * FROM checks WHERE id = ?", check_id)
         if not row:
@@ -139,3 +191,18 @@ class Checks:
         """The finished full check that decides this version's verdict (partial checks never do)."""
         return self.store.one(f"SELECT * FROM checks WHERE version_id = ? AND status = 'done' AND {FULL_CHECK} "
                               "ORDER BY started_at DESC LIMIT 1", version_id)
+
+
+def _pick(result: SkillResult, refs: list) -> list[Finding]:
+    """The findings the app points at, by checker and place in its list. Their text comes from our own report."""
+    runs = {run.tool: run for run in result.runs}
+    picked = []
+    for ref in refs:
+        run = runs.get(ref.get("tool")) if isinstance(ref, dict) and isinstance(ref.get("tool"), str) else None
+        index = ref.get("index") if run else None
+        if not run or type(index) is not int or not 0 <= index < len(run.findings):
+            raise ApiError("That finding isn't in this report")
+        picked.append(run.findings[index])
+    if not picked:
+        raise ApiError("Choose at least one finding")
+    return picked

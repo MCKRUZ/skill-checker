@@ -5,12 +5,14 @@ Design rules:
   clustered, so one issue reported by four scanners costs points once - but counts as *confirmed*.
 * The verdict leans on agreement between independent engines, because single scanners have
   both false positives and false negatives.
+* A finding its owner checked and marked as not a problem stays in the report but counts toward nothing.
 """
 from __future__ import annotations
 
 from collections import defaultdict
+from dataclasses import replace
 
-from .models import SEVERITY_RANK, SkillResult
+from .models import SEVERITY_RANK, SkillResult, ToolRun
 
 SECURITY_CATS = {"prompt_injection", "hidden_behavior", "exfiltration", "credential_access", "code_execution",
                  "remote_payload", "obfuscation", "secrets", "supply_chain", "privilege", "network"}
@@ -26,7 +28,7 @@ def cluster_security(result: SkillResult) -> list[dict]:
             continue
         if run.kind != "security" and run.tool not in SECURITY_CAPABLE:
             continue
-        for f in run.findings:
+        for f in run.open_findings:
             if f.category not in SECURITY_CATS or f.severity == "info":
                 continue
             shown = (f.file or "").replace("\\", "/").split("/")[-1]
@@ -67,7 +69,7 @@ def category_matrix(result: SkillResult) -> dict:
     for run in result.runs:
         if run.status != "ok":
             continue
-        for f in run.findings:
+        for f in run.open_findings:
             cur = m[f.category].get(run.tool)
             if cur is None or SEVERITY_RANK[f.severity] < SEVERITY_RANK[cur]:
                 m[f.category][run.tool] = f.severity
@@ -77,6 +79,20 @@ def category_matrix(result: SkillResult) -> dict:
 def _avg(xs: list[float]) -> float | None:
     xs = [x for x in xs if x is not None]
     return round(sum(xs) / len(xs), 1) if xs else None
+
+
+def _all_checked(run: ToolRun) -> bool:
+    """Whether the owner has checked everything behind a tool's own "do not install"."""
+    return len(run.open_findings) < len(run.findings) and all(SEVERITY_RANK[f.severity] >= SEVERITY_RANK["low"]
+                                                              for f in run.open_findings)
+
+
+def _without_marks(result: SkillResult) -> str:
+    """The verdict if nothing had been marked, so a marked report never hides what the scanners said."""
+    plain = replace(result, runs=[replace(r, findings=[replace(f, checked="") for f in r.findings])
+                                  for r in result.runs])
+    score(plain)
+    return plain.verdict
 
 
 def score(result: SkillResult) -> None:
@@ -94,13 +110,13 @@ def score(result: SkillResult) -> None:
     rep_runs = [r for r in ok_runs if r.kind == "reputation"]
     rep_score = _avg([r.score for r in rep_runs if r.score is not None])
     live_score = _avg([r.score for r in ok_runs if r.kind == "live" and r.score is not None])
-    dedup_pen = sum(1 for r in ok_runs for f in r.findings if f.category == "duplication" and f.severity != "info")
+    dedup_pen = sum(1 for r in ok_runs for f in r.open_findings if f.category == "duplication" and f.severity != "info")
 
     flaggers = sorted({r.display for r in sec_runs if r.flagged})
     reasons: list[str] = []
     verdict = "PASS"
     confirmed_crit = [c for c in clusters if c["severity"] == "critical" and c["confirmations"] >= 2]
-    dni = [r.display for r in sec_runs if str(r.verdict).upper() == "DO_NOT_INSTALL"]
+    dni = [r.display for r in sec_runs if str(r.verdict).upper() == "DO_NOT_INSTALL" and not _all_checked(r)]
     single_crit = [c for c in clusters if c["severity"] == "critical" and c["confirmations"] == 1]
     if confirmed_crit:
         verdict = "BLOCK"
@@ -138,6 +154,10 @@ def score(result: SkillResult) -> None:
         reasons.append(f"Only {len(sec_runs)} security scanner(s) ran - install more for a reliable verdict")
         if verdict == "PASS":
             verdict = "INCOMPLETE"
+    checked = sum(1 for r in ok_runs for f in r.findings if f.checked)
+    if checked:
+        reasons.append(f"{checked} warning{'s' if checked > 1 else ''} you checked and marked as not a problem "
+                       f"{'are' if checked > 1 else 'is'} not counted")
     if verdict == "PASS" and not reasons:
         reasons.append(f"All {len(sec_runs)} security scanners clean; no blocking quality issues")
 
@@ -154,4 +174,6 @@ def score(result: SkillResult) -> None:
         "clusters": clusters,
         "category_matrix": category_matrix(result),
         "total_findings": sum(len(r.findings) for r in ok_runs),
+        "checked_findings": checked,
+        "verdict_without_marks": _without_marks(result) if checked else verdict,
     }
