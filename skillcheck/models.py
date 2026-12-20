@@ -32,6 +32,7 @@ CATEGORIES = {
     "remote_payload": "Remote payload / download",
     "obfuscation": "Obfuscation",
     "secrets": "Hard-coded secrets / PII",
+    "privacy": "Personal details",
     "supply_chain": "Supply chain & dependencies",
     "privilege": "Privilege & permissions",
     "network": "Network egress",

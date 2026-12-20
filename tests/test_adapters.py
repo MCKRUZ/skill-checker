@@ -198,6 +198,16 @@ class NotAProblemTest(unittest.TestCase):
         run = self.run_t1([self.group("SCHEMA", "low", "description_trigger", "Description has no 'Use when'")])
         self.assertEqual(["low"], [f.severity for f in run.findings])
 
+    def test_a_personal_folder_path_is_a_privacy_note_but_other_personal_details_stay_serious(self):
+        from skillcheck.scoring import SECURITY_CATS
+        run = self.run_t1([self.group("PII", "high", "personal_paths", "Personal Windows user path: C:\\Users\\sam"),
+                           self.group("PII", "high", "ssn", "Looks like a social security number"),
+                           self.group("GITLEAKS", "high", "personal_paths", "A key in a file")])
+        path, ssn, key = run.findings
+        self.assertEqual(("low", "privacy"), (path.severity, path.category))
+        self.assertNotIn("privacy", SECURITY_CATS)
+        self.assertEqual([("high", "secrets")] * 2, [(f.severity, f.category) for f in (ssn, key)])
+
     def test_where_the_copy_is_kept_is_not_reported(self):
         run = self.run_t1([self.group("SCHEMA", "medium", "folder_hierarchy",
                                       "Skill not in standard location (skills/ or team-skills/)")])

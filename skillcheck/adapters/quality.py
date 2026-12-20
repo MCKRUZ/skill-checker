@@ -55,6 +55,8 @@ def t1_category(family: str, check: str, message: str) -> str:
     later is "other" until mapped, so a quality grade can never turn into a security warning."""
     if check in QUALITY_CHECK_CATEGORY:
         return QUALITY_CHECK_CATEGORY[check]
+    if _is_personal_path(family, check):
+        return "privacy"
     if SE_CATEGORY.get(family):
         return SE_CATEGORY[family]
     return categorize(check, message) if family == "SECURITY" else "other"
@@ -70,9 +72,16 @@ def t1_groups(data: dict) -> list[dict]:
             and not (author_reported and g.get("check_name") == "author_missing")]
 
 
-def t1_severity(family: str, severity: object) -> object:
+def _is_personal_path(family: str, check: str) -> bool:
+    """A path like C:\\Users\\sam shows a user name and nothing else. Tier 1 files it with leaked secrets."""
+    return family == "PII" and check == "personal_paths"
+
+
+def t1_severity(family: str, check: str, severity: object) -> object:
     """Tier 1 files a writing criterion the skill passed as "low" and one it failed as "medium" or worse. A pass is
-    a note, not a problem."""
+    a note, not a problem. A personal folder path matters only to someone about to share the skill."""
+    if _is_personal_path(family, check):
+        return "low"
     return "info" if family == "RUBRIC_EVAL" and str(severity).lower() == "low" else severity
 
 
@@ -164,7 +173,7 @@ class SkillEvaluatorT1(Adapter):
             if fpath.startswith(skill.path):
                 fpath = Path(fpath).relative_to(skill.path).as_posix() if fpath != skill.path else ""
             cat = t1_category(cat_key, str(g.get("check_name", "")), str(g.get("message", "")))
-            r.findings.append(Finding(self.id, t1_severity(cat_key, g.get("severity")),
+            r.findings.append(Finding(self.id, t1_severity(cat_key, str(g.get("check_name", "")), g.get("severity")),
                                       str(g.get("message", ""))[:140], cat,
                                       rule=f"{cat_key}:{g.get('check_name', '')}", message=g.get("message", ""),
                                       file=fpath, line=occ.get("line_number"),

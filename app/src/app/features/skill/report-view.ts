@@ -16,6 +16,7 @@ const CATEGORY: Record<string, string> = {
   remote_payload: 'Remote payload',
   obfuscation: 'Obfuscation',
   secrets: 'Secrets / PII',
+  privacy: 'Personal details',
   supply_chain: 'Supply chain',
   privilege: 'Privilege',
   network: 'Network egress',
