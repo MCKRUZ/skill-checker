@@ -83,8 +83,7 @@ def _avg(xs: list[float]) -> float | None:
 
 def _all_checked(run: ToolRun) -> bool:
     """Whether the owner has checked everything behind a tool's own "do not install"."""
-    return len(run.open_findings) < len(run.findings) and all(SEVERITY_RANK[f.severity] >= SEVERITY_RANK["low"]
-                                                              for f in run.open_findings)
+    return any(f.checked for f in run.findings) and all(f.severity == "info" for f in run.open_findings)
 
 
 def _without_marks(result: SkillResult) -> str:

@@ -89,7 +89,7 @@ within 2), counts how many independent scanners agree, and decides from that:
 Read a warning and found it harmless? Open it under **All findings** and choose **Checked, not a problem…**, with a
 reason. It stays in the report but no longer counts toward the verdict or the scores, in this report and in later
 checks of the same skill. The report keeps saying what the verdict would be without your marks. A mark drops off when
-the flagged file changes, or when the scanner later rates the same thing worse.
+the flagged file or a file it mentions changes, or when the scanner later rates the same thing worse.
 
 Scores are 0-100. Security starts at 100 and loses points per merged issue. An issue confirmed by 2+ scanners
 costs the full amount; one reported by a single scanner costs half. Quality is a weighted average of the quality

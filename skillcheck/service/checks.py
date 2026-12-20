@@ -202,6 +202,8 @@ def _pick(result: SkillResult, refs: list) -> list[Finding]:
         index = ref.get("index") if run else None
         if not run or type(index) is not int or not 0 <= index < len(run.findings):
             raise ApiError("That finding isn't in this report")
+        if run.findings[index].severity == "info":
+            raise ApiError("That note doesn't count toward the verdict, so there's nothing to mark")
         picked.append(run.findings[index])
     if not picked:
         raise ApiError("Choose at least one finding")

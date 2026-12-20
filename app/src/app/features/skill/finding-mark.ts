@@ -49,7 +49,7 @@ import { Notifier } from '../../core/notifier';
         }
         <p class="faint">
           The verdict stops counting it, in this report and the next checks, until the flagged file
-          changes.
+          or one it mentions changes.
         </p>
         <button class="btn small primary" type="submit" [disabled]="busy() || !reason().trim()">
           Save

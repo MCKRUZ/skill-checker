@@ -2,11 +2,14 @@
 stays as it was. Everything it doesn't name must go on counting, or the mark would hide real problems."""
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
 
 from skillcheck.adapters import ALL_ADAPTERS
 from skillcheck.models import Finding, Skill, SkillResult, ToolRun
@@ -62,6 +65,10 @@ class ScoringTest(unittest.TestCase):
 
     def test_do_not_install_stands_while_any_warning_behind_it_is_unchecked(self):
         r = self.verdict(run("a", ("medium", "network", "fine"), ("medium", "secrets", ""), verdict="DO_NOT_INSTALL"),
+                         run("b"))
+        self.assertEqual(r.verdict, "REVIEW")
+        # a low one could be the reason for it just as well
+        r = self.verdict(run("a", ("medium", "network", "fine"), ("low", "secrets", ""), verdict="DO_NOT_INSTALL"),
                          run("b"))
         self.assertEqual(r.verdict, "REVIEW")
         r = self.verdict(run("a", verdict="DO_NOT_INSTALL"), run("b"))      # it named no finding: nothing was checked
@@ -185,6 +192,58 @@ class MarksTest(unittest.TestCase):
         r = result(ToolRun("t", "T", "security", findings=[Finding("t", "medium", **{**one, "file": ".\\a.md"})]))
         marks.apply(self.skill, folder, r)
         self.assertTrue(r.runs[0].findings[0].checked)
+
+    def covered(self, marked: Finding, then=lambda folder: None, later: Finding | None = None) -> bool:
+        """Whether a mark on one finding still covers it (or a later one) after something changed in the skill."""
+        marks, folder = self.service.checks.marks, self.tmp / "src" / "first"
+        marks.add(self.skill, folder, [marked], "fine")
+        then(folder)
+        r = result(ToolRun(marked.tool, "T", "security", findings=[replace(later or marked, checked="")]))
+        marks.apply(self.skill, folder, r)
+        return bool(r.runs[0].findings[0].checked)
+
+    def test_a_mark_also_depends_on_the_files_its_finding_or_flagged_file_names(self):
+        folder = self.tmp / "src" / "first"
+        (folder / "scripts").mkdir()
+        (folder / "a.js").write_text('const { go } = require("./helper"); // and scripts/send.py', encoding="utf-8")
+        for file in ("helper.js", "scripts/send.py", "named.md", "other.md"):
+            (folder / file).write_text("safe", encoding="utf-8")
+        finding = Finding("t", "high", "Sends data", "network", file="a.js", line=1, message="together with named.md")
+        for file, still in (("helper.js", False), ("scripts/send.py", False), ("named.md", False), ("other.md", True)):
+            with self.subTest(file):
+                self.assertEqual(still, self.covered(
+                    finding, lambda f, file=file: (f / file).write_text(f"changed {file}", encoding="utf-8")))
+
+    def test_a_finding_without_a_line_is_covered_only_in_the_same_words(self):
+        vague = Finding("t", "high", "Suspicious", "network", file="a.md", message="It starts git")
+        self.assertTrue(self.covered(vague))
+        self.assertFalse(self.covered(vague, later=replace(vague, message="It uploads your keys")))
+        self.assertFalse(self.covered(vague, later=replace(vague, evidence="curl evil.example")))
+
+    def test_a_file_name_from_a_scanner_is_never_opened_as_a_path(self):
+        (self.tmp / "src" / "outside.md").write_text("x", encoding="utf-8")
+        touched = []
+        real = Path.resolve
+        names = ("//server/share/a.md", "\\\\server\\share\\a.md", "C:/Windows/win.ini", "../outside.md", "a.md/../../outside.md")
+
+        def resolve(path, *args, **kwargs):
+            touched.append(str(path))
+            return real(path, *args, **kwargs)
+        with patch.object(Path, "resolve", resolve):
+            for name in names:
+                self.covered(Finding("t", "high", "T", "network", file=name, line=1))
+        self.assertFalse([t for t in touched if "server" in t or "win.ini" in t or "outside" in t])
+
+    def test_notes_that_count_toward_nothing_cannot_be_marked(self):
+        check = self.check(self.skill)
+        path = Path(check["report_dir"]) / "report.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        ref = self.found(check)["a.md"]["ref"]
+        run = next(r for r in data["results"][0]["runs"] if r["tool"] == ref["tool"])
+        run["findings"][ref["index"]]["severity"] = "info"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        with self.assertRaises(ApiError):
+            self.api["marks.add"]({"check_id": check["id"], "findings": [ref], "reason": "fine"})
 
     def test_bad_requests_are_refused_and_change_nothing(self):
         check = self.check(self.skill)
