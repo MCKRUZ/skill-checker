@@ -202,17 +202,32 @@ class MarksTest(unittest.TestCase):
         marks.apply(self.skill, folder, r)
         return bool(r.runs[0].findings[0].checked)
 
-    def test_a_mark_also_depends_on_the_files_its_finding_or_flagged_file_names(self):
+    def test_a_mark_also_depends_on_every_file_its_finding_could_rest_on(self):
+        """Scripts load each other in ways no search for names can follow, so all of them count. Documents count when
+        they are named, directly, through another document, or by their folder."""
         folder = self.tmp / "src" / "first"
-        (folder / "scripts").mkdir()
-        (folder / "a.js").write_text('const { go } = require("./helper"); // and scripts/send.py', encoding="utf-8")
-        for file in ("helper.js", "scripts/send.py", "named.md", "other.md"):
-            (folder / file).write_text("safe", encoding="utf-8")
-        finding = Finding("t", "high", "Sends data", "network", file="a.js", line=1, message="together with named.md")
-        for file, still in (("helper.js", False), ("scripts/send.py", False), ("named.md", False), ("other.md", True)):
-            with self.subTest(file):
-                self.assertEqual(still, self.covered(
-                    finding, lambda f, file=file: (f / file).write_text(f"changed {file}", encoding="utf-8")))
+        files = {"a.js": "run()", "lib/index.js": "read('prompt.md')", "prompt.md": "safe", "pkg/__init__.py": "safe", "data.bin": "safe",
+                 "guide.md": "See Steps.MD, and everything in more/", "steps.md": "then last.md", "last.md": "safe",
+                 "more/one.md": "safe", "other.md": "safe"}
+        for file, text in files.items():
+            (folder / file).parent.mkdir(exist_ok=True)
+            (folder / file).write_text(text, encoding="utf-8")
+        script = Finding("t", "high", "Sends data", "network", file="a.js", line=1)
+        guide = replace(script, file="guide.md")
+        code = ("lib/index.js", "pkg/__init__.py", "data.bin")
+        for finding, file, still in ([(script, f, False) for f in code] + [(guide, f, False) for f in code]
+                                     + [(guide, f, False) for f in ("steps.md", "last.md", "more/one.md")]
+                                     + [(script, "steps.md", True), (guide, "other.md", True), (script, "prompt.md", False),
+                                        (replace(script, message="together with steps.md"), "last.md", False)]):
+            with self.subTest(flagged=finding.file, changed=file):
+                was = (folder / file).read_bytes()
+                self.assertEqual(still, self.covered(finding, lambda f, file=file: (f / file).write_bytes(b"new")))
+                (folder / file).write_bytes(was)
+
+    def test_a_document_that_cannot_be_read_as_text_ties_the_mark_to_the_whole_skill(self):
+        (self.tmp / "src" / "first" / "wide.md").write_text("see other.md", encoding="utf-16")
+        finding = Finding("t", "high", "T", "network", file="wide.md", line=1)
+        self.assertFalse(self.covered(finding, lambda f: (f / "b.md").write_text("new", encoding="utf-8")))
 
     def test_a_finding_without_a_line_is_covered_only_in_the_same_words(self):
         vague = Finding("t", "high", "Suspicious", "network", file="a.md", message="It starts git")
