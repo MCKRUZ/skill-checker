@@ -58,6 +58,11 @@ class FindingTheNewest(unittest.TestCase):
         self.log("newest", b"{}", line("- new", ["new"], when="2026-12-20T00:00:00Z"), age=500)
         self.assertEqual({"new": NAME_ONLY}, Listings(self.root).newest().skills)
 
+    def test_a_small_models_shorter_list_does_not_stand_for_the_usual_one(self):
+        self.log("main", line("- a: " + "x" * 900, ["a"], when="2026-12-19T00:00:00Z"))
+        self.log("small-model", line("- a", ["a"], when="2026-12-20T00:00:00Z"))
+        self.assertEqual({"a": FULL}, Listings(self.root).newest().skills)
+
     def test_no_logs_means_no_answer(self):
         self.assertIsNone(Listings(self.root / "missing").newest())
         self.log("empty", b"{}")

@@ -115,6 +115,7 @@ class SkillInventory:
         project = Path(project_of(listing.cwd))
         states = list(listing.skills.values())
         return {"seen_at": listing.seen_at, "project_name": labels.get(project) or claude_code.project_label(project),
+                "tokens": round(listing.size / 4),
                 "skills": len(states), "full": states.count(FULL), "cut": states.count(CUT),
                 "name_only": states.count(NAME_ONLY)}
 

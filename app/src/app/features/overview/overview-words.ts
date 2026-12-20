@@ -48,7 +48,7 @@ export function skillsCard(inv: SkillInventory): Card {
     lines: [
       ...some(missing, `${plural(missing, 'isn’t', 'aren’t')} on the Workflow board yet`, true),
       ...some(off, `${plural(off, 'is', 'are')} switched off somewhere`),
-      line(`About ${tokenText(tokens)} of every session`),
+      line(`Names and descriptions add up to ${tokenText(tokens)}`),
     ],
   };
 }

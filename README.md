@@ -22,7 +22,7 @@ skillcheck check .\my-skill `
 4. **Install approved**: PASS installs into your skills folder; REVIEW needs an override and BLOCK never
    installs. An existing folder is moved to `~/.skillcheck/backups`, never deleted, and put back on uninstall.
 
-The **Skills** page also shows what Claude was really told about each skill in your newest chat: its description, part
+The **Skills** page also shows what Claude was really told about each skill in a recent chat: its description, part
 of it, or only its name. Claude Code's list of skills has a fixed size, and a full list drops descriptions. This is read
 from Claude Code's own log.
 

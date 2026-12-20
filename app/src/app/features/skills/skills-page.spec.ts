@@ -317,6 +317,7 @@ describe('SkillsPage', () => {
   const SEEN = {
     seen_at: '2026-12-20T05:00:00Z',
     project_name: 'jarvis',
+    tokens: 7580,
     skills: 140,
     full: 14,
     cut: 0,
@@ -330,7 +331,7 @@ describe('SkillsPage', () => {
 
   it('should say when the list Claude picks from is too full to describe every skill', async () => {
     const shown = await head(SEEN);
-    expect(shown).toContain('In your newest chat (jarvis');
+    expect(shown).toContain('It fits ~7.6k tokens. In a recent chat (jarvis');
     expect(shown).toContain('Claude was shown 140 skills: 126 by name only.');
   });
 

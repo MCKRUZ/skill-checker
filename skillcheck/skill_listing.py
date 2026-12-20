@@ -23,6 +23,7 @@ FULL, CUT, NAME_ONLY = "full", "cut", "name"
 class Listing:
     seen_at: str                # when the chat was shown the list
     cwd: str                    # the folder the chat ran in
+    size: int                   # characters in the list
     skills: dict[str, str]      # each skill, as Claude Code calls it -> FULL, CUT or NAME_ONLY
 
 
@@ -73,7 +74,7 @@ def parse(line: bytes) -> Listing | None:
     if str(entry.get("entrypoint") or "").startswith("sdk") or entry.get("isSidechain"):
         return None
     skills = _states(content, {n for n in names if isinstance(n, str)})
-    return Listing(when, str(entry.get("cwd") or ""), skills) if skills else None
+    return Listing(when, str(entry.get("cwd") or ""), len(content), skills) if skills else None
 
 
 def _first(log: Path) -> Listing | None:
@@ -95,6 +96,8 @@ class Listings:
         self._read: dict[Path, Listing] = {}
 
     def newest(self) -> Listing | None:
+        """The newest list of the usual size. A model with a small memory gets a much shorter list, which would make the
+        skills look worse off than they are in ordinary chats."""
         dated = []
         for log in self.logs.glob("*/*.jsonl"):
             try:
@@ -103,4 +106,6 @@ class Listings:
                 continue                    # removed while we looked
         newest = [log for _, log in sorted(dated, reverse=True)[:NEWEST_LOGS]]
         self._read = {log: found for log in newest if (found := self._read.get(log) or _first(log))}
-        return max(self._read.values(), key=lambda x: x.seen_at, default=None)
+        biggest = max((x.size for x in self._read.values()), default=0)
+        usual = [x for x in self._read.values() if x.size * 2 >= biggest]
+        return max(usual, key=lambda x: x.seen_at, default=None)

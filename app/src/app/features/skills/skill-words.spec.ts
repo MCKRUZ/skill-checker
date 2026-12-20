@@ -297,7 +297,7 @@ function bands(skills: InventorySkill[], key = 'name', dir: 'asc' | 'desc' = 'as
 }
 
 describe('what Claude sees', () => {
-  it('should say how much of a skill the newest chat showed', () => {
+  it('should say how much of a skill a recent chat showed', () => {
     expect(listedText(skill('a', { listed: 'name' }))).toBe('Name only');
     expect(listedText(skill('a', { listed: 'cut' }))).toBe('Part of it');
     expect(listedText(skill('a', { listed: 'full' }))).toBe('Description');
@@ -308,7 +308,15 @@ describe('what Claude sees', () => {
     expect(listedText(skill('a'))).toBe('Not listed');
   });
 
-  const listing = { seen_at: '', project_name: 'p', skills: 265, full: 55, cut: 0, name_only: 210 };
+  const listing = {
+    seen_at: '',
+    project_name: 'p',
+    tokens: 9,
+    skills: 265,
+    full: 55,
+    cut: 0,
+    name_only: 210,
+  };
 
   it('should say what was left out, and nothing when it all fitted', () => {
     expect(listingLine(listing)).toBe('Claude was shown 265 skills: 210 by name only.');

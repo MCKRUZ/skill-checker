@@ -59,8 +59,8 @@ class SkillInventoryTest(unittest.TestCase):
         self.chat("- own-a\n- other: Something", ["own-a", "other"], self.tmp / "somewhere")
         self.assertEqual("name", self.by_name("own-a")["listed"])
         summary = self.call["skills.inventory"]({})["listing"]
-        self.assertEqual({"seen_at": "2026-12-20T05:00:00Z", "project_name": "somewhere", "skills": 2, "full": 1,
-                          "cut": 0, "name_only": 1}, summary)
+        self.assertEqual({"seen_at": "2026-12-20T05:00:00Z", "project_name": "somewhere", "tokens": 6,
+                          "skills": 2, "full": 1, "cut": 0, "name_only": 1}, summary)
 
     def test_a_projects_skill_only_counts_in_that_projects_chats(self):
         skill = next(s for s in self.listed().values() if s["via"] == "project")

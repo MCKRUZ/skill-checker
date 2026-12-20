@@ -84,7 +84,8 @@ Sources: <https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best
 Claude Code writes the exact list it sends into its session logs, so this is a measurement, not an estimate. 1,014
 lists of 100 or more skills were read from the 260 newest logs (September 17 to December 20), names and sizes only.
 
-* **The list is always full.** It stops at about 30,000 characters, however many skills there are.
+* **The list is full.** In chats with the larger models it stops at about 30,000 characters, however many skills there
+  are. Chats with Haiku 4.5, whose memory is smaller, get about 10,000. The numbers below are from the larger size.
 * **What doesn't fit loses its description.** Claude Code has two ways of doing this. Usually the skills it drops show
   only their name. From December 10 to 18 many chats cut each description short instead. Both happened with the same
   version on the same day, so the switch is Claude Code's own; why it changes is not known.
@@ -127,8 +128,9 @@ other projects' logs disproved that.
 
 * Checked by hand on installed skills: the three "when to use" sections, seven of the long files, and the files
   reached indirectly in each of the four skills. No false alarm. The plugin hits were only spot-checked.
-* The Skills page gained a "Claude sees" column, read from the newest chat's log by `skillcheck/skill_listing.py`. Its
-  size estimate no longer charges for skills only the user can start.
+* The Skills page gained a "Claude sees" column, read from a recent chat's log by `skillcheck/skill_listing.py`. Its
+  size estimate no longer charges for skills only the user can start. Checked against a list of 254: every skill
+  skillcheck expected Claude to see there was matched by name.
 * "Started by hand" is a note, so Improve never acts on it: hiding a skill also stops Claude picking it from an
   ordinary request, and only the owner knows whether that is fine.
 * The first version hung on a 120 KB file written to be slow. Skills are checked before anyone trusts them, so the

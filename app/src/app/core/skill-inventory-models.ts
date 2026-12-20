@@ -18,10 +18,12 @@ export interface SkillMade {
 /** The whole description, part of it, the name alone, or not in the list. */
 export type Listed = 'full' | 'cut' | 'name' | '';
 
-/** The list of skills the newest chat showed Claude, from Claude Code's own log. */
+/** The list of skills a recent chat showed Claude, from Claude Code's own log. */
 export interface SkillListing {
   readonly seen_at: string;
   readonly project_name: string;
+  /** The size of the whole list. */
+  readonly tokens: number;
   readonly skills: number;
   readonly full: number;
   readonly cut: number;

@@ -131,7 +131,7 @@ describe('skillsCard', () => {
     expect(texts(card.lines)).toEqual([
       '! 1 isn’t on the Workflow board yet',
       '1 is switched off somewhere',
-      'About ~1.5k tokens of every session',
+      'Names and descriptions add up to ~1.5k tokens',
     ]);
   });
 });

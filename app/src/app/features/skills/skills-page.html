@@ -11,16 +11,17 @@
           } @else {
             none is switched off anywhere.
           }
-          The ones that load in every project take up to {{ t.everywhere }} of every session.
+          The names and descriptions of those that load in every project add up to
+          {{ t.everywhere }}.
         </p>
         @if (l.listing; as seen) {
           @if (listingLine(seen); as line) {
             <p class="listing-line">
-              <b>The list Claude picks from is full.</b> In your newest chat ({{
-                seen.project_name
-              }}, {{ seen.seen_at | date: 'd MMM, h:mm a' }}), {{ line }} With only a name, Claude
-              has less to go on when it decides whether to use a skill. Switching off skills you
-              don’t use makes room; the “Claude sees” column shows which are affected.
+              <b>The list Claude picks from is full.</b> It fits {{ tokenText(seen.tokens) }}. In a
+              recent chat ({{ seen.project_name }}, {{ seen.seen_at | date: 'd MMM, h:mm a' }}),
+              {{ line }} With only a name, Claude has less to go on when it decides whether to use a
+              skill. Switching off skills you don’t use makes room; the “Claude sees” column shows
+              which are affected.
             </p>
           }
         }
@@ -148,7 +149,7 @@
           </ng-template>
           <ng-template scGridTip="listed">
             <p>
-              What Claude was shown about the skill in your newest chat, from Claude Code’s own log.
+              What Claude was shown about the skill in a recent chat, from Claude Code’s own log.
               The list has a fixed size, so when it is full some skills lose their description.
             </p>
             <p>
