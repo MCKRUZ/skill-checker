@@ -96,6 +96,18 @@ reason. It stays in the report but no longer counts toward the verdict or the sc
 checks of the same skill. The report keeps saying what the verdict would be without your marks. A mark drops off when
 anything in the skill changes, or when the scanner later rates the same thing worse.
 
+With **Use LLM analysis** on, a skill that wouldn't pass also gets a **second look**: Claude reads the files behind each
+security warning and says whether it is a false alarm, real but expected, a problem, or unclear. A "false alarm" must
+quote a line that skillcheck then finds in the flagged file. The answers are shown in the report, with the verdict you
+would get without them.
+
+* **Clear false alarms automatically** (Settings, off by default) lets a false alarm stop counting by itself, only on
+  skills you surely made: ones made here, ones from your own GitHub account, or ones you labelled as yours.
+* It never clears a warning about text written to fool a reader, or one another scanner agrees with.
+* **Count it anyway** puts a warning back, and stays in force when the skill changes.
+* `python -m tests.look_trial` tests whether made-up hostile skills can fool it. It asks nothing without `--yes`,
+  because it uses Claude, and it stops at the spending cap you give with `--cap`.
+
 Scores are 0-100. Security starts at 100 and loses points per merged issue. An issue confirmed by 2+ scanners
 costs the full amount; one reported by a single scanner costs half. Quality is a weighted average of the quality
 tools, with the pass/fail validator counting half. Efficiency says what the skill costs in tokens; it never changes

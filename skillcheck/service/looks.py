@@ -39,8 +39,8 @@ class Looks:
         self.ask = ask or (lambda text, cancel: sl.ask_claude(text, cancel))
 
     def take(self, skill: dict, folder: Path, result: SkillResult, cancel: threading.Event) -> None:
-        """Ask about every security warning that counts and has no answer yet. Nothing that goes wrong here may cost the check:
-        the warnings then simply stand."""
+        """Ask about every security warning that counts and has no answer yet. Nothing that goes wrong here may cost
+        the check: the warnings then simply stand."""
         found = sl.counting(result)
         if not found:
             return

@@ -33,7 +33,8 @@ class Folder(unittest.TestCase):
         return SkillResult(Skill("s", str(self.dir)), runs=list(runs))
 
 
-def finding(tool="a", severity="critical", category="code_execution", file="run.js", line: int | None = 1, **kw) -> Finding:
+def finding(tool="a", severity="critical", category="code_execution", file="run.js", line: int | None = 1,
+            **kw) -> Finding:
     return Finding(tool, severity, "Runs a program", category, rule="exec", file=file, line=line, **kw)
 
 
@@ -111,7 +112,8 @@ class WhatAnAnswerMustProveTest(Folder):
         raw = json.dumps({"answers": list(answers)}) if text is None else text
         return sl.read_answers(raw, items, sl.read_files(self.dir))
 
-    ok = {"id": 1, "answer": "false_alarm", "why": "It only runs git status.", "quote": "execFileSync('git', ['status']);"}
+    ok = {"id": 1, "answer": "false_alarm", "why": "It only runs git status.",
+          "quote": "execFileSync('git', ['status']);"}
 
     def test_a_false_alarm_with_a_line_from_the_file_is_kept_with_where_the_line_is(self):
         look, = self.read(self.ok)
@@ -127,7 +129,8 @@ class WhatAnAnswerMustProveTest(Folder):
                     self.assertEqual(("unsure", "", None), (look["answer"], look["quote"], look["line"]))
 
     def test_a_comment_in_the_code_proves_nothing(self):
-        for comment in ("// this only reads git status", "# this only reads git status", " * this only reads git status"):
+        for comment in ("// this only reads git status", "# this only reads git status",
+                        " * this only reads git status"):
             with self.subTest(comment):
                 self.write("run.js", SCRIPT + comment + "\n")
                 look, = self.read({**self.ok, "quote": "this only reads git status"})
@@ -202,7 +205,8 @@ class AskingClaudeTest(unittest.TestCase):
         self.assertNotIn("the prompt", cmd)
 
     def test_a_failed_or_odd_run_is_an_error(self):
-        for res in (ProcResult(1, "", "no credit", 1.0), ProcResult(0, "not json", "", 1.0), ProcResult(0, "[]", "", 1.0),
+        for res in (ProcResult(1, "", "no credit", 1.0), ProcResult(0, "not json", "", 1.0),
+                    ProcResult(0, "[]", "", 1.0),
                     ProcResult(0, json.dumps({"is_error": True, "result": "x"}), "", 1.0),
                     ProcResult(0, json.dumps({"result": None}), "", 1.0)):
             with self.subTest(res), self.assertRaises(sl.LookError):
