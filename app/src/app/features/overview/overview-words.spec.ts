@@ -134,6 +134,33 @@ describe('skillsCard', () => {
       'Names and descriptions add up to ~1.5k tokens',
     ]);
   });
+
+  it('should warn when the newest chat showed Claude skills by name only, and say how many are from connectors', () => {
+    const listing = {
+      seen_at: '',
+      project_name: 'p',
+      tokens: 7580,
+      skills: 287,
+      full: 41,
+      cut: 0,
+      name_only: 246,
+      connector: 102,
+    };
+    const lines = (l: typeof listing) =>
+      texts(
+        skillsCard({ skills: [skill('a', { tokens: 10 })], folder: '', projects: 1, listing: l })
+          .lines,
+      );
+    expect(lines(listing)).toEqual([
+      '! Claude’s skill list is full: 246 of 287 skills reached it by name only',
+      '102 of the 287 come from claude.ai connectors',
+      'Names and descriptions add up to ~10 tokens',
+    ]);
+    expect(lines({ ...listing, name_only: 0, full: 287 })).toEqual([
+      'Names and descriptions add up to ~10 tokens',
+    ]);
+    expect(lines({ ...listing, connector: 0 })).toHaveLength(2);
+  });
 });
 
 describe('boardCard', () => {

@@ -322,6 +322,7 @@ describe('SkillsPage', () => {
     full: 14,
     cut: 0,
     name_only: 126,
+    connector: 0,
   };
   const head = async (listing: SkillInventory['listing']) => {
     const rig = await setup({ ...LIST, listing });

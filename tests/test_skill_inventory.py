@@ -60,7 +60,15 @@ class SkillInventoryTest(unittest.TestCase):
         self.assertEqual("name", self.by_name("own-a")["listed"])
         summary = self.call["skills.inventory"]({})["listing"]
         self.assertEqual({"seen_at": "2026-12-20T05:00:00Z", "project_name": "somewhere", "tokens": 6,
-                          "skills": 2, "full": 1, "cut": 0, "name_only": 1}, summary)
+                          "skills": 2, "full": 1, "cut": 0, "name_only": 1, "connector": 0}, summary)
+
+    def test_it_counts_the_skills_that_come_from_claude_ai_connectors(self):
+        # A connector's skills are listed under the connector's id, which is a UUID; they fill the list in every chat.
+        uid = "a5f76dc3-70f0-44e9-9a46-6c081de398bd"
+        self.chat(f"- own-a\n- {uid}:app-calls\n- {uid}:csv-handling\n- not-a-uuid:skill: Whole",
+                  ["own-a", f"{uid}:app-calls", f"{uid}:csv-handling", "not-a-uuid:skill"], self.tmp / "somewhere")
+        summary = self.call["skills.inventory"]({})["listing"]
+        self.assertEqual((4, 3, 2), (summary["skills"], summary["name_only"], summary["connector"]))
 
     def test_a_projects_skill_only_counts_in_that_projects_chats(self):
         skill = next(s for s in self.listed().values() if s["via"] == "project")

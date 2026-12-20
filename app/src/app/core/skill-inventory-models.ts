@@ -28,6 +28,8 @@ export interface SkillListing {
   readonly full: number;
   readonly cut: number;
   readonly name_only: number;
+  /** Skills from claude.ai connectors, which take room in the list in every chat. */
+  readonly connector: number;
 }
 
 export interface InventorySkill {

@@ -37,6 +37,19 @@ function some(n: number, text: string, look = false): CardLine[] {
   return n ? [line(text, look)] : [];
 }
 
+/** When the newest chat's skill list ran out of room, Claude picks skills from names alone. */
+function listingLines(inv: SkillInventory): CardLine[] {
+  const l = inv.listing;
+  if (!l?.name_only) return [];
+  return [
+    line(
+      `Claude’s skill list is full: ${l.name_only} of ${l.skills} skills reached it by name only`,
+      true,
+    ),
+    ...some(l.connector, `${l.connector} of the ${l.skills} come from claude.ai connectors`),
+  ];
+}
+
 export function skillsCard(inv: SkillInventory): Card {
   const all = inv.skills;
   const missing = all.filter((s) => !s.board_id).length;
@@ -48,6 +61,7 @@ export function skillsCard(inv: SkillInventory): Card {
     lines: [
       ...some(missing, `${plural(missing, 'isn’t', 'aren’t')} on the Workflow board yet`, true),
       ...some(off, `${plural(off, 'is', 'are')} switched off somewhere`),
+      ...listingLines(inv),
       line(`Names and descriptions add up to ${tokenText(tokens)}`),
     ],
   };

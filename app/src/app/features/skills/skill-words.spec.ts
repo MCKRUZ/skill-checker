@@ -316,6 +316,7 @@ describe('what Claude sees', () => {
     full: 55,
     cut: 0,
     name_only: 210,
+    connector: 0,
   };
 
   it('should say what was left out, and nothing when it all fitted', () => {

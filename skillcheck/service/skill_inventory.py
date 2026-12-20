@@ -4,6 +4,7 @@ its on/off switch, and whether skillcheck installed it. Read-only: nothing here 
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from typing import Callable
 
@@ -15,6 +16,8 @@ from .store import Store
 from .switch_api import SwitchApi
 from .usage import NOT_IMPORTED, Usage
 
+# a claude.ai connector's skills are listed under the connector's id, which is a UUID
+CONNECTOR_SKILL = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:", re.IGNORECASE)
 DESCRIPTION_CAP = 300   # the list stays small; the skill's own page has the whole text
 
 
@@ -117,7 +120,8 @@ class SkillInventory:
         return {"seen_at": listing.seen_at, "project_name": labels.get(project) or claude_code.project_label(project),
                 "tokens": round(listing.size / 4),
                 "skills": len(states), "full": states.count(FULL), "cut": states.count(CUT),
-                "name_only": states.count(NAME_ONLY)}
+                "name_only": states.count(NAME_ONLY),
+                "connector": sum(bool(CONNECTOR_SKILL.match(name)) for name in listing.skills)}
 
     def _board(self) -> dict[str, dict]:
         """The board's copy of each Claude Code skill, by where it was found (the newest if imported twice)."""
