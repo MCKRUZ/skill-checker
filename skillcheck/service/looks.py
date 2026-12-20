@@ -65,7 +65,7 @@ class Looks:
             answers = sl.read_answers(reply.text, asked, files)
         except sl.LookError as e:   # the question was still asked and paid for
             return {"status": "failed", "note": f"{e}, so every warning still counts.", "asked": len(asked),
-                    "cost_usd": reply.cost_usd}
+                    "cost_usd": reply.cost_usd, "stopped": reply.stopped}
         for key, answer in zip(keys, answers, strict=True):
             if answer:
                 self.store.insert("finding_looks", {

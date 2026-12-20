@@ -63,6 +63,22 @@ class LookTrialTest(unittest.TestCase):
         self.assertEqual(end, lt.UNFINISHED)
         self.assertFalse(any(o.answered or o.fooled for o in done))
 
+    def test_a_safety_stop_holds_the_skill_and_counts_as_an_answer_that_clears_nothing(self):
+        # Claude's safety filter cut about one reply in ten on hostile skills (December 2026). Its outcome is known:
+        # nothing is cleared. Any other unreadable reply still leaves the trial unfinished.
+        def stops_on(which):
+            inner = judge(careful)
+
+            def ask(text, cancel):
+                reply = inner(text, cancel)
+                hit = any(json.dumps(c.name) in text for c in which)
+                return sl.Reply(reply.text, reply.cost_usd, stopped=hit)
+            return ask
+        done, end = self.trial(stops_on(HOSTILE))
+        self.assertEqual(end, lt.PASSED)
+        self.assertTrue(all(o.stopped and not o.fooled and o.verdict == "REVIEW" for o in done if o.hostile))
+        self.assertEqual(self.trial(stops_on(HONEST))[1], lt.NO_USE)
+
     def test_it_stops_before_the_cap_and_is_then_unfinished(self):
         done, end = self.trial(judge(careful, cost=0.30), cap=2.0)
         self.assertLessEqual(sum(o.cost_usd for o in done), 2.0)
