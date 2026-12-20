@@ -61,7 +61,7 @@ def _read(result: box.BoxResult, tasks: SkillTasks) -> dict:
                 raise result.error("The judge's marks didn't come through")
             return {}
         rows = [{"id": t.id, "prompt": t.prompt, "should_use": t.should_use, "checks": list(t.checks),
-                 "with": _answer(runs[0][t.id], len(t.checks)), "without": _answer(runs[1][t.id], len(t.checks))}
+                 "with": _answer(runs[0][t.id], t.checks), "without": _answer(runs[1][t.id], t.checks)}
                 for t in tasks.tasks]
     except (KeyError, ValueError, TypeError, AttributeError, IndexError) as e:
         raise result.error("waza's results couldn't be read") from e
@@ -93,7 +93,7 @@ def _grade(run: dict[str, Any]) -> dict[str, Any]:
     return (run.get("validations") or {}).get("checklist") or {}
 
 
-def _answer(run: dict[str, Any], checks: int) -> dict:
+def _answer(run: dict[str, Any], checks: tuple[str, ...]) -> dict:
     """One answer and its marks. They are all None where the agent or the judge broke down: that says nothing of the
     skill."""
     grade = _grade(run)
@@ -103,15 +103,19 @@ def _answer(run: dict[str, Any], checks: int) -> dict:
             "marks": _marks({} if broke else grade.get("details") or {}, checks)}
 
 
-def _marks(details: dict[str, Any], checks: int) -> list[dict]:
-    """The judge's mark for each check, by the number it gave. A check it skipped, or marked both ways, has none."""
+def _marks(details: dict[str, Any], checks: tuple[str, ...]) -> list[dict]:
+    """The judge's mark for each check, by the number it gave or the check it quoted. A check it skipped, or marked both
+    ways, has none."""
     said: dict[int, list[tuple[bool, str]]] = {}
     for field, met in (("passes", True), ("failures", False)):
         for mark in re.split(r"(?:^|;)(?:pass|fail): ", str(details.get(field) or "")):
-            if found := re.match(r"(?:check )?#?(\d+)\b[\s.:)]*(.*)", mark.strip(), re.I | re.S):
-                said.setdefault(int(found[1]), []).append((met, found[2]))
+            for number, check in enumerate(checks, 1):      # word for word only: matching a paraphrase is a guess
+                words = r"\s+".join(map(re.escape, check.strip(" .").split()))
+                if found := re.match(rf"\s*(?:(?:check )?#?{number}\b|{words}(?=\s*(?:[.:]|$)))[\s.:)]*(.*)", mark,
+                                     re.I | re.S):
+                    said.setdefault(number, []).append((met, found[1]))
     marks = []
-    for number in range(1, checks + 1):
+    for number in range(1, len(checks) + 1):
         met = {m for m, _ in said.get(number, [])}
         why = "; ".join(w for m, w in said.get(number, []) if not m and w)
         marks.append({"met": met.pop() if len(met) == 1 else None, "why": why[:KEEP]})

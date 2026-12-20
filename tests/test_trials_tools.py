@@ -112,6 +112,7 @@ class WazaTest(ToolTest):
                 ("36 against 38 of 40, the near-tie this rule exists for", short(4), short(2), "unclear"),
                 ("one task lost outright", FULL, short(1, "0000"), "unclear"),
                 ("one check in five tasks", FULL, short(5), "unclear"),
+                ("five tasks lost outright: too few to rule out chance", FULL, short(5, "0000"), "unclear"),
                 ("one check in six tasks", FULL, short(6), "better"),
                 ("seven tasks lost", short(7, "1000"), FULL, "worse")):
             with self.subTest(name):
@@ -128,7 +129,11 @@ class WazaTest(ToolTest):
                 ("pass: 1: a;pass: 1: again;pass: 2: b;pass: 3: c;pass: 4: d", "", [True] * 4),
                 ("pass: 1: a;pass: 2: b;pass: 3: c;pass: 4: d", "fail: 2: no", [True, None, True, True]),
                 ("pass: : a;pass: 2: b;pass: 9: c;pass: 3: 4 of 4;pass: The answer does 4: d", "",
-                 [None, True, True, None])):
+                 [None, True, True, None]),
+                ("pass: the answer does  ONE: a;pass: 2: b;pass: The answer does four.: d",
+                 "fail: The answer does three.: The reply adds notes", [True, True, False, True]),
+                ("pass: Does one: a paraphrase is a guess;pass: 2: b;pass: 3: c;pass: 4: d", "",
+                 [None, True, True, True])):
             with self.subTest(passes):
                 data = report(FULL, FULL)
                 data["tasks"][0]["runs"][0]["validations"]["checklist"]["details"] = {"passes": passes,
@@ -136,6 +141,11 @@ class WazaTest(ToolTest):
                 fake = self.results(FULL, FULL)
                 fake.files = {"results.json": data}
                 self.assertEqual([m["met"] for m in self.score(fake)["tasks"][0]["with"]["marks"]], marks)
+
+    def test_a_quoted_check_still_gives_its_reason_as_the_judge_wrote_it(self):
+        marks = waza._marks({"failures": "fail: The answer is a single paragraph.: The reply adds a \"Read\" section"},
+                            ("The answer is short.", "The answer is a single paragraph."))
+        self.assertEqual(marks[1], {"met": False, "why": 'The reply adds a "Read" section'})
 
     def test_the_judge_is_told_to_number_each_mark_and_stay_on_the_check(self):
         fake = self.results(FULL, FULL)
