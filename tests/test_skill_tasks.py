@@ -23,11 +23,16 @@ def reply_with(data: dict, stop: str = "end_turn") -> dict:
             "content": [{"type": "thinking", "thinking": ""}, {"type": "text", "text": json.dumps(data)}]}
 
 
-def answer(use: int = 9, not_use: int = 1, stop: str = "end_turn", unfair: str = "") -> dict:
-    """The requests, from the call that reads the skill."""
-    return reply_with({"should_use": [f"Do thing {i}" for i in range(use)],
-                       "should_not_use": [f"Do thing {100 + i}" for i in range(not_use)],
+def answer(part: int = 0, use: int = 3, not_use: int | None = None, stop: str = "end_turn", unfair: str = "") -> dict:
+    """A few of the requests, from one of the three calls that read the skill. The last adds one to stay out of."""
+    not_use = int(part == 2) if not_use is None else not_use
+    return reply_with({"should_use": [f"Do thing {part * 3 + i}." for i in range(use)],
+                       "should_not_use": [f"Do thing {100 + i}." for i in range(not_use)],
                        "unfair_because": unfair}, stop)
+
+
+def answers(**first) -> list[dict]:
+    return [answer(**first), answer(1), answer(2)]
 
 
 def checks(ids=range(1, 11), stop: str = "end_turn") -> dict:
@@ -75,55 +80,78 @@ class WriterTest(unittest.TestCase):
                     self.write(reply, answer(), cancel=cancel, during=cancel.set)
                 self.assertEqual(len(self.requests), 1)
 
-    def test_cancelling_while_the_checks_are_written_says_what_both_calls_cost(self):
-        cancel = threading.Event()
-        with self.assertRaisesRegex(TasksNotWritten, r"Cancelled.*\$0\.09"):
-            self.write(answer(), checks(), cancel=cancel, during=lambda: len(self.requests) == 2 and cancel.set())
+    def test_cancelling_part_way_asks_nothing_more_and_says_what_every_call_so_far_cost(self):
+        for call in (2, 4):                                 # among the requests, and while the checks are written
+            with self.subTest(call):
+                self.requests, cancel = [], threading.Event()
+                with self.assertRaisesRegex(TasksNotWritten, rf"Cancelled.*\${call * CALL:.2f}"):
+                    self.write(*answers(), checks(), cancel=cancel,
+                               during=lambda: len(self.requests) == call and cancel.set())
+                self.assertEqual(len(self.requests), call)
 
     def test_whoever_writes_the_checks_never_sees_the_skill(self):
         """Checks written by someone who read the skill reward its habits: a good answer without it lost on trifles."""
-        self.write(answer(unfair="It needs rhyme."), checks())
-        writer, grader = (sent(r) for r in self.requests)
-        self.assertIn("Always answer in rhyme.", writer)
+        self.write(*answers(unfair="It needs rhyme."), checks())
+        *writers, grader = (sent(r) for r in self.requests)
+        for writer in writers:
+            self.assertIn("Always answer in rhyme.", writer)
         for leak in ("rhyme", "my-skill", "should_not_use", "stay out"):
             self.assertNotIn(leak, grader)
         for i in (*range(9), 100):
-            self.assertIn(f"Do thing {i}", grader)
-        self.assertNotIn("assertions", self.requests[0].data.decode())     # nor may the one who read it write any
+            self.assertIn(f"Do thing {i}.", grader)
+        for request in self.requests[:-1]:
+            self.assertNotIn("assertions", request.data.decode())          # nor may the one who read it write any
+
+    def test_long_requests_are_written_a_few_at_a_time_and_each_call_knows_the_earlier_ones(self):
+        """Ten long ones in one reply could hit the length or time limit, and it would still have to be paid for."""
+        self.write(*answers(), checks())
+        first, second, third = (sent(r) for r in self.requests[:3])
+        self.assertNotIn("Do thing", first)
+        self.assertIn("Do thing 2.", second)
+        for i in range(6):
+            self.assertIn(f"Do thing {i}.", third)
+
+    def test_requests_are_asked_to_be_hard_and_checks_to_look_for_what_is_easy_to_miss(self):
+        """Both halves met nearly every check of short, easy tasks, which says nothing about a skill."""
+        self.write(*answers(), checks())
+        writer, grader = sent(self.requests[0]), sent(self.requests[-1])
+        for words in ("800 to 1,300 words", "disagree", "never hint"):
+            self.assertIn(words, writer)
+        self.assertIn("easy to miss", grader)
 
     def test_each_request_gets_its_own_checks_whatever_order_they_come_in(self):
-        tasks = self.write(answer(), checks(reversed(range(1, 11)))).tasks
+        tasks = self.write(*answers(), checks(reversed(range(1, 11)))).tasks
         for t in tasks:
             self.assertEqual((t.expected, t.checks), (f"Thing {t.id} done", (f"The answer does {t.id}",)))
-        self.assertEqual([t.prompt for t in tasks][-2:], ["Do thing 8", "Do thing 100"])
+        self.assertEqual([t.prompt for t in tasks][-2:], ["Do thing 8.", "Do thing 100."])
 
     def test_checks_that_miss_a_request_are_asked_for_again_without_new_requests(self):
         for bad in (checks(range(1, 10)), checks([*range(1, 10), 9]), checks([*range(1, 11), 11]),
                     checks(stop="max_tokens"), urllib.error.URLError("reset")):
             with self.subTest(str(bad)[:60]):
                 self.requests = []
-                written = self.write(answer(), bad, checks())
-                self.assertEqual(["rhyme" in sent(r) for r in self.requests], [True, False, False])
-                self.assertAlmostEqual(written.cost_usd, (2 if isinstance(bad, Exception) else 3) * CALL)
-        with self.assertRaisesRegex(TasksNotWritten, r"9 of 10.*\$0\.13"):
-            self.write(answer(), checks(range(1, 10)), checks(range(1, 10)))
+                written = self.write(*answers(), bad, checks())
+                self.assertEqual(["rhyme" in sent(r) for r in self.requests], [True] * 3 + [False] * 2)
+                self.assertAlmostEqual(written.cost_usd, (4 if isinstance(bad, Exception) else 5) * CALL)
+        with self.assertRaisesRegex(TasksNotWritten, r"9 of 10.*\$0\.22"):
+            self.write(*answers(), checks(range(1, 10)), checks(range(1, 10)))
 
     def test_ten_tasks_are_written_one_of_them_for_when_the_skill_should_stay_out(self):
-        tasks = self.write(answer(), checks()).tasks
+        tasks = self.write(*answers(), checks()).tasks
         self.assertEqual([t.should_use for t in tasks], [True] * 9 + [False])
         self.assertEqual(len({t.id for t in tasks}), 10)
 
     def test_each_task_keeps_one_group_so_every_version_sits_the_same_exam(self):
-        groups = [t.group for t in self.write(answer(), checks()).tasks]
+        groups = [t.group for t in self.write(*answers(), checks()).tasks]
         self.assertEqual([groups.count(g) for g in ("learn", "gate", "exam", "")], [4, 2, 3, 1])
         self.assertEqual(groups[-1], "")                    # a task the skill should stay out of teaches it nothing
 
     def test_the_skill_folder_is_left_exactly_as_it_was(self):
-        self.write(answer(), checks())
+        self.write(*answers(), checks())
         self.assertEqual([p.name for p in self.folder.iterdir()], ["SKILL.md"])
 
     def test_the_answer_format_is_enforced_by_the_api_and_the_skill_is_marked_as_material(self):
-        self.write(answer(), checks())
+        self.write(*answers(), checks())
         body = json.loads(self.requests[0].data)
         for request in self.requests:
             self.assertEqual("json_schema", json.loads(request.data)["output_config"]["format"]["type"])
@@ -132,19 +160,20 @@ class WriterTest(unittest.TestCase):
         self.assertIn("no internet", prompt)
 
     def test_extra_tasks_are_dropped_so_a_run_never_grows(self):
-        self.assertEqual(10, len(self.write(answer(14, 3), checks()).tasks))
+        self.assertEqual(10, len(self.write(answer(use=5), answer(1, not_use=2), answer(2, not_use=3), checks()).tasks))
 
     def test_one_short_or_failed_answer_is_asked_for_again_and_both_are_paid_for(self):
-        for bad in (answer(4, 1), answer(9, 0), answer(stop="max_tokens"), answer(stop="refusal")):
+        for bad in (answer(use=2), answer(stop="max_tokens"), answer(stop="refusal")):
             with self.subTest(str(bad)[:60]):
-                written = self.write(bad, answer(), checks())
+                written = self.write(bad, *answers(), checks())
                 self.assertEqual(len(written.tasks), 10)
-                self.assertAlmostEqual(written.cost_usd, 3 * CALL)
-        self.assertEqual(len(self.write(urllib.error.URLError("reset"), answer(), checks()).tasks), 10)
+                self.assertAlmostEqual(written.cost_usd, 5 * CALL)
+        self.assertEqual(len(self.write(*answers()[:2], answer(2, not_use=0), answer(2), checks()).tasks), 10)
+        self.assertEqual(len(self.write(urllib.error.URLError("reset"), *answers(), checks()).tasks), 10)
 
     def test_a_second_bad_answer_is_an_error_not_a_thin_set(self):
-        with self.assertRaisesRegex(TasksNotWritten, "4 of 9"):
-            self.write(answer(4, 1), answer(4, 1))
+        with self.assertRaisesRegex(TasksNotWritten, "2 of 3"):
+            self.write(answer(use=2), answer(use=2))
 
     def test_an_answer_that_is_not_the_agreed_json_is_an_error_in_plain_words(self):
         broken = {**answer(), "content": [{"type": "text", "text": "Sure! Here are"}]}
@@ -170,15 +199,15 @@ class WriterTest(unittest.TestCase):
         except OSError:
             self.skipTest("this account can't make links")
         with self.assertRaisesRegex(TasksNotWritten, "link"):
-            self.write(answer(), checks())
+            self.write(*answers(), checks())
         self.assertEqual(self.requests, [])
 
     def test_a_skill_the_box_cannot_test_fairly_says_why(self):
-        written = self.write(answer(unfair="It downloads repositories, and the test has no internet."), checks())
+        written = self.write(*answers(unfair="It downloads repositories, and the test has no internet."), checks())
         self.assertIn("internet", written.unfair)
 
     def test_tasks_survive_being_saved(self):
-        written = self.write(answer(), checks())
+        written = self.write(*answers(), checks())
         self.assertEqual(SkillTasks.from_json(json.loads(json.dumps(written.to_json()))), written)
 
 

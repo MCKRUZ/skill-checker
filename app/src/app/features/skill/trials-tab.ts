@@ -95,7 +95,7 @@ export class TrialsTab {
       : '';
     const ok = window.confirm(
       `Have Claude write 10 test tasks for ${this.skill().name}?\n\n` +
-        `This uses paid Claude calls on your API key, usually well under $1.${again}`,
+        `This uses paid Claude calls on your API key, roughly $1.${again}`,
     );
     if (ok) await this.start('trials.write_tasks', { skill_id: this.skill().id });
   }

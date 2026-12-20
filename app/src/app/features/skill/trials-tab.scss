@@ -71,6 +71,8 @@ details,
 }
 .prompt {
   max-width: 90ch;
+  max-height: 220px;
+  overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

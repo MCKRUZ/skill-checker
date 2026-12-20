@@ -87,7 +87,7 @@
       <ol class="tasks">
         @for (task of set.tasks; track task.id) {
           <li>
-            <p class="prompt">{{ task.prompt }}</p>
+            <p class="prompt" tabindex="0">{{ task.prompt }}</p>
             @if (!task.should_use) {
               <p class="muted">The skill should stay out of this one.</p>
             }
@@ -102,9 +102,9 @@
       </ol>
     } @else {
       <p class="faint">
-        Claude reads the skill and writes 10 tasks. The checklist for each is written without seeing
-        the skill, so it doesn't just reward the skill's habits. You can read them here before you
-        pay for a run.
+        Claude reads the skill and writes 10 hard tasks, most with long material to work on. The
+        checklist for each is written without seeing the skill, so it doesn't just reward the
+        skill's habits. You can read them here before you pay for a run.
       </p>
     }
   </section>

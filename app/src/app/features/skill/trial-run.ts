@@ -54,7 +54,7 @@ import { headline, leftOut, misses, notes, tally } from './trial-words';
         <ol>
           @for (t of r.result!.tasks; track t.id) {
             <li>
-              <p class="prompt">{{ t.prompt }}</p>
+              <p class="prompt" tabindex="0">{{ t.prompt }}</p>
               @if (!t.should_use) {
                 <p class="faint">The skill should stay out of this one.</p>
               }
