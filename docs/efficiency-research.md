@@ -153,3 +153,87 @@ A trial run of draft rules, before building, to find the ones that cry wolf.
 | Told to read a file every time | 1 | Not built: hard to tell from "read X first if…" |
 | Very long line, long table, inserted command | 0 | Not built: nothing here to test against |
 | Name repeated as the top heading | not tried | Not built: saves about five tokens |
+
+## Round 2 (2026-12-20): tools that measure a skill while it runs
+
+Round 1 found text rules. This round looked for tools that measure what a skill does when Claude uses it. GitHub
+searches, a web search, Reddit and YouTube found the tools below; they are what those searches turned up, not every
+tool there is. "Read" means the tool's own docs or code were read; "README" means only its README was.
+
+### Anthropic's own
+
+* **`claude plugin eval`** (Claude Code v2.1.269+, installed here: v2.1.329). Read:
+  <https://code.claude.com/docs/en/plugin-evals> and `claude plugin eval --help`.
+  * Runs real Claude Code on test prompts, once with the plugin or skills folder and once without (`--ablation`), and
+    reports `WITH`, `W/OUT`, the difference, and a list-price cost per case.
+  * Graders: text patterns, "this tool was called" (`tool: Skill` can check that the skill fired), and an AI judge.
+    No custom-code graders.
+  * `--max-cost-usd` is a hard ceiling, checked before each run. `--json` gives the full result. One run at a time
+    unless `-j` says otherwise.
+  * **Not a sealed box.** Its help says it runs "on your machine, as you", that its sandboxing "is not a guarantee",
+    and to "only evaluate plugins you trust". The HTML report is **published to claude.ai unless `--no-publish`**.
+  * Only the plugin under test is loaded, so the user's other skills don't compete for the prompt.
+* **skill-creator's trigger test** (`scripts/run_eval.py`, read in <https://github.com/anthropics/skills>).
+  * Puts the skill in Claude's list and sends each test prompt through `claude -p`, stopping as soon as Claude picks
+    a skill, so a try is short. Runs each prompt 3 times; a rate of 0.5 or more counts as triggered.
+  * Runs in the user's real project, so the other installed skills do compete.
+  * `run_loop.py` and `improve_description.py` rewrite the description to raise that rate. Its guide asks for
+    "pushy" descriptions because Claude tends to under-trigger, which pulls against round 1's 600-character rule.
+  * The format's owner recommends the same method, with separate training and checking prompts:
+    <https://agentskills.io/skill-creation/optimizing-descriptions>.
+* **`/skill-doctor`** (v2.1.252+). Read: <https://code.claude.com/docs/en/skills>. Shows each skill's context cost and how
+  often it is used, and flags listed skills never used. It **does not work over Remote Control**; run it in a terminal
+  on the PC. It overlaps skillcheck's "Claude sees" and usage columns.
+* **New fact for round 1's listing section:** the same page says that when the list overflows, Claude Code drops
+  descriptions "starting with the skills you invoke least". skillcheck makes no claim about the order, so nothing
+  contradicts it.
+
+### Others
+
+| Tool | What it adds | Basis |
+|---|---|---|
+| google/skill-reach (Apache-2.0, 35★) | `reach overlap`: free ranking of installed skills that compete for the same request; a paid probe then checks what the model really picks. Its docs: high overlap "does not prove collision". | Read <https://google.github.io/skill-reach/> |
+| aws-samples/sample-agent-skill-eval (MIT-0, 30★) | Sorts a with/without result into five labels by quality change and token change: better on both, trade-off, cheaper but weaker, worse on both, reject (quality down 5% or more). Its price table is from March 2025. | Read `skill_eval/functional.py` |
+| momenbasel/skill-compact (MIT, 2★) | Refuses a shorter description that loses a trigger word: quoted phrases, `/commands`, kebab-case and CamelCase names, acronyms. | README |
+| tripleyak/SkillForge (MIT, 922★) | A skill creator that runs a baseline before writing and keeps a skill only if a fresh agent does better with it. | README |
+| modiqo/skillspec (Apache-2.0, 640★) | "Doctor" scores the risk that an agent won't follow a skill: late rules skipped, undeclared tools. | README |
+| xigua-wang/skill-doctor (MIT, 267★) | Which copy of a skill wins across project, global and system folders; duplicate names; trigger overlap. | README |
+| eliransu/skill-tax, fonecc/skill-trigger, claudekit/skillmark, YTruman/better-skill | Cost per skill from transcripts; an offline router that predicts collisions; a public benchmark board; a scoring standard (Chinese). | README |
+
+### What people report
+
+* YouTube, RUNLOG, <https://www.youtube.com/watch?v=T_HmYdF5Mhg>: five Claude Code skills against plain Claude with
+  `claude plugin eval`, 70 runs, about $12. On four of five the skill didn't score better, one scored lower, and every
+  skill cost more per run. He shows a run where both scored 1.0, so a single run can't tell them apart, and an AI
+  grader passing a run it shouldn't have. One video's claim.
+* YouTube, Hamel Husain, <https://www.youtube.com/watch?v=K85b9r-4RvI>: trying the eval tool on a writing skill, he
+  builds the test cases from the ways the skill has actually failed in use.
+* Reddit, <https://www.reddit.com/r/claudeskills/comments/1yariuf/>: evals use up tokens fast. Advice in the thread:
+  plain checks instead of AI grading, a cheaper judge, work on the cheapest model first.
+* Reddit, <https://www.reddit.com/r/ClaudeCode/comments/1ydhplp/>: six reasons a skill installs but never runs. These
+  are about correctness, not cost. Read from skills-ref's code and skillcheck's own:
+  * `allowed_tools` with an underscore: skills-ref reports "Unexpected fields". Caught.
+  * A BOM, or a blank line, before `---`: skills-ref reads without stripping the BOM and requires `---` first. Caught.
+  * A file named `skill.md`: skills-ref accepts it on purpose; Windows file names ignore case anyway.
+  * A folder one level too deep: the Overview's "skill packs Claude Code doesn't load" card.
+  * Two skills competing: `skillcheck/library.py`.
+  * A description that says what but not when: not checked.
+
+### Compared with skillcheck
+
+| Question | skillcheck today | Best tool found |
+|---|---|---|
+| Does Claude pick the skill when it should, and not when it shouldn't? | Nothing | skill-creator's trigger test, or `claude plugin eval` with a `tool: Skill` grader |
+| Does the skill make answers better, and at what cost? | waza, planned in the sealed box (it tests GitHub Copilot, with no dollar limit of its own) | `claude plugin eval --ablation`: real Claude Code, a cost ceiling, JSON results |
+| Is the gain worth the cost? | Nothing | AWS's five labels, on the same with/without numbers |
+| Does shortening a description lose trigger words? | The 600-character rule, with no guard | skill-compact's trigger-word guard |
+| Do two skills compete? | Word overlap (TF-IDF) and duplicate names | skill-reach's paid probe, to confirm a flagged pair |
+
+**Already true in skillcheck, noted and not changed:** the overlap finding's message says "Overlapping skills compete
+to trigger" as a fact. Google's docs say high overlap doesn't prove that. The finding is at most "medium", so alone it
+can't move a verdict; softer wording would match the evidence.
+
+**Recommendation, nothing built:** try `claude plugin eval` on one skill that passed, inside the sealed box, with
+`--no-publish`, `--max-cost-usd` and `-j 1`, reusing waza's tasks for executive-eye. If it works there, it answers
+both "does it trigger" and "is it worth it" with Claude Code itself.
+The free pieces, the trigger-word guard and the five labels, need no new tool.
