@@ -34,8 +34,8 @@ def score(folder: Path, name: str, tasks: SkillTasks, *, key: str, limit_usd: fl
                       "--no-publish", "-j", "1", "--runs", "1", "--model", WORKER, "--judge-model", JUDGE,
                       "--disallow-tools", "Agent", "--threshold", "0", "--max-cost-usd", f"{limit_usd * CEILING:.2f}",
                       "--json", "results.json"],
-                     {**box.folder_files(folder, f"plugin/skills/{safe}"), **files(tasks, plugin)}, ["results.json"],
-                     timeout=3600, stall_timeout=900)
+                     {**box.folder_files(folder, f"plugin/skills/{safe}"), **files(tasks, plugin, safe)},
+                     ["results.json"], timeout=3600, stall_timeout=900)
     # Claude Code lists a plugin's skill as plugin:skill, and only in the half that has the plugin.
     seen = {"watch": f"{plugin}:{safe}", "prompts": waza_prompts(tasks), "judge_model": JUDGE}
     step("Rehearsing for free")
@@ -50,7 +50,7 @@ def score(folder: Path, name: str, tasks: SkillTasks, *, key: str, limit_usd: fl
             "worth": worth(counts, result.spent_with_usd, result.spent_without_usd)}
 
 
-def files(tasks: SkillTasks, plugin: str) -> dict[str, bytes]:
+def files(tasks: SkillTasks, plugin: str, skill: str) -> dict[str, bytes]:
     """The plugin's manifest and one eval case per task, with a judged check per line."""
     out = {"plugin/.claude-plugin/plugin.json": json.dumps(
         {"name": plugin, "version": "0.0.0", "description": "A skill under test by skillcheck"}).encode()}
@@ -60,9 +60,11 @@ def files(tasks: SkillTasks, plugin: str) -> dict[str, bytes]:
                                     f"allowed_tools: {TOOLS}\n---\n{prompt}\n").encode()
         for n, check in enumerate(task.checks, 1):
             out[f"{case}/graders/check-{n:02d}.md"] = _check(task, check).encode()
-        # Only a note: the eval leaves a Skill grader out of both halves' scores.
+        # Only a note: the eval leaves a Skill grader out of both halves' scores. Claude Code offers skills of its
+        # own as well, so only a call to this one counts, by its plugin name or its own.
         picked = "min: 1" if task.should_use else "min: 0\nmax: 0"
-        out[f"{case}/graders/picked-skill.md"] = f"---\ntype: tool_used\ntool: Skill\n{picked}\n---\n".encode()
+        named = f"""input_match: '"skill"\\s*:\\s*"(?:{plugin}:)?{skill}"'"""
+        out[f"{case}/graders/picked-skill.md"] = f"---\ntype: tool_used\ntool: Skill\n{named}\n{picked}\n---\n".encode()
     return out
 
 

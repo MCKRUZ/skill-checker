@@ -4,6 +4,7 @@ The results' shape is the one claude plugin eval 2.1.329 wrote through the pract
 from __future__ import annotations
 
 import json
+import re
 import threading
 
 from skillcheck import plugin_eval
@@ -62,7 +63,14 @@ class PluginEvalTest(ToolTest):
         check = files["plugin/evals/t01/graders/check-02.md"].decode()
         self.assertTrue(check.startswith("---\ntype: llm\nweight: 1\n---\n"))
         self.assertIn("The answer does two", check)
-        self.assertIn("min: 1", files["plugin/evals/t01/graders/picked-skill.md"].decode())
+        picked = files["plugin/evals/t01/graders/picked-skill.md"].decode()
+        self.assertIn("min: 1", picked)
+        # Claude Code offers its own skills too, so only a call to this one counts.
+        pattern = re.search(r"^input_match: '(.+)'$", picked, re.M).group(1)
+        self.assertNotIn('\\"', pattern, "a quote needs no backslash, and JavaScript may refuse one")
+        for name, counts in (("skillcheck-my-skill:my-skill", True), ("my-skill", True), ("claude-api", False),
+                             ("my-skill-two", False)):
+            self.assertEqual(counts, bool(re.search(pattern, json.dumps({"skill": name}))), name)
         self.assertIn("max: 0", files["plugin/evals/t02/graders/picked-skill.md"].decode())
 
     def test_it_runs_both_halves_with_a_ceiling_under_the_relays_limit_and_publishes_nothing(self):
