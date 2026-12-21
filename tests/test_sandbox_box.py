@@ -117,12 +117,15 @@ class BoxTest(unittest.TestCase):
 
     def test_each_call_the_relay_sees_keeps_a_quiet_run_from_counting_as_silent(self):
         # claude plugin eval prints nothing until it ends; a paid run was killed as "silent" at $1.09 while calling.
+        # The wall clock can read the same twice (it ticks every 1-16 ms on Windows), so a call heard at once after
+        # the start may carry the start's own reading: "at or after the start" is what proves it was heard, since
+        # nothing heard leaves 0.
         seen: list[float] = []
 
         def work(_cancel):
             alive = self.work_options["alive"]
             for _ in range(40):
-                if alive() > before:
+                if alive() >= before:
                     break
                 time.sleep(0.05)
             seen.append(alive())
@@ -131,7 +134,7 @@ class BoxTest(unittest.TestCase):
         self.work = work
         before = time.time()
         self.go()
-        self.assertGreater(seen[0], before)
+        self.assertGreaterEqual(seen[0], before)
 
     def test_no_container_shares_a_folder_a_port_or_extra_privileges_with_this_machine(self):
         self.go()
