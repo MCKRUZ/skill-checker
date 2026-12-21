@@ -14,6 +14,7 @@ import { Notifier } from '../../core/notifier';
 import {
   explainNote,
   explainedText,
+  foundHere,
   handOffText,
   happenedText,
   historyLines,
@@ -29,8 +30,9 @@ import { RunState, noPurposeText, purposeSource } from './hook-words';
 /**
  * The part of a hook's side panel the engine reads when the hook is chosen: its whole opening note, what its code
  * suggests, how often its moment came and how long hooks there made Claude wait, its history, and Claude's
- * explanation. Explaining is paid for, so it runs only when the user presses the button. Everything shown is plain
- * text; Claude's answer and the script's note are never read as markup.
+ * explanation, with what skillcheck found on this PC above it (Claude is sent the same). Explaining is paid for: it
+ * runs on its own once per hook (see hook_explainer.py), or when the user presses the button. Everything shown is
+ * plain text; Claude's answer and the script's note are never read as markup.
  */
 @Component({
   selector: 'sc-hook-detail',
@@ -51,6 +53,7 @@ export class HookDetailPanel {
   protected readonly explaining = signal(false);
 
   protected readonly purposeSource = purposeSource;
+  protected readonly foundHere = foundHere;
   protected readonly noPurposeText = noPurposeText;
   protected readonly traitText = traitText;
   protected readonly scanText = scanText;

@@ -138,3 +138,12 @@ export function explainedText(d: HookDetail): string {
   const cost = e.cost_usd == null ? '' : ` · cost ${dollars(e.cost_usd)}`;
   return `Claude’s answer, ${dayText(e.at)}${cost}. Its words may be wrong: check them against the script.`;
 }
+
+/**
+ * What skillcheck found on this PC that the panel doesn't already show as one of the hook's notes. Claude is sent
+ * the same list, so its answer can lean on it.
+ */
+export function foundHere(d: HookDetail, h: HookInfo): string[] {
+  const shown = new Set(h.notes.map((n) => n.code));
+  return d.found.filter((f) => !shown.has(f.code)).map((f) => f.text);
+}

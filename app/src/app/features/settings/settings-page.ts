@@ -86,7 +86,7 @@ export class SettingsPage {
     }
   }
 
-  protected setFlag(key: Toggle['key'] | 'grading', value: boolean): void {
+  protected setFlag(key: Toggle['key'] | 'grading' | 'hook_explain_auto', value: boolean): void {
     void this.save({ [key]: value });
   }
 
@@ -120,6 +120,7 @@ export class SettingsPage {
       | 'maker_budget_usd'
       | 'box_limit_usd'
       | 'grading_limit_usd'
+      | 'hook_explain_limit_usd'
       | 'five_hour_budget_usd',
     raw: string,
   ): void {

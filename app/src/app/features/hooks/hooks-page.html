@@ -12,15 +12,35 @@
           Reading them…
         }
       </p>
+      <div class="views" role="group" aria-label="Show the hooks">
+        <button
+          type="button"
+          class="seg"
+          [attr.aria-pressed]="view() === 'list'"
+          (click)="setView('list')"
+        >
+          List
+        </button>
+        <button
+          type="button"
+          class="seg"
+          [attr.aria-pressed]="view() === 'review'"
+          (click)="setView('review')"
+        >
+          Review
+        </button>
+      </div>
     </div>
-    <input
-      type="search"
-      class="search"
-      placeholder="Search hooks"
-      aria-label="Search hooks by what they’re for, moment, command, folder, project or plugin"
-      [value]="text()"
-      (input)="text.set($any($event.target).value)"
-    />
+    @if (view() === 'list') {
+      <input
+        type="search"
+        class="search"
+        placeholder="Search hooks"
+        aria-label="Search hooks by what they’re for, moment, command, folder, project or plugin"
+        [value]="text()"
+        (input)="text.set($any($event.target).value)"
+      />
+    }
   </div>
 
   @for (b of banners(); track b) {
@@ -50,83 +70,93 @@
     } @else {
       <div class="split">
         <div class="list-pane">
-          <sc-data-grid
-            tableId="hooks"
-            label="Hooks"
-            lead="why"
-            groupLabel="Whose it is"
-            exportName="hooks"
-            [emptyText]="emptyText()"
-            [rows]="shown()"
-            [columns]="columns()"
-            [rowKey]="idOf"
-            [groupers]="groupers"
-            [defaultSort]="defaultSort"
-            [selected]="selected()?.id ?? null"
-            (pick)="choose($event)"
-            (order)="order.set($event)"
-          >
-            <ng-template scGridCell="why" [scGridCellOf]="shown()" let-h let-folded="folded">
-              @if (h.purpose) {
-                <span class="runs mono">{{ runsText(h) }}</span>
-              } @else {
-                <span class="runs none">Nothing says why it’s here</span>
-              }
-              @if (folded) {
-                <span class="folded">{{ foldedText(h) }}</span>
-              }
-            </ng-template>
-            <ng-template scGridCell="for" [scGridCellOf]="shown()" let-h>
-              @for (tool of forParts(h); track $index) {
-                @if (!$first) {
-                  <wbr />
+          @if (view() === 'review') {
+            <sc-hook-board
+              [stamp]="l"
+              [chosen]="selected()?.id ?? null"
+              (open)="choose($event)"
+              (turnOff)="turnOffCard($event)"
+              (putBack)="putBack($event)"
+            />
+          } @else {
+            <sc-data-grid
+              tableId="hooks"
+              label="Hooks"
+              lead="why"
+              groupLabel="Whose it is"
+              exportName="hooks"
+              [emptyText]="emptyText()"
+              [rows]="shown()"
+              [columns]="columns()"
+              [rowKey]="idOf"
+              [groupers]="groupers"
+              [defaultSort]="defaultSort"
+              [selected]="selected()?.id ?? null"
+              (pick)="choose($event)"
+              (order)="order.set($event)"
+            >
+              <ng-template scGridCell="why" [scGridCellOf]="shown()" let-h let-folded="folded">
+                @if (h.purpose) {
+                  <span class="runs mono">{{ runsText(h) }}</span>
+                } @else {
+                  <span class="runs none">Nothing says why it’s here</span>
                 }
-                <span>{{ tool }}</span>
-              }
-            </ng-template>
-            <ng-template scGridCell="state" [scGridCellOf]="shown()" let-h>
-              @let s = state(h);
-              <span [attr.data-tone]="s.tone">{{ s.text }}</span>
-            </ng-template>
+                @if (folded) {
+                  <span class="folded">{{ foldedText(h) }}</span>
+                }
+              </ng-template>
+              <ng-template scGridCell="for" [scGridCellOf]="shown()" let-h>
+                @for (tool of forParts(h); track $index) {
+                  @if (!$first) {
+                    <wbr />
+                  }
+                  <span>{{ tool }}</span>
+                }
+              </ng-template>
+              <ng-template scGridCell="state" [scGridCellOf]="shown()" let-h>
+                @let s = state(h);
+                <span [attr.data-tone]="s.tone">{{ s.text }}</span>
+              </ng-template>
 
-            @if (text()) {
-              <button gridEmpty class="btn small ghost" type="button" (click)="text.set('')">
-                Clear search
-              </button>
+              @if (text()) {
+                <button gridEmpty class="btn small ghost" type="button" (click)="text.set('')">
+                  Clear search
+                </button>
+              }
+            </sc-data-grid>
+            @if (l.aside.length) {
+              <section class="aside" aria-labelledby="aside-title">
+                <h2 id="aside-title">
+                  Turned off <span class="count">{{ l.aside.length }}</span>
+                </h2>
+                <p class="quiet">skillcheck keeps these. Put one back to run it again.</p>
+                <ul>
+                  @for (a of l.aside; track a.id) {
+                    <li>
+                      <span class="name">{{ eventWords(a.event) }}</span>
+                      <span class="mono quiet clip">{{ a.text }}</span>
+                      <button
+                        class="btn small"
+                        type="button"
+                        [attr.aria-disabled]="busy() || null"
+                        (click)="putBack(a.id)"
+                      >
+                        Put back
+                      </button>
+                      <span class="quiet small-print">
+                        From <span class="mono">{{ a.file }}</span>,
+                        <time [attr.datetime]="a.at">{{ a.at | ago }}</time>
+                      </span>
+                    </li>
+                  }
+                </ul>
+              </section>
             }
-          </sc-data-grid>
-          @if (l.aside.length) {
-            <section class="aside" aria-labelledby="aside-title">
-              <h2 id="aside-title">
-                Turned off <span class="count">{{ l.aside.length }}</span>
-              </h2>
-              <p class="quiet">skillcheck keeps these. Put one back to run it again.</p>
-              <ul>
-                @for (a of l.aside; track a.id) {
-                  <li>
-                    <span class="name">{{ eventWords(a.event) }}</span>
-                    <span class="mono quiet clip">{{ a.text }}</span>
-                    <button
-                      class="btn small"
-                      type="button"
-                      [attr.aria-disabled]="busy() || null"
-                      (click)="putBack(a.id)"
-                    >
-                      Put back
-                    </button>
-                    <span class="quiet small-print">
-                      From <span class="mono">{{ a.file }}</span>,
-                      <time [attr.datetime]="a.at">{{ a.at | ago }}</time>
-                    </span>
-                  </li>
-                }
-              </ul>
-            </section>
+            <p class="quiet footnote">
+              Agents and skills can carry hooks of their own, which run only while that agent or
+              skill is working. They are part of its file and aren’t listed here.
+            </p>
           }
-          <p class="quiet footnote">
-            Agents and skills can carry hooks of their own, which run only while that agent or skill
-            is working. They are part of its file and aren’t listed here.
-          </p>
         </div>
 
         <aside class="detail-pane" aria-label="The selected hook">

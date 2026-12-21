@@ -1,0 +1,151 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  flex: 1;
+}
+
+.explain-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--ink-2);
+  min-height: 28px;
+}
+
+.board {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(210px, 1fr));
+  gap: 12px;
+  overflow-x: auto;
+  flex: 1;
+  min-height: 0;
+  padding-bottom: 8px;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: color-mix(in srgb, var(--ink) 2.5%, transparent);
+  border-radius: var(--radius);
+  padding: 10px 8px 8px;
+  border-top: 3px solid var(--axis);
+}
+
+.column.look {
+  border-top-color: var(--warning);
+}
+
+.column.unreviewed {
+  border-top-color: var(--accent);
+}
+
+.column.kept {
+  border-top-color: var(--good);
+}
+
+.column.off {
+  border-top-color: var(--q700);
+}
+
+.column header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+}
+
+.column h2 {
+  font-size: 13px;
+}
+
+.n {
+  font-size: 12px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.hint {
+  font-size: 12px;
+  margin: 2px 4px 10px;
+}
+
+.column.empty .hint {
+  display: none;
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 40px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hook-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+  background: var(--surface);
+  border: 1px solid var(--ring);
+  border-radius: var(--radius);
+}
+
+.hook-card.chosen {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.title {
+  font-weight: 600;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.reason,
+.kept,
+.verdict {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.reason {
+  color: var(--warning-ink);
+}
+
+.kept {
+  color: var(--good-ink);
+}
+
+.verdict[data-tone='good'] {
+  color: var(--good-ink);
+}
+
+.verdict[data-tone='warn'] {
+  color: var(--warning-ink);
+}
+
+.verdict[data-tone='quiet'] {
+  color: var(--ink-2);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}

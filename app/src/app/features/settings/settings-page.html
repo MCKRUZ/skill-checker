@@ -228,6 +228,45 @@
     </section>
 
     <section class="card">
+      <h2>Hooks</h2>
+      <label class="toggle">
+        <input
+          type="checkbox"
+          [checked]="s.hook_explain_auto"
+          (change)="setFlag('hook_explain_auto', $any($event.target).checked)"
+        />
+        <span>
+          <strong>Explain every hook with Claude on its own</strong>
+          <span class="detail"
+            >Each hook is explained once, then again only when it changes. The answers sort the
+            Review board on the Hooks page.</span
+          >
+          <span class="cost"
+            >Sends each hook’s settings, its script with keys masked, and what skillcheck found on
+            this PC to Anthropic. Costs money, up to the limit below each day.</span
+          >
+        </span>
+      </label>
+      <div class="fields">
+        <label>
+          <span>Spending limit per day for explaining hooks (USD)</span>
+          <input
+            type="number"
+            min="0.25"
+            max="25"
+            step="0.25"
+            [value]="s.hook_explain_limit_usd"
+            (change)="saveNumber('hook_explain_limit_usd', $any($event.target).value)"
+          />
+          <small class="faint"
+            >Counts every answer bought today, by hand or on its own. It stops before passing
+            this.</small
+          >
+        </label>
+      </div>
+    </section>
+
+    <section class="card">
       <h2>Install</h2>
       <div class="fields">
         <label class="wide">

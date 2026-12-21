@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HookDetail, HookMoment } from '../../core/hook-models';
 import {
+  foundHere,
   handOffText,
   happenedText,
   historyLines,
@@ -27,6 +28,7 @@ export function detailOf(over: Partial<HookDetail> = {}): HookDetail {
     can_explain: true,
     why_not: '',
     budget_usd: 0.25,
+    found: [],
     ...over,
   };
 }
@@ -128,5 +130,21 @@ describe('hook detail words', () => {
     expect(historyNote(inGit)).toBe('');
     expect(historyNote({ ...inGit, git: null, added: null })).toContain('isn’t in git');
     expect(historyNote({ file: null, git: null, added: null })).toContain('no script file');
+  });
+});
+
+describe('what skillcheck found on this PC', () => {
+  it('should list each finding once, leaving out what the panel shows as a note', () => {
+    const d = detailOf({
+      found: [
+        { code: 'missing_script', text: 'Its script is missing.' },
+        { code: 'missing_path', text: 'It names the folder ~/.claude/x, which isn’t on this PC.' },
+      ],
+    });
+    const h = hook({
+      notes: [{ level: 'problem', code: 'missing_script', text: 'Its script is missing.' }],
+    });
+    expect(foundHere(d, h)).toEqual(['It names the folder ~/.claude/x, which isn’t on this PC.']);
+    expect(foundHere(detailOf(), h)).toEqual([]);
   });
 });

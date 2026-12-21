@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { Engine } from '../../core/engine';
-import { HookChange, HookInfo, HookList } from '../../core/hook-models';
+import { HookCard, HookChange, HookInfo, HookList } from '../../core/hook-models';
 import { Notifier } from '../../core/notifier';
 import { DataGrid } from '../../shared/data-grid/data-grid';
 import { GridCell } from '../../shared/data-grid/grid-templates';
 import { AgoPipe } from '../../shared/format';
+import { HookBoardPanel } from './hook-board';
 import { HookDetailPanel } from './hook-detail';
 import {
   HOOK_GROUPERS,
@@ -50,7 +51,7 @@ interface Done {
  */
 @Component({
   selector: 'sc-hooks-page',
-  imports: [AgoPipe, DataGrid, GridCell, HookDetailPanel],
+  imports: [AgoPipe, DataGrid, GridCell, HookBoardPanel, HookDetailPanel],
   templateUrl: './hooks-page.html',
   styleUrls: ['../parts/parts-page.scss', './hooks-page.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -61,6 +62,8 @@ export class HooksPage {
 
   protected readonly list = signal<HookList | null>(null);
   protected readonly text = signal('');
+  /** The table, or the review board that sorts every hook by whether it needs a look. */
+  protected readonly view = signal<'list' | 'review'>('list');
   private readonly chosen = signal<string | null>(null);
   protected readonly draft = signal<Draft | null>(null);
   protected readonly busy = signal(false);
@@ -88,7 +91,10 @@ export class HooksPage {
   );
   /** The chosen hook while the table shows it, or while it is being edited; otherwise the first one shown. */
   protected readonly selected = computed<HookInfo | null>(() => {
-    const id = selectedKey(this.order(), this.chosen(), this.draft() !== null);
+    const id =
+      this.view() === 'review'
+        ? this.chosen()
+        : selectedKey(this.order(), this.chosen(), this.draft() !== null);
     return (this.list()?.hooks ?? []).find((h) => h.id === id) ?? null;
   });
   protected readonly emptyText = computed(() => {
@@ -204,6 +210,18 @@ export class HooksPage {
         'Code stops running it. skillcheck keeps it, so you can put it back, and Undo works too.',
     );
     if (ok && (await this.change('hooks.turn_off', this.ref(h)))) this.draft.set(null);
+  }
+
+  protected setView(v: 'list' | 'review'): void {
+    if (v === this.view() || !this.leaveDraft()) return;
+    this.draft.set(null);
+    this.view.set(v);
+  }
+
+  /** Turn off a hook from its board card, with the same confirm and Undo as the table. */
+  protected async turnOffCard(c: HookCard): Promise<void> {
+    const h = this.list()?.hooks.find((x) => x.id === c.id);
+    if (h) await this.turnOff(h);
   }
 
   protected async putBack(asideId: string): Promise<void> {

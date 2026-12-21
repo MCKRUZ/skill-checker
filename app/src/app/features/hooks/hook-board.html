@@ -1,0 +1,88 @@
+<div class="explain-bar" role="status">
+  <span class="grow">{{ line() }}</span>
+  @if (status()?.job) {
+    <button class="btn small" type="button" [attr.aria-disabled]="busy() || null" (click)="stop()">
+      Stop
+    </button>
+  } @else if (canExplain(status())) {
+    <button
+      class="btn small"
+      type="button"
+      [attr.aria-disabled]="busy() || null"
+      (click)="explainNow()"
+    >
+      Explain them now
+    </button>
+  }
+</div>
+
+@if (board(); as b) {
+  <div class="board">
+    @for (col of columns; track col.id) {
+      @let cards = cardsIn(b.hooks, col.id);
+      <section
+        class="column {{ col.id }}"
+        [class.empty]="!cards.length"
+        [attr.aria-labelledby]="'board-' + col.id"
+      >
+        <header>
+          <h2 [id]="'board-' + col.id">{{ col.title }}</h2>
+          <span class="n">{{ cards.length }}</span>
+        </header>
+        <p class="hint faint">{{ col.hint }}</p>
+        <ul class="cards">
+          @for (c of cards; track c.id) {
+            <li class="hook-card" [class.chosen]="c.id === chosen()">
+              <div class="title">{{ cardTitle(c) }}</div>
+              <div class="meta">{{ whenText(c) }} · {{ whoseText(c) }}</div>
+              @for (r of c.reasons; track $index) {
+                <p class="reason">{{ r }}</p>
+              }
+              @if (c.group === 'kept') {
+                <p class="kept">{{ c.kept_reason || 'You looked and kept it.' }}</p>
+              }
+              @if (verdictText(c); as v) {
+                <p class="verdict" [attr.data-tone]="verdictTone(c)">{{ v }}</p>
+              }
+              <div class="actions">
+                @if (!c.aside_id) {
+                  <button class="btn small" type="button" (click)="open.emit(c.id)">Open</button>
+                }
+                @if (c.group === 'kept') {
+                  <button
+                    class="btn small"
+                    type="button"
+                    [attr.aria-disabled]="busy() || null"
+                    (click)="unkeep(c)"
+                  >
+                    Clear mark
+                  </button>
+                } @else if (c.group !== 'off') {
+                  <button
+                    class="btn small"
+                    type="button"
+                    [attr.aria-disabled]="busy() || null"
+                    (click)="keep(c)"
+                  >
+                    Keep
+                  </button>
+                }
+                @if (c.aside_id) {
+                  <button class="btn small" type="button" (click)="putBack.emit(c.aside_id)">
+                    Put back
+                  </button>
+                } @else if (c.can_turn_off && c.group !== 'off') {
+                  <button class="btn small" type="button" (click)="turnOff.emit(c)">
+                    Turn off
+                  </button>
+                }
+              </div>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+  </div>
+} @else {
+  <p class="faint">Sorting your hooks…</p>
+}

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Engine } from '../../core/engine';
 import { HookList } from '../../core/hook-models';
 import { EngineEvent } from '../../core/models';
+import { card } from './hook-board-words.spec';
 import { detailOf } from './hook-detail-words.spec';
 import { hook, hookList } from './hook-words.spec';
 import { HooksPage } from './hooks-page';
@@ -49,6 +50,29 @@ class FakeEngine {
   call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
     this.calls.push({ method, params });
     if (method === 'hooks.list') return Promise.resolve(this.reply as T);
+    if (method === 'hooks.review') {
+      const cards = this.reply.hooks.map((h) =>
+        card({
+          id: h.id,
+          event: h.event,
+          command: h.command,
+          script: '',
+          can_turn_off: h.can_turn_off,
+        }),
+      );
+      return Promise.resolve({ hooks: cards, logs_read: true } as T);
+    }
+    if (method === 'hooks.explain_status') {
+      const s = {
+        enabled: true,
+        limit_usd: 10,
+        spent_today_usd: 0,
+        room_today: true,
+        waiting: 0,
+        job: null,
+      };
+      return Promise.resolve(s as T);
+    }
     if (method === 'hooks.detail')
       return Promise.resolve(detailOf({ id: String(params['id']) }) as T);
     if (method === this.fail)
@@ -430,5 +454,36 @@ describe('HooksPage', () => {
       'No hook runs now. The ones you turned off are below.',
     );
     expect(button('Put back')).toBeTruthy();
+  });
+
+  it('should switch to the review board, open a card in the side panel, and turn one off with the same confirm', async () => {
+    const { el, settle, button, detail, engine } = await setup();
+    button('Review')!.click();
+    await settle();
+    expect(el().querySelector('sc-hook-board')).toBeTruthy();
+    expect(el().querySelector('sc-data-grid')).toBeNull();
+    expect(el().querySelector('input.search')).toBeNull();
+
+    const guard = [...el().querySelectorAll('.hook-card')].find((c) =>
+      c.textContent!.includes('node guard.js'),
+    )!;
+    [...guard.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Open')!.click();
+    await settle();
+    expect(detail()).toContain('node guard.js');
+
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    [...guard.querySelectorAll('button')]
+      .find((b) => b.textContent!.trim() === 'Turn off')!
+      .click();
+    await settle();
+    expect(ask).toHaveBeenCalled();
+    expect(engine.calls.find((c) => c.method === 'hooks.turn_off')?.params).toMatchObject({
+      event: 'PreToolUse',
+    });
+    expect(button('Undo')).toBeTruthy();
+
+    button('List')!.click();
+    await settle();
+    expect(el().querySelector('sc-data-grid')).toBeTruthy();
   });
 });

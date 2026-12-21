@@ -442,6 +442,10 @@ export interface Settings {
   readonly grading: boolean;
   /** What one press of Grade may spend across all the sessions it grades. */
   readonly grading_limit_usd: number;
+  /** Explain each hook with Claude once, then again only when it changes. */
+  readonly hook_explain_auto: boolean;
+  /** What explaining hooks may spend in one day, by hand or on its own. */
+  readonly hook_explain_limit_usd: number;
   /** A budget for one 5-hour window when the spend governor sets none; 0 means none. */
   readonly five_hour_budget_usd: number;
   /** Your setup checks switched off. */

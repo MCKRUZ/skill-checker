@@ -72,6 +72,16 @@
 
   <section class="explain" aria-labelledby="explain-title">
     <h3 id="explain-title">Claude explains it</h3>
+    @if (foundHere(d, hook()); as found) {
+      @if (found.length) {
+        <h4>What skillcheck found on this PC</h4>
+        <ul class="found">
+          @for (f of found; track $index) {
+            <li>{{ f }}</li>
+          }
+        </ul>
+      }
+    }
     @if (d.explanation; as e) {
       <p class="answer">{{ e.text }}</p>
       <p class="source">{{ explainedText(d) }}</p>

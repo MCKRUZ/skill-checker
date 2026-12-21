@@ -129,6 +129,16 @@ export interface HookExplanation {
   readonly cost_usd: number | null;
   readonly at: string;
   readonly model: string;
+  /** From the answer's Verdict line; '' when it has none. */
+  readonly verdict: HookVerdict;
+}
+
+export type HookVerdict = 'keep' | 'review' | 'not_needed' | '';
+
+/** Something skillcheck checked about a hook on this PC, such as a folder it names that isn't there. */
+export interface HookFinding {
+  readonly code: string;
+  readonly text: string;
 }
 
 /** One hook's side panel; see skillcheck/service/hook_detail.py. */
@@ -149,8 +159,64 @@ export interface HookDetail {
   readonly moment: HookMoment;
   /** False until skillcheck has read Claude Code's logs once. */
   readonly logs_read: boolean;
+  /** What skillcheck checked on this PC that stays put; Claude is told these too. */
+  readonly found: readonly HookFinding[];
   readonly explanation: HookExplanation | null;
   readonly can_explain: boolean;
   readonly why_not: string;
   readonly budget_usd: number;
+}
+
+export type HookReviewGroup = 'look' | 'unreviewed' | 'kept' | 'off';
+
+/** One hook on the review board; see skillcheck/service/hook_review.py. */
+export interface HookCard {
+  readonly id: string;
+  readonly group: HookReviewGroup;
+  readonly event: string;
+  readonly matcher: string;
+  readonly type: string;
+  readonly command: string;
+  readonly detail: string;
+  readonly purpose: string;
+  readonly script: string;
+  readonly scope: HookScope | '';
+  readonly project_name: string;
+  readonly plugin: string;
+  readonly file: string;
+  readonly group_index: number;
+  readonly index: number;
+  readonly version: string;
+  /** Why it sits in "worth a look", in plain words. */
+  readonly reasons: readonly string[];
+  readonly verdict: HookVerdict;
+  /** Claude's Verdict line as written; '' when it hasn't been explained. */
+  readonly verdict_line: string;
+  readonly kept_reason: string;
+  readonly can_turn_off: boolean;
+  /** For a hook skillcheck set aside: what Put back needs. */
+  readonly aside_id: string;
+  /** A set-aside hook's command or prompt. */
+  readonly text?: string;
+}
+
+export interface HookBoard {
+  readonly hooks: readonly HookCard[];
+  /** False until Claude Code's logs have been read whole: until then "never ran" isn't judged. */
+  readonly logs_read: boolean;
+}
+
+/** Explain with Claude, run automatically; see skillcheck/service/hook_explainer.py. */
+export interface HookExplainStatus {
+  readonly enabled: boolean;
+  readonly limit_usd: number;
+  readonly spent_today_usd: number;
+  /** False once one more ask wouldn't fit under today's cap: the rest wait for tomorrow. */
+  readonly room_today: boolean;
+  /** Hooks with no answer to their current text. */
+  readonly waiting: number;
+  readonly job: {
+    readonly id: string;
+    readonly progress: Readonly<Record<string, unknown>>;
+  } | null;
 }
