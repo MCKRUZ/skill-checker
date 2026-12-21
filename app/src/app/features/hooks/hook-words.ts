@@ -132,6 +132,11 @@ export function noPurposeText(h: HookInfo): string {
   return 'Nothing says why it’s here.';
 }
 
+/** What the narrow table folds away, under what it's for: its tool limit, folder or plugin, and where it is set. */
+export function foldedText(h: HookInfo): string {
+  return [forText(h), familyText(h), whereText(h)].filter(Boolean).join(' · ');
+}
+
 /** The folder its script sits in, or the plugin it comes with. */
 export function familyText(h: HookInfo): string {
   if (h.scope === 'plugin') return pluginName(h);

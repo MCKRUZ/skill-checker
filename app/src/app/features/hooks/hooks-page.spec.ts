@@ -90,6 +90,7 @@ async function setup(engine = new FakeEngine()) {
 describe('HooksPage', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     localStorage.clear();
   });
 
@@ -135,6 +136,27 @@ describe('HooksPage', () => {
     rowButton('bare').click();
     await settle();
     expect(detail()).toContain('It runs a command directly, and nothing says why.');
+  });
+
+  it('should fold the tool limit, folder and place under what a hook is for when the table is narrow', async () => {
+    class Narrow {
+      constructor(private readonly report: ResizeObserverCallback) {}
+      observe(): void {
+        const entry = { contentRect: { width: 500 } } as ResizeObserverEntry;
+        this.report([entry], this as unknown as ResizeObserver);
+      }
+      unobserve(): void {}
+      disconnect(): void {}
+    }
+    vi.stubGlobal('ResizeObserver', Narrow);
+    const engine = new FakeEngine();
+    engine.reply = list({
+      hooks: [hook({ id: 'guard', purpose: 'Blocks risky pushes.', family: 'quality-gates' })],
+    });
+    const { rowButton } = await setup(engine);
+    const row = rowButton('guard').closest('tr')!.textContent!.replace(/\s+/g, ' ');
+    expect(row).toContain('Bash · quality-gates · Yours, in every project');
+    expect(row.split('Before Claude uses a tool').length - 1, 'its moment shows once').toBe(1);
   });
 
   it('should show a plugin’s hook without changing it', async () => {

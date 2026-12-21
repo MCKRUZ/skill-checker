@@ -174,6 +174,17 @@ describe('grid layout memory', () => {
     });
   });
 
+  it('should put a column added since the layout was saved in its own place, not at the end', () => {
+    const storage = new MemoryStorage();
+    storage.setItem('skillcheck.grid.fruit', JSON.stringify({ order: ['price', 'name'] }));
+    expect(loadLayout(storage, 'fruit', ['why', 'name', 'farm', 'price']).order).toEqual([
+      'why',
+      'price',
+      'name',
+      'farm',
+    ]);
+  });
+
   it('should save and read back a layout', () => {
     const storage = new MemoryStorage();
     const layout = {

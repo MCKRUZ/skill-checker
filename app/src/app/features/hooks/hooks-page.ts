@@ -10,6 +10,7 @@ import {
   HOOK_SORT,
   eventWords,
   familyText,
+  foldedText,
   forText,
   headline,
   hookColumns,
@@ -78,6 +79,7 @@ export class HooksPage {
   protected readonly purposeSource = purposeSource;
   protected readonly noPurposeText = noPurposeText;
   protected readonly familyText = familyText;
+  protected readonly foldedText = foldedText;
   protected readonly idOf = (h: HookInfo) => h.id;
   protected readonly groupers = HOOK_GROUPERS;
   protected readonly defaultSort = HOOK_SORT;

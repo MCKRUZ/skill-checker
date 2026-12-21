@@ -73,13 +73,7 @@
                 <span class="runs none">Nothing says why it’s here</span>
               }
               @if (folded) {
-                <span class="folded">
-                  {{ eventWords(h.event) }}
-                  @if (forText(h); as f) {
-                    · {{ f }}
-                  }
-                  · {{ whereText(h) }}
-                </span>
+                <span class="folded">{{ foldedText(h) }}</span>
               }
             </ng-template>
             <ng-template scGridCell="for" [scGridCellOf]="shown()" let-h>

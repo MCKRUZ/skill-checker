@@ -137,7 +137,16 @@ export function loadLayout(
       ),
     );
     const saved = Array.isArray(data['order']) ? data['order'].filter(known) : [];
-    const order = [...saved, ...columnIds.filter((c) => !saved.includes(c))];
+    const order = columnIds.reduce<string[]>((out, c, i) => {
+      if (out.includes(c)) return out;
+      // A column added since: just after the nearest column the page puts before it, or first.
+      const before = columnIds
+        .slice(0, i)
+        .reverse()
+        .find((p) => out.includes(p));
+      const at = before === undefined ? 0 : out.indexOf(before) + 1;
+      return [...out.slice(0, at), c, ...out.slice(at)];
+    }, saved);
     const hidden = Array.isArray(data['hidden']) ? data['hidden'].filter(known) : [];
     const groupBy = typeof data['groupBy'] === 'string' ? data['groupBy'] : null;
     const s = data['sort'] as Partial<GridSort> | null | undefined;
