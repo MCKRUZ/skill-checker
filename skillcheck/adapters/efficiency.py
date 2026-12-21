@@ -30,6 +30,14 @@ HAND_STARTED_RE = re.compile(
     r"\bonly (?:when|if) (?:the )?user (?:explicitly|types|invokes|runs)\b|\bmanual(?:ly)?[- ](?:only|invoked)\b"
     r"|\b(?:never|do not|don't) (?:run|invoke|trigger|use|start)(?: this)?(?: skill)? (?:automatically|on your own)\b",
     re.I)
+# Words that tell Claude when to pick the skill. Tried on 78 installed skills: the 9 it missed said only what they do.
+WHEN_RE = re.compile(
+    r"\buse(?:s|d)? (?:this |it |me )?(?:skill )?(?:when|whenever|if|for|to|on|before|after|during|while)\b"
+    r"|\bwhen(?:ever)? (?:the |a |an )?(?:user|you|someone|people|asked|working|writing|building|creating|reviewing"
+    r"|making|adding|debugging|planning|starting|running|pastes|pasting|the)\b"
+    r"|\btriggers?(?: on| when|:)|\btrigger (?:phrases|words)|\binvoke (?:when|for|with)\b|\bactivate (?:when|for)\b"
+    r"|\bif (?:the )?(?:user|you)\b|\basks? (?:to|for|about|you)\b|\b(?:for|on) requests?\b"
+    r"|\bnot for\b|\bdo not use\b|\bdon'?t use\b", re.I)
 CONTENTS_RE = re.compile(r"^#{1,6}[ \t]*(?:table of )?contents\b", re.I | re.M)
 ANCHOR_RE = re.compile(r"^[ \t]*(?:[-*]|\d+\.)[ \t].*\]\(#", re.M)
 PATH_RE = re.compile(r"[\w./-]+")
@@ -171,7 +179,13 @@ class BuiltinEfficiency(Adapter):
                 f"{len(desc)} characters, about {est_tokens(desc)} tokens in every chat, used or not. The list of "
                 "skills has a fixed size, so long descriptions push out those of other skills.",
                 f"Aim for under {LONG_DESCRIPTION} characters. Keep the words people use when they need it.")
-        if HAND_STARTED_RE.search(desc):
+        hand_started = HAND_STARTED_RE.search(desc)
+        if desc.strip() and not hand_started and not fm.get("when_to_use") and not WHEN_RE.search(desc):
+            hit(6, "low", "no-when-in-description", "The description doesn't say when to use it",
+                "Claude picks a skill from its description alone. This one says what the skill does but not which "
+                "requests it is for, so Claude has to guess, and may skip it or use it at the wrong time.",
+                "Add one sentence such as 'Use when the user asks for ...', naming the words people use for it.")
+        if hand_started:
             # A note, so Improve leaves it alone: only the owner knows whether Claude should still pick it.
             hit(0, "info", "hand-started-but-listed", "Started by hand, but still listed in every chat",
                 "The description says the user starts this skill, yet Claude reads about it in every chat.",

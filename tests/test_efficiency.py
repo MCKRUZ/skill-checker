@@ -104,6 +104,19 @@ class TheDescription(SkillCase):
         self.assertEqual([], r.findings)
         self.assertEqual(0, r.metrics["tokens_every_chat"])
 
+    def test_a_description_must_say_when_to_use_the_skill(self):
+        """Claude picks a skill from its description alone, so one that only says what the skill does leaves Claude
+        guessing when it applies."""
+        self.assertEqual(["no-when-in-description"], self.rules(desc="Turns meeting notes into a list of actions."))
+        for words in (DESC, "Turns notes into actions. Triggers on: action items, follow-ups.",
+                      "Turns notes into actions, whenever someone pastes meeting notes.",
+                      "Turns notes into actions. Not for transcripts."):
+            with self.subTest(words):
+                self.assertEqual([], self.rules(desc=words))
+
+    def test_a_when_to_use_field_says_when(self):
+        self.assertEqual([], self.rules(desc="Turns notes into actions.", extra="when_to_use: After a meeting.\n"))
+
     def test_a_skill_the_user_starts_by_hand_need_not_be_listed(self):
         for words in ("Use only when the user explicitly asks for /notes.", "Manual only. Tidies notes.",
                       "Tidies notes. Never run this automatically."):
