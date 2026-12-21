@@ -80,7 +80,7 @@ def _finding_line(f: dict) -> str:
     return "- " + " ".join(parts)
 
 
-def improve_brief(skill_name: str, report: dict) -> str:
+def improve_brief(skill_name: str, report: dict, keep: list[str] | None = None) -> str:
     result = (report.get("results") or [{}])[0]
     findings = collect_findings(report)
     shown = findings[:MAX_FINDINGS]
@@ -90,6 +90,9 @@ def improve_brief(skill_name: str, report: dict) -> str:
     reasons = "\n".join(f"- {_clip(r)}" for r in result.get("verdict_reasons") or []) or "- (none given)"
     listed = "\n".join(_finding_line(f) for f in shown) or "- (no individual findings)"
     more = f"\n({len(findings) - len(shown)} lower-severity findings not shown.)" if len(findings) > len(shown) else ""
+    kept = (f"\n- People ask for this skill with these words from its description: {_clip(', '.join(keep))}. Keep "
+            "every one in the description or when_to_use, even when you shorten it; a shorter description that drops "
+            "one is thrown away." if keep else "")
     return f"""You are improving an agent skill: the folder in your current directory, with SKILL.md at its root.
 Automated checkers reviewed skill "{_clip(skill_name)}". Fix every finding you can, down to LOW, then stop.
 
@@ -106,7 +109,7 @@ Verdict: {result.get("verdict", "?")}. Scores (0-100, higher is better): {score_
 </checker-findings>
 
 - Small findings count too: a missing "Use when" in the description or missing tags are worth the edit. Tags must
-  describe what the skill already does.
+  describe what the skill already does.{kept}
 - In the frontmatter, write a list with one item per line ("- item"), never as [a, b]: the spec's validator rejects
   that form.
 - Leave a finding alone if it is a false positive, or if only the skill's owner would know the answer (an author, a

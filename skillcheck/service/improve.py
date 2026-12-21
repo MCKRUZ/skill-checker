@@ -20,7 +20,11 @@ from .protocol import ApiError
 from .settings import Settings
 from .store import Store, new_id, now
 from .workspace import Workspace, digest
+from .. import trigger_words
+from ..adapters.builtin import read_text
 from ..runner import remove_tree
+from ..skill_listing import LISTING_LIMIT, listed_text
+from ..targets import parse_frontmatter
 
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}\Z")
 
@@ -74,7 +78,9 @@ class Improver:
         version = self.workspace.version(version_id)
         skill = self.workspace.skill(version["skill_id"])
         check = self.improvable(version_id)
-        brief = improve_brief(skill["name"], self.checks.report(check["id"])["report"])
+        listed = _frontmatter(Path(version["path"]))
+        keep = trigger_words.words(listed_text(listed)[:LISTING_LIMIT])
+        brief = improve_brief(skill["name"], self.checks.report(check["id"])["report"], keep)
         workdir = self.workspace.scratch_copy(version, "improve")
         make_id = self._start_row(job, skill["id"], maker, "improve", version_id)
         self.store.update("skills", skill["id"], {"stage": "improving", "updated_at": now()})
@@ -82,7 +88,7 @@ class Improver:
             result = self._run(job, maker, workdir, brief, "improve")
             new_version = None
             if result.ok:
-                problem = self._validate(workdir)
+                problem = self._validate(workdir) or _dropped(listed, workdir)
                 if problem:
                     result = MakeResult(False, summary=result.summary, error=problem, cost_usd=result.cost_usd,
                                         log=result.log)
@@ -174,6 +180,18 @@ class Improver:
             "status": status, "to_version_id": version["id"] if version else None, "summary": result.summary,
             "error": result.error, "cost_usd": result.cost_usd, "log_path": str(log_path),
             "finished_at": now()}) or {}
+
+
+def _frontmatter(folder: Path) -> dict:
+    return parse_frontmatter(read_text(folder / "SKILL.md"))[0]
+
+
+def _dropped(before: dict, workdir: Path) -> str:
+    """Why a maker's shorter description can't be kept, or "" if it kept every word people ask for the skill with."""
+    gone = trigger_words.lost(before, _frontmatter(workdir))
+    return (f"The maker shortened the description and dropped words people use to ask for the skill: "
+            f"{', '.join(gone)}. Claude would stop picking it for those requests, so the result was discarded."
+            if gone else "")
 
 
 def _note(prefix: str, result: MakeResult) -> str:
