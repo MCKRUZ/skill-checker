@@ -9,13 +9,17 @@ import {
   HOOK_GROUPERS,
   HOOK_SORT,
   eventWords,
+  familyText,
   forText,
   headline,
   hookColumns,
   inMomentOrder,
   matchesSearch,
+  noPurposeText,
   offBecause,
   parseTimeout,
+  purposeSource,
+  runsText,
   stateOf,
   timeoutText,
   typeWords,
@@ -70,6 +74,10 @@ export class HooksPage {
   protected readonly whereText = whereText;
   protected readonly typeWords = typeWords;
   protected readonly timeoutText = timeoutText;
+  protected readonly runsText = runsText;
+  protected readonly purposeSource = purposeSource;
+  protected readonly noPurposeText = noPurposeText;
+  protected readonly familyText = familyText;
   protected readonly idOf = (h: HookInfo) => h.id;
   protected readonly groupers = HOOK_GROUPERS;
   protected readonly defaultSort = HOOK_SORT;

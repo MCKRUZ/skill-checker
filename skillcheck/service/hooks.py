@@ -16,7 +16,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from .. import claude_code, hook_risks, plugin_details, switches
+from .. import claude_code, hook_purpose, hook_risks, plugin_details, switches
 from .protocol import ApiError
 from .settings_files import MANAGED, MANAGED_FILE, YOURS, settings_files, yours
 from .settings_files import read as _read
@@ -49,20 +49,24 @@ class Hooks:
         projects = claude_code.projects(self.home)
         labels = claude_code.project_labels(projects)
         rows, disabled, managed_only = [], [], False
+        reader = hook_purpose.Reader()
         for file, scope, project, name in settings_files(self.home, self.managed_file):
             data = _read(file)
             if data.get("disableAllHooks") is True:
                 disabled.append({"file": str(file), "scope": scope, "project_name": name})
             managed_only = managed_only or (scope == MANAGED and data.get("allowManagedHooksOnly") is True)
-            rows += _rows(data.get(SECTION), file, scope, project, name, self.home, None)
+            rows += _rows(data.get(SECTION), file, scope, project, name, self.home, None, reader)
         snap = switches.Snapshot(self.home, projects)
         for plugin in claude_code.plugins(self.home):
             on, differs = self.plugin_state(snap, plugin, labels)
             manifest = claude_code._read_json(plugin.install / ".claude-plugin" / "plugin.json")
             name = labels.get(plugin.project, "") if plugin.project else ""
             for file, data in plugin_details.hook_files(plugin.install, manifest):
-                for r in _rows(data.get(SECTION), file, PLUGIN, plugin.project, name, self.home, plugin.install):
-                    rows.append({**r, "plugin": plugin.id, "plugin_on": on, "plugin_differs": differs})
+                about = (_text(data.get("description")), _text(manifest.get("description")))
+                for r in _rows(data.get(SECTION), file, PLUGIN, plugin.project, name, self.home, plugin.install,
+                               reader, about):
+                    rows.append({**r, "plugin": plugin.id, "plugin_on": on, "plugin_differs": differs,
+                                 "family": plugin.id})
         aside = [_aside_view(a) for a in self.store.all(
             "SELECT * FROM hooks_aside WHERE restored_at IS NULL ORDER BY at DESC, rowid DESC")]
         return {"hooks": rows, "disabled_by": disabled, "managed_only": managed_only, "aside": aside}
@@ -153,16 +157,21 @@ def _matcher(group) -> str:
     return value if isinstance(value, str) else ""
 
 
+def _text(value) -> str:
+    return value if isinstance(value, str) else ""
+
+
 def _rows(events, file: Path, scope: str, project: Path | None, project_name: str, home: Path,
-          plugin_root: Path | None) -> list[dict]:
+          plugin_root: Path | None, reader: hook_purpose.Reader, about: tuple[str, str] = ("", "")) -> list[dict]:
     out = []
     for event, groups in events.items() if isinstance(events, dict) else []:
         for gi, g in enumerate(groups if isinstance(groups, list) else []):
             hooks = g.get("hooks") if isinstance(g, dict) else None
             for hi, h in enumerate(hooks if isinstance(hooks, list) else []):
                 if isinstance(h, dict):
-                    out.append(_row(h, event, _matcher(g), (gi, hi), file, scope, project, project_name, home,
-                                    plugin_root))
+                    row = _row(h, event, _matcher(g), (gi, hi), file, scope, project, project_name, home,
+                               plugin_root)
+                    out.append({**row, **_why(h, row, home, project, plugin_root, reader, about)})
     return out
 
 
@@ -191,6 +200,20 @@ def _row(h: dict, event: str, matcher: str, place: tuple[int, int], file: Path, 
         "editable": scope in YOURS and kind in EDITABLE_TYPES and not secret,
         "can_turn_off": scope in YOURS,
     }
+
+
+def _why(h: dict, row: dict, home: Path, project: Path | None, plugin_root: Path | None,
+         reader: hook_purpose.Reader, about: tuple[str, str]) -> dict:
+    """Why the hook is there, the script it runs and that script's folder family; any key in them masked."""
+    command = str(h.get("command", "")) if row["type"] == "command" else ""
+    scripts = [p for _, p in hook_risks.script_paths(command, home, project, plugin_root)] if command else []
+    found = [p for p in scripts if p.is_file()]
+    prompt = str(h.get("prompt", "")) if row["type"] in hook_purpose.PROMPT_KINDS else ""
+    words, source = hook_purpose.purpose(row["type"], prompt, found, reader, *about, row["status_message"])
+    script = (found or scripts)[0] if scripts else None
+    return {"purpose": hook_risks.masked(words), "purpose_from": source,
+            "script": hook_risks.masked(str(script)) if script else "",
+            "family": hook_risks.masked(hook_purpose.family(script, home)) if script else ""}
 
 
 def _without(groups: list, group: int, index: int) -> list:

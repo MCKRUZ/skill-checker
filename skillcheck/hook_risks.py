@@ -61,10 +61,11 @@ def _expand(word: str, home: Path, project: Path | None, plugin_root: Path | Non
     return str(home) + word[1:] if word.startswith("~") else word
 
 
-def missing_scripts(command: str, home: Path, project: Path | None = None,
-                    plugin_root: Path | None = None) -> list[str]:
-    """Script files the command names by path that aren't there. A name with a variable left in it, or a bare
-    file name (found through the PATH or the working folder), can't be checked and isn't reported."""
+def script_paths(command: str, home: Path, project: Path | None = None,
+                 plugin_root: Path | None = None) -> list[tuple[str, Path]]:
+    """Each script file the command names by path: the path as written (variables filled in) and where it points,
+    whether or not it is there. A name with a variable left in it, or a bare file name (found through the PATH or
+    the working folder), can't be placed and isn't listed."""
     out = []
     for word in _words(command):
         path = _expand(word, home, project, plugin_root)
@@ -76,9 +77,15 @@ def missing_scripts(command: str, home: Path, project: Path | None = None,
             if project is None:     # outside a project the folder a hook runs in varies
                 continue
             p = project / p         # Claude Code runs a project's hooks in the project folder
-        if (p.is_absolute() or path.startswith((".", "/"))) and not p.exists():
-            out.append(path)
+        if p.is_absolute() or path.startswith((".", "/")):
+            out.append((path, p))
     return out
+
+
+def missing_scripts(command: str, home: Path, project: Path | None = None,
+                    plugin_root: Path | None = None) -> list[str]:
+    """Script files the command names by path that aren't there."""
+    return [path for path, p in script_paths(command, home, project, plugin_root) if not p.exists()]
 
 
 def notes(event: str, matcher: str, command: str, home: Path, project: Path | None = None,

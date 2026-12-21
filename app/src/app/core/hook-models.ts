@@ -42,7 +42,20 @@ export interface HookInfo {
   /** Yours or a project's, a command or prompt, and no key in it. */
   readonly editable: boolean;
   readonly can_turn_off: boolean;
+  /** Why it is there, in its author's words (a key in them masked); '' when nothing says. */
+  readonly purpose: string;
+  readonly purpose_from: PurposeSource;
+  /** The script it runs, when its command names one by path. */
+  readonly script: string;
+  /** The script's folder family, or the plugin it comes with; '' with no script. */
+  readonly family: string;
 }
+
+/**
+ * Where a hook's purpose comes from: the note at the top of its script, its prompt, its plugin's hook file or
+ * description, or the text it shows while it runs.
+ */
+export type PurposeSource = 'script' | 'prompt' | 'hooks_file' | 'plugin' | 'status' | '';
 
 /** A settings file that switches every hook off. */
 export interface HooksDisabled {

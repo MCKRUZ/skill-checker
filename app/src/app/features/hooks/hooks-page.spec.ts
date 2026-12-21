@@ -106,6 +106,37 @@ describe('HooksPage', () => {
     expect(detail()).toContain('Its command holds a key, so it isn’t edited here.');
   });
 
+  it('should lead each row with why the hook is there and keep its command in the side panel', async () => {
+    const engine = new FakeEngine();
+    const script = 'C:/h/.claude/hooks/guard.js';
+    engine.reply = list({
+      hooks: [
+        hook({
+          id: 'guard',
+          command: `node ${script}`,
+          purpose: 'Blocks risky pushes. It asks first.',
+          purpose_from: 'script',
+          script,
+          family: 'Your hooks folder',
+        }),
+        hook({ id: 'bare', event: 'Stop', matcher: '', command: 'echo hi' }),
+      ],
+    });
+    const { rowButton, settle, detail } = await setup(engine);
+    const cell = (id: string) => rowButton(id).closest('td')!.textContent!.replace(/\s+/g, ' ');
+    expect(rowButton('guard').textContent!.trim()).toBe('Blocks risky pushes.');
+    expect(cell('guard')).toContain('guard.js');
+    expect(cell('guard'), 'the raw command lives in the side panel').not.toContain('node C:/');
+    expect(detail()).toContain('Why it’s here');
+    expect(detail()).toContain('Blocks risky pushes. It asks first.');
+    expect(detail()).toContain('From the note at the top of guard.js');
+    expect(detail()).toContain(`node ${script}`);
+    expect(cell('bare')).toContain('Nothing says why it’s here');
+    rowButton('bare').click();
+    await settle();
+    expect(detail()).toContain('It runs a command directly, and nothing says why.');
+  });
+
   it('should show a plugin’s hook without changing it', async () => {
     const { rowButton, settle, detail, button } = await setup();
     rowButton('fmt').click();
@@ -250,9 +281,16 @@ describe('HooksPage', () => {
       'secret',
       'fmt',
     ]);
-    for (const label of ['When it runs', 'Runs for', 'Where', 'Runs'])
+    for (const label of [
+      'What it’s for',
+      'When it runs',
+      'Runs for',
+      'Belongs to',
+      'Where',
+      'Runs',
+    ])
       expect(head(label), `${label} can be sorted`).toBeTruthy();
-    expect(el().querySelectorAll('thead th[aria-sort]').length).toBe(4);
+    expect(el().querySelectorAll('thead th[aria-sort]').length).toBe(6);
   });
 
   it('should open the one chosen by click or arrow key', async () => {
@@ -327,7 +365,7 @@ describe('HooksPage', () => {
     const engine = new FakeEngine();
     engine.reply = list({ hooks: [hook({ id: 'many', matcher: 'Edit|Write|MultiEdit' })] });
     const { el } = await setup(engine);
-    const cell = el().querySelectorAll('sc-data-grid tbody tr.click td')[1];
+    const cell = el().querySelectorAll('sc-data-grid tbody tr.click td')[2];
     expect(cell.textContent!.trim()).toBe('Edit|Write|MultiEdit');
     expect(cell.querySelectorAll('wbr').length, 'a break point after each bar').toBe(2);
   });

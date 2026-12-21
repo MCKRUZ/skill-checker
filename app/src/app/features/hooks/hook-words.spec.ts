@@ -14,8 +14,10 @@ import {
   offBecause,
   parseTimeout,
   stateOf,
+  purposeSource,
   timeoutText,
   whereText,
+  whyText,
 } from './hook-words';
 
 export function hook(over: Partial<HookInfo> = {}): HookInfo {
@@ -43,6 +45,10 @@ export function hook(over: Partial<HookInfo> = {}): HookInfo {
     notes: [],
     editable: true,
     can_turn_off: true,
+    purpose: '',
+    purpose_from: '',
+    script: '',
+    family: '',
     ...over,
   };
 }
@@ -170,8 +176,10 @@ describe('hook words', () => {
     const words = (h: HookInfo) =>
       Object.fromEntries(hookColumns(list).map((c) => [c.id, cellText(c, h)]));
     expect(words(hook())).toEqual({
+      why: 'node guard.js',
       moment: 'Before Claude uses a tool',
       for: 'Bash',
+      family: 'No script',
       where: 'Yours, in every project',
       state: 'Runs',
     });
@@ -188,12 +196,16 @@ describe('hook words', () => {
     expect(HOOK_SORT).toEqual({ id: 'moment', desc: false });
     const columns = hookColumns(hookList());
     expect(Object.fromEntries(columns.map((c) => [c.id, c.firstDir ?? 'asc']))).toEqual({
+      why: 'asc',
       moment: 'asc',
       for: 'asc',
+      family: 'asc',
       where: 'asc',
       state: 'desc',
     });
-    expect(columns.find((c) => c.id === 'moment')!.hideable).toBe(false);
+    expect(columns.find((c) => c.id === 'why')!.hideable, 'what it is for always shows').toBe(
+      false,
+    );
     expect(columns.find((c) => c.id === 'state')!.filter).toBe('choice');
   });
 
@@ -204,8 +216,64 @@ describe('hook words', () => {
     expect(headline([hook()])).toBe('You have 1 hook of your own.');
   });
 
+  it('should lead with the first sentence of why it is there, cut short at a word', () => {
+    const guard = hook({
+      purpose: 'Git Safety Hook: blocks dangerous git commands. It also checks pushes.',
+      purpose_from: 'script',
+      script: 'C:/home/.claude/hooks/quality-gates/git-safety.ps1',
+    });
+    expect(whyText(guard)).toBe('Git Safety Hook: blocks dangerous git commands.');
+    expect(
+      whyText(hook({ purpose: 'Forwards it to http://127.0.0.1:47821/hook when the HUD runs.' })),
+    ).toBe('Forwards it to http://127.0.0.1:47821/hook when the HUD runs.');
+    const long = whyText(hook({ purpose: 'word '.repeat(60).trim() }));
+    expect(long.length).toBeLessThanOrEqual(111);
+    expect(long.endsWith('word…')).toBe(true);
+  });
+
+  it('should fall back to the script’s name, then the command, when nothing says why', () => {
+    expect(whyText(hook({ script: 'C:\\home\\.claude\\hooks\\guard.js' }))).toBe('guard.js');
+    expect(whyText(hook())).toBe('node guard.js');
+    expect(whyText(hook({ type: 'prompt', command: '', detail: 'Say hi' }))).toBe('Say hi');
+  });
+
+  it('should say where the words about a hook come from', () => {
+    const script = 'C:/home/.claude/hooks/guard.js';
+    expect(purposeSource(hook({ purpose: 'x', purpose_from: 'script', script }))).toBe(
+      'From the note at the top of guard.js',
+    );
+    expect(purposeSource(hook({ purpose: 'x', purpose_from: 'prompt' }))).toBe(
+      'The prompt it gives Claude',
+    );
+    const plugin = { scope: 'plugin' as const, plugin: 'fmt@market', purpose: 'x' };
+    expect(purposeSource(hook({ ...plugin, purpose_from: 'hooks_file' }))).toBe(
+      'From the fmt plugin’s hook file',
+    );
+    expect(purposeSource(hook({ ...plugin, purpose_from: 'plugin' }))).toBe(
+      'From the fmt plugin’s description',
+    );
+    expect(purposeSource(hook({ purpose: 'x', purpose_from: 'status' }))).toBe(
+      'What it shows while it runs',
+    );
+    expect(purposeSource(hook())).toBe('');
+  });
+
+  it('should group by the folder a script sits in, or the plugin it comes with', () => {
+    const list = hookList();
+    const family = hookColumns(list).find((c) => c.id === 'family')!;
+    const rows = [
+      hook({ id: 'a', family: 'quality-gates', script: 'x.ps1' }),
+      hook({ id: 'b', family: 'fmt@market', scope: 'plugin', plugin: 'fmt@market' }),
+      hook({ id: 'c' }),
+    ];
+    expect(rows.map((h) => cellText(family, h))).toEqual(['quality-gates', 'fmt', 'No script']);
+    expect(columnGrouper(family, rows).order).toEqual(['fmt', 'quality-gates', 'No script']);
+  });
+
   it('should find hooks by moment, command, plugin or project', () => {
     expect(matchesSearch(hook(), 'before claude')).toBe(true);
+    expect(matchesSearch(hook({ purpose: 'Blocks risky pushes' }), 'risky')).toBe(true);
+    expect(matchesSearch(hook({ family: 'quality-gates' }), 'gates')).toBe(true);
     expect(matchesSearch(hook(), 'GUARD')).toBe(true);
     expect(matchesSearch(hook({ plugin: 'fmt@m' }), 'fmt')).toBe(true);
     expect(matchesSearch(hook(), 'nothing like it')).toBe(false);

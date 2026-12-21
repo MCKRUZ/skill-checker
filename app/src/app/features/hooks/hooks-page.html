@@ -4,6 +4,8 @@
       <h1>Hooks</h1>
       <p>
         Commands and checks Claude Code runs by itself at set moments, such as before a tool runs.
+        Each says why it’s here in its author’s own words, taken from the top of its script, its
+        prompt or its plugin.
         @if (list()) {
           {{ headline() }}
         } @else {
@@ -15,7 +17,7 @@
       type="search"
       class="search"
       placeholder="Search hooks"
-      aria-label="Search hooks by moment, command, project or plugin"
+      aria-label="Search hooks by what they’re for, moment, command, folder, project or plugin"
       [value]="text()"
       (input)="text.set($any($event.target).value)"
     />
@@ -51,7 +53,7 @@
           <sc-data-grid
             tableId="hooks"
             label="Hooks"
-            lead="moment"
+            lead="why"
             groupLabel="Whose it is"
             exportName="hooks"
             [emptyText]="emptyText()"
@@ -64,13 +66,20 @@
             (pick)="choose($event)"
             (order)="order.set($event)"
           >
-            <ng-template scGridCell="moment" [scGridCellOf]="shown()" let-h let-folded="folded">
-              @if (folded && forText(h); as f) {
-                <span class="for">· {{ f }}</span>
+            <ng-template scGridCell="why" [scGridCellOf]="shown()" let-h let-folded="folded">
+              @if (h.purpose) {
+                <span class="runs mono">{{ runsText(h) }}</span>
+              } @else {
+                <span class="runs none">Nothing says why it’s here</span>
               }
-              <span class="about mono">{{ whatText(h) }}</span>
               @if (folded) {
-                <span class="folded">{{ whereText(h) }}</span>
+                <span class="folded">
+                  {{ eventWords(h.event) }}
+                  @if (forText(h); as f) {
+                    · {{ f }}
+                  }
+                  · {{ whereText(h) }}
+                </span>
               }
             </ng-template>
             <ng-template scGridCell="for" [scGridCellOf]="shown()" let-h>
@@ -142,11 +151,29 @@
                 </p>
               }
 
+              <section class="why" aria-labelledby="why-title">
+                <h3 id="why-title">Why it’s here</h3>
+                @if (h.purpose) {
+                  <p class="purpose">{{ h.purpose }}</p>
+                  <p class="source">{{ purposeSource(h) }}</p>
+                } @else {
+                  <p class="quiet">{{ noPurposeText(h) }}</p>
+                }
+              </section>
+
               <dl class="facts">
                 <dt>{{ typeWords(h.type) }}</dt>
                 <dd>
                   <pre class="code mono">{{ whatText(h) || '(empty)' }}</pre>
                 </dd>
+                @if (h.script) {
+                  <dt>Script</dt>
+                  <dd class="mono">{{ h.script }}</dd>
+                }
+                @if (familyText(h); as fam) {
+                  <dt>Belongs to</dt>
+                  <dd>{{ fam }}</dd>
+                }
                 <dt>Moment</dt>
                 <dd class="mono">{{ h.event }}</dd>
                 @if (forText(h); as f) {

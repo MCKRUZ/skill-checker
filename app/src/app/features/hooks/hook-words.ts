@@ -75,6 +75,69 @@ export function whatText(h: HookInfo): string {
   return h.command || h.detail;
 }
 
+const WHY_MAX = 110;
+
+function fileName(path: string): string {
+  return path.split(/[\\/]/).pop() ?? '';
+}
+
+function pluginName(h: HookInfo): string {
+  return h.plugin.split('@')[0];
+}
+
+/** Its first sentence, cut at a word when longer than a row holds. */
+function firstSentence(text: string): string {
+  const s = /^.*?[.!?](?=\s|$)/.exec(text)?.[0] ?? text;
+  if (s.length <= WHY_MAX) return s;
+  const cut = s.slice(0, WHY_MAX);
+  return `${cut.slice(0, cut.lastIndexOf(' ')).replace(/[,;:]$/, '')}…`;
+}
+
+/** The row's lead: the first sentence of why it is there; with nothing to say, the script's name or the command. */
+export function whyText(h: HookInfo): string {
+  if (h.purpose) return firstSentence(h.purpose);
+  return fileName(h.script) || whatText(h);
+}
+
+/** The small line under the lead: the script it runs, or what kind of hook it is. */
+export function runsText(h: HookInfo): string {
+  if (h.script) return fileName(h.script);
+  return h.type === 'command' ? h.command : typeWords(h.type);
+}
+
+/** Where the words about the hook come from, so they read as its author's claim; '' with no words. */
+export function purposeSource(h: HookInfo): string {
+  if (!h.purpose) return '';
+  switch (h.purpose_from) {
+    case 'script':
+      return `From the note at the top of ${fileName(h.script)}`;
+    case 'prompt':
+      return 'The prompt it gives Claude';
+    case 'hooks_file':
+      return `From the ${pluginName(h)} plugin’s hook file`;
+    case 'plugin':
+      return `From the ${pluginName(h)} plugin’s description`;
+    case 'status':
+      return 'What it shows while it runs';
+    default:
+      return '';
+  }
+}
+
+/** What the side panel says when nothing says why the hook is there. */
+export function noPurposeText(h: HookInfo): string {
+  if (h.script)
+    return `${fileName(h.script)} has no note at its top saying why. Add one and it shows here.`;
+  if (h.type === 'command') return 'It runs a command directly, and nothing says why.';
+  return 'Nothing says why it’s here.';
+}
+
+/** The folder its script sits in, or the plugin it comes with. */
+export function familyText(h: HookInfo): string {
+  if (h.scope === 'plugin') return pluginName(h);
+  return h.family;
+}
+
 export function whereText(h: HookInfo): string {
   if (h.scope === 'user') return 'Yours, in every project';
   if (h.scope === 'project') return h.project_name;
@@ -133,6 +196,9 @@ export function matchesSearch(h: HookInfo, text: string): boolean {
     h.plugin,
     h.project_name,
     h.status_message,
+    h.purpose,
+    h.script,
+    h.family,
   ].some((s) => s.toLowerCase().includes(q));
 }
 
@@ -168,13 +234,20 @@ const TONE_RANK: Readonly<Record<Tone, number>> = { good: 0, quiet: 1, warn: 2 }
 export function hookColumns(list: HookList): GridColumn<HookInfo>[] {
   return [
     {
+      id: 'why',
+      header: 'What it’s for',
+      value: whyText,
+      size: 360,
+      minSize: 200,
+      hideable: false,
+    },
+    {
       id: 'moment',
       header: 'When it runs',
       value: (h) => momentRank(h.event),
       text: (h) => eventWords(h.event),
-      size: 300,
-      minSize: 160,
-      hideable: false,
+      size: 190,
+      minSize: 120,
     },
     {
       id: 'for',
@@ -183,6 +256,14 @@ export function hookColumns(list: HookList): GridColumn<HookInfo>[] {
       text: (h) => forText(h) || 'Every time',
       fold: 'wide',
       size: 120,
+    },
+    {
+      id: 'family',
+      header: 'Belongs to',
+      value: (h) => familyText(h) || null,
+      text: (h) => familyText(h) || 'No script',
+      fold: 'wide',
+      size: 150,
     },
     { id: 'where', header: 'Where', value: whereText, fold: 'wide', size: 180 },
     {

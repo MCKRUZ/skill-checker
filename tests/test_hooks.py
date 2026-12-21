@@ -77,6 +77,40 @@ class HooksTest(unittest.TestCase):
         self.assertIn("every_tool", codes)
         self.assertIn("missing_script", codes, "the plugin's own root is used to find its script")
 
+    def test_a_hook_says_why_it_is_there_from_its_scripts_opening_note_with_any_key_masked(self):
+        script = self.fake.home / ".claude" / "hooks" / "my guards" / "guard.py"
+        script.parent.mkdir(parents=True)
+        script.write_text(f'"""\nBlocks risky pushes, using {TOKEN} to ask the server.\n"""\n', encoding="utf-8")
+        settings = json.loads(self.user.read_text(encoding="utf-8"))
+        settings["hooks"]["PreToolUse"].append({"hooks": [command(f'python "{script.as_posix()}"')]})
+        write_json(self.user, settings)
+        listed = self.listed()
+        guard = next(h for h in listed["hooks"] if "guard.py" in h["command"])
+        self.assertTrue(guard["purpose"].startswith("Blocks risky pushes"))
+        self.assertEqual((guard["purpose_from"], guard["family"]), ("script", "my guards"))
+        self.assertEqual(Path(guard["script"]), script)
+        self.assertNotIn(TOKEN, json.dumps(listed), "a key in a script's note never leaves the engine")
+
+    def test_a_prompt_hook_says_why_with_its_prompt(self):
+        hi = self.hook("Say hi")
+        self.assertEqual((hi["purpose"], hi["purpose_from"], hi["family"]), ("Say hi", "prompt", ""))
+
+    def test_an_inline_command_has_no_note_and_no_folder(self):
+        first = self.hook("echo first")
+        self.assertEqual((first["purpose"], first["purpose_from"], first["family"], first["script"]), ("", "", "", ""))
+
+    def test_a_plugin_hook_without_a_note_uses_its_hook_file_then_its_plugin_description(self):
+        hooks = json.loads(self.plugin_hooks.read_text(encoding="utf-8"))
+        write_json(self.plugin_hooks, {**hooks, "description": "Formats files after each edit."})
+        write_json(self.fake.p1 / ".claude-plugin" / "plugin.json",
+                   {"name": "p1", "skills": ["./extra/e1"], "description": "Tidies code."})
+        fmt = self.hook("fmt.sh")
+        self.assertEqual((fmt["purpose"], fmt["purpose_from"], fmt["family"]),
+                         ("Formats files after each edit.", "hooks_file", "p1@m"))
+        write_json(self.plugin_hooks, hooks)
+        fmt = self.hook("fmt.sh")
+        self.assertEqual((fmt["purpose"], fmt["purpose_from"]), ("Tidies code.", "plugin"))
+
     def test_disable_all_hooks_is_reported_with_its_file(self):
         self.assertEqual([(d["scope"], d["project_name"]) for d in self.listed()["disabled_by"]], [("local", "proj-a")])
 
