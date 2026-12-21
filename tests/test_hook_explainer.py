@@ -117,6 +117,18 @@ class AutoExplainTest(unittest.TestCase):
         with mock.patch.object(self.service.facts, "caught_up", return_value=True):
             self.assertIsNone(self.auto.maybe_start(), "tests and offline runs never spend")
 
+    def test_once_the_days_limit_is_used_nothing_starts_on_its_own_and_the_page_is_told(self):
+        self.service.settings.update({"hook_explain_limit_usd": 0.25})
+        self.claude.cost = 0.24
+        self.run_now()
+        status = self.auto.status()
+        self.assertEqual((status["spent_today_usd"], status["room_today"], status["waiting"]), (0.24, False, 2))
+        jobs_before = len(self.service.jobs.list())
+        with mock.patch.object(self.service.facts, "caught_up", return_value=True), \
+                mock.patch.dict(os.environ, {"SKILLCHECK_OFFLINE": "0"}):
+            self.assertIsNone(self.auto.maybe_start(), "an empty run each time the page opens would be noise")
+        self.assertEqual(len(self.service.jobs.list()), jobs_before)
+
     def test_stopping_a_run_keeps_what_it_already_explained(self):
         view = self.auto.start()
         self.auto.stop()

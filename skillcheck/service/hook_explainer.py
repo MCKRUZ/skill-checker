@@ -10,6 +10,7 @@ project's settings could name any file on the PC. It starts on its own (maybe_st
   * once the session logs are read whole: before that a tool used this week can look gone, the findings differ, and
     every answer would be bought twice;
   * never offline (SKILLCHECK_OFFLINE=1), which is how tests run.
+  * while one more ask still fits under today's cap: otherwise each look would start a run that stops at once.
 Pressing the button on the page (start) skips the first two, never the limit.
 """
 from __future__ import annotations
@@ -34,15 +35,22 @@ class HookExplainer:
         self.facts = facts
 
     def status(self) -> dict:
-        running = self._running()
+        running, today = self._running(), self.detail.spent_today()
         return {"enabled": bool(self.settings.get("hook_explain_auto")),
                 "limit_usd": float(self.settings.get("hook_explain_limit_usd")),
+                "spent_today_usd": round(today, 4), "room_today": self._room(today),
                 "waiting": len(self.waiting()), "job": running}
+
+    def _room(self, today: float) -> bool:
+        """True while one more ask, at its own limit, still fits under today's cap."""
+        return today + BUDGET_USD <= float(self.settings.get("hook_explain_limit_usd"))
 
     def maybe_start(self) -> dict | None:
         if os.environ.get("SKILLCHECK_OFFLINE") == "1" or not self.settings.get("hook_explain_auto"):
             return None
-        if not self.facts.caught_up() or self._running() or not self.waiting():
+        if not self.facts.caught_up() or self._running() or not self._room(self.detail.spent_today()):
+            return None
+        if not self.waiting():
             return None
         return self.start()
 
