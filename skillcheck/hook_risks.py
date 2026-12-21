@@ -47,6 +47,21 @@ def _words(command: str) -> list[str]:
         return command.split()
 
 
+def exec_form(hook: dict) -> bool:
+    """Claude Code's exec form: with `args`, `command` is only the program, run with `args` and no shell."""
+    return isinstance(hook.get("args"), list)
+
+
+def command_line(hook: dict) -> str:
+    """A command hook's whole command as one line: in exec form the program and each argument, any holding a space
+    quoted, so every check (scripts, keys, notes) reads what Claude Code runs, never the program name alone."""
+    command = str(hook.get("command", "") or "")
+    if not exec_form(hook):
+        return command
+    words = [command, *(str(a) for a in hook["args"])]
+    return " ".join(f'"{w}"' if not w or any(c.isspace() for c in w) else w for w in words)
+
+
 def has_secret(command: str) -> bool:
     """Whether masking would change it. The two must agree: a command shown masked is never offered for editing,
     or saving it would write the mask over the key."""

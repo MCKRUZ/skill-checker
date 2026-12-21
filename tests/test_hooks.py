@@ -91,6 +91,37 @@ class HooksTest(unittest.TestCase):
         self.assertEqual(Path(guard["script"]), script)
         self.assertNotIn(TOKEN, json.dumps(listed), "a key in a script's note never leaves the engine")
 
+    def test_a_hook_whose_arguments_are_listed_apart_is_read_whole_everywhere(self):
+        # Claude Code's exec form: `command` is the program and `args` its arguments, run with no shell.
+        script = self.fake.proj_a / ".claude" / "hooks" / "gate.ps1"
+        script.parent.mkdir(parents=True)
+        script.write_text("# Stops a push until the review passes.\nWrite-Output ok\n", encoding="utf-8")
+        project = self.fake.proj_a / ".claude" / "settings.json"
+        write_json(project, {"hooks": {
+            "PreToolUse": [{"matcher": "Bash", "hooks": [
+                {"type": "command", "command": "pwsh",
+                 "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.claude/hooks/gate.ps1"]},
+                {"type": "command", "command": "pwsh",
+                 "args": ["-File", "${CLAUDE_PROJECT_DIR}/.claude/hooks/gone.ps1"]},
+                {"type": "command", "command": "curl", "args": ["-H", f"Authorization: Bearer {TOKEN}"]}]}]}})
+        listed = self.listed()
+        gate = next(h for h in listed["hooks"] if "gate.ps1" in h["command"])
+        self.assertEqual(gate["command"], 'pwsh -NoProfile -File ${CLAUDE_PROJECT_DIR}/.claude/hooks/gate.ps1')
+        self.assertEqual((Path(gate["script"]), gate["purpose"]), (script, "Stops a push until the review passes."))
+        self.assertFalse(gate["editable"], "the editor changes `command` only, which would leave the args behind")
+        self.assertTrue(gate["exec_form"])
+        with self.assertRaises(ApiError):
+            self.call["hooks.edit"]({**self.ref(gate), "changes": {"command": "echo replaced"}})
+        gone = next(h for h in listed["hooks"] if "gone.ps1" in h["command"])
+        self.assertIn("missing_script", [n["code"] for n in gone["notes"]])
+        curl = next(h for h in listed["hooks"] if h["command"].startswith("curl"))
+        self.assertIn("secret_in_command", [n["code"] for n in curl["notes"]])
+        self.assertNotIn(TOKEN, json.dumps(listed))
+        detail = self.call["hooks.detail"]({"id": gate["id"]})
+        self.assertEqual(Path(detail["scan"]["script"]), script, "Explain reads the script the args name")
+        self.call["hooks.turn_off"](self.ref(gate))
+        self.assertIn("gate.ps1", self.listed()["aside"][0]["text"])
+
     def test_a_prompt_hook_says_why_with_its_prompt(self):
         hi = self.hook("Say hi")
         self.assertEqual((hi["purpose"], hi["purpose_from"], hi["family"]), ("Say hi", "prompt", ""))

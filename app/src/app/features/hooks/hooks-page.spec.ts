@@ -134,6 +134,25 @@ describe('HooksPage', () => {
     expect(detail()).toContain('Its command holds a key, so it isn’t edited here.');
   });
 
+  it('should say why a hook with its arguments listed apart is not edited here', async () => {
+    const engine = new FakeEngine();
+    engine.reply = list({
+      hooks: [
+        hook({
+          id: 'gate',
+          command: 'pwsh -File ${CLAUDE_PROJECT_DIR}/.claude/hooks/gate.ps1',
+          editable: false,
+          exec_form: true,
+        }),
+      ],
+    });
+    const { detail, button } = await setup(engine);
+    expect(detail()).toContain(
+      'It lists its program and arguments apart, so it isn’t edited here.',
+    );
+    expect(button('Edit')).toBeUndefined();
+  });
+
   it('should lead each row with why the hook is there and keep its command in the side panel', async () => {
     const engine = new FakeEngine();
     const script = 'C:/h/.claude/hooks/guard.js';

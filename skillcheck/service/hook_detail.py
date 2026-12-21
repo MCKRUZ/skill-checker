@@ -56,7 +56,7 @@ class HookDetail:
         src = self.hooks.source(hook_id)
         row, hook = src["row"], src["hook"]
         script: Path | None = src["scripts"][0] if src["scripts"] else None
-        command = str(hook.get("command", "")) if row["type"] == "command" else ""
+        command = hook_risks.command_line(hook) if row["type"] == "command" else ""
         text, cut = hook_traits.read(script) if script else ("", False)
         scanned = text if script else command
         hand_offs = [s.name for s in src["scripts"][1:]] + hook_traits.hand_offs(scanned, script.name if script else "")
@@ -96,7 +96,7 @@ class HookDetail:
         (or, with none, its command) names. How often it ran is left out, so an answer is asked again only when one
         of these changes."""
         row, script = src["row"], src["scripts"][0] if src["scripts"] else None
-        text = hook_traits.read(script)[0] if script else str(src["hook"].get("command", ""))
+        text = hook_traits.read(script)[0] if script else hook_risks.command_line(src["hook"])
         project = Path(row["project"]) if row["project"] else None
         notes = [{"code": n["code"], "text": n["text"]} for n in row["notes"]]
         return notes + hook_checks.findings(text, script, self.hooks.home, project, src["plugin_root"], known,

@@ -11,6 +11,8 @@ import json
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from . import hook_risks
+
 FOLDER = Path(".claude") / "hooks" / "spend-guard"
 WINDOW = timedelta(hours=5)
 MARKS = ("spend-guard", "spend_guard", "governor.py")
@@ -34,7 +36,7 @@ def _hook_commands(settings: dict) -> list[str]:
         for group in groups if isinstance(groups, list) else []:
             for hook in (group.get("hooks") or []) if isinstance(group, dict) else []:
                 if isinstance(hook, dict) and isinstance(hook.get("command"), str):
-                    found.append(hook["command"])
+                    found.append(hook_risks.command_line(hook))
     return found
 
 

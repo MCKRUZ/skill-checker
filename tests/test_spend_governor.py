@@ -52,6 +52,10 @@ class ReadGovernor(unittest.TestCase):
             {"type": "command", "command": "python ~/.claude/hooks/spend-guard/spend_guard.py check"}]}]}}),
             encoding="utf-8")
         self.assertTrue(g.read(self.home)["hooks_on"])
+        (self.home / ".claude" / "settings.json").write_text(json.dumps({"hooks": {"PreToolUse": [{"hooks": [
+            {"type": "command", "command": "python", "args": ["~/.claude/hooks/spend-guard/spend_guard.py"]}]}]}}),
+            encoding="utf-8")
+        self.assertTrue(g.read(self.home)["hooks_on"], "a hook giving its arguments apart is found too")
 
 
 class SpendItems(unittest.TestCase):

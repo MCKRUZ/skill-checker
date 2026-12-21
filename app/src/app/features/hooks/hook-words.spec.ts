@@ -44,6 +44,7 @@ export function hook(over: Partial<HookInfo> = {}): HookInfo {
     plugin_differs: [],
     notes: [],
     editable: true,
+    exec_form: false,
     can_turn_off: true,
     purpose: '',
     purpose_from: '',

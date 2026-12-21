@@ -97,7 +97,7 @@ class Hooks:
         path, scope, project, name, root, about, extra = where
         row = _row(h, event, _matcher(g), place, path, scope, project, name, self.home, root)
         row = {**row, **_why(h, row, self.home, project, root, reader, about), **extra}
-        command = str(h.get("command", "")) if row["type"] == "command" else ""
+        command = hook_risks.command_line(h) if row["type"] == "command" else ""
         scripts = [s for _, s in hook_risks.script_paths(command, self.home, project, root)] if command else []
         return {"row": row, "hook": h, "scripts": [s for s in scripts if s.is_file()], "plugin_root": root}
 
@@ -167,6 +167,9 @@ class Hooks:
         field = EDITABLE_TYPES.get(str(hook.get("type", "command")))
         if not field:
             raise ApiError("Only command and prompt hooks are edited here.")
+        if field == "command" and hook_risks.exec_form(hook):
+            raise ApiError("This hook lists its program and arguments apart, so it isn't edited here. Edit its "
+                           "settings file instead.")
         if hook_risks.has_secret(str(hook.get(field, ""))):
             raise ApiError(f"This hook's {field} holds a key or password, shown masked, so it isn't edited here. "
                            "Move the key into an environment variable first.")
@@ -226,7 +229,8 @@ def _rows(events, file: Path, scope: str, project: Path | None, project_name: st
 def _row(h: dict, event: str, matcher: str, place: tuple[int, int], file: Path, scope: str, project: Path | None,
          project_name: str, home: Path, plugin_root: Path | None) -> dict:
     kind = str(h.get("type", "command"))
-    command = str(h.get("command", "")) if kind == "command" else ""
+    command = hook_risks.command_line(h) if kind == "command" else ""
+    exec_form = kind == "command" and hook_risks.exec_form(h)
     if kind in DETAIL:
         detail = str(h.get(DETAIL[kind], ""))
     elif kind == "mcp_tool":
@@ -246,8 +250,9 @@ def _row(h: dict, event: str, matcher: str, place: tuple[int, int], file: Path, 
         "condition": str(h.get("if", "") or ""),
         "file": str(file), "group": place[0], "index": place[1], "version": fingerprint(h),
         "scope": scope, "project": str(project or ""), "project_name": project_name,
-        "plugin": "", "plugin_on": None, "plugin_differs": [], "notes": notes,
-        "editable": scope in YOURS and kind in EDITABLE_TYPES and not secret,
+        "plugin": "", "plugin_on": None, "plugin_differs": [], "notes": notes, "exec_form": exec_form,
+        # The editor changes one field: in exec form that would leave the arguments behind.
+        "editable": scope in YOURS and kind in EDITABLE_TYPES and not secret and not exec_form,
         "can_turn_off": scope in YOURS,
     }
 
@@ -255,7 +260,7 @@ def _row(h: dict, event: str, matcher: str, place: tuple[int, int], file: Path, 
 def _why(h: dict, row: dict, home: Path, project: Path | None, plugin_root: Path | None,
          reader: hook_purpose.Reader, about: tuple[str, str]) -> dict:
     """Why the hook is there, the script it runs and that script's folder family; any key in them masked."""
-    command = str(h.get("command", "")) if row["type"] == "command" else ""
+    command = hook_risks.command_line(h) if row["type"] == "command" else ""
     scripts = [p for _, p in hook_risks.script_paths(command, home, project, plugin_root)] if command else []
     found = [p for p in scripts if p.is_file()]
     prompt = str(h.get("prompt", "")) if row["type"] in hook_purpose.PROMPT_KINDS else ""
@@ -313,6 +318,6 @@ def _edited(hook: dict, field: str, changes) -> dict:
 def _aside_view(row: dict) -> dict:
     hook = json.loads(row["hook_text"])
     kind = str(hook.get("type", "command"))
-    text = hook.get("command", "") if kind == "command" else hook.get(DETAIL.get(kind, ""), "")
+    text = hook_risks.command_line(hook) if kind == "command" else hook.get(DETAIL.get(kind, ""), "")
     return {"id": row["id"], "event": row["event"], "matcher": row["matcher"], "file": row["file"], "type": kind,
             "text": hook_risks.masked(str(text or "")), "at": row["at"]}

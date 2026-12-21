@@ -41,6 +41,8 @@ export interface HookInfo {
   readonly notes: readonly HookNote[];
   /** Yours or a project's, a command or prompt, and no key in it. */
   readonly editable: boolean;
+  /** Its program and arguments are listed apart (`args`), so the one-line editor can't change it. */
+  readonly exec_form: boolean;
   readonly can_turn_off: boolean;
   /** Why it is there, in its author's words (a key in them masked); '' when nothing says. */
   readonly purpose: string;

@@ -263,7 +263,10 @@
               } @else {
                 @if (!h.editable) {
                   <p class="quiet">
-                    @if (h.type === 'command' || h.type === 'prompt') {
+                    @if (h.exec_form) {
+                      It lists its program and arguments apart, so it isn’t edited here. Change it
+                      in its settings file.
+                    } @else if (h.type === 'command' || h.type === 'prompt') {
                       Its command holds a key, so it isn’t edited here.
                     } @else {
                       Only command and prompt hooks are edited here.
