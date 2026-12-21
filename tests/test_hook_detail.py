@@ -84,6 +84,18 @@ class HookDetailTest(unittest.TestCase):
         shown = self.service.hook_detail.detail(self.guard)["explanation"]
         self.assertEqual((shown["text"], shown["cost_usd"]), ("It stops force pushes.", 0.04))
 
+    def test_claude_is_asked_for_a_plain_answer_that_ends_in_a_verdict(self):
+        self.service.hook_detail.explain_now(self.guard)
+        [sent] = self.claude.sent
+        question = sent.split("<hook>")[0].lower()
+        for asked in ("everyday comparison", "worth knowing", "verdict", "plain text", "no code"):
+            self.assertIn(asked, question)
+
+    def test_formatting_marks_are_dropped_because_the_panel_shows_text_as_it_is(self):
+        self.claude.answer = "## In short\n**What it does:** stops `git push --force`.\n__Verdict:__ keep it."
+        got = self.service.hook_detail.explain_now(self.guard)
+        self.assertEqual(got["text"], "In short\nWhat it does: stops git push --force.\nVerdict: keep it.")
+
     def test_the_command_and_a_url_are_masked_before_they_are_sent(self):
         settings = json.loads(self.user.read_text(encoding="utf-8"))
         settings["hooks"]["Stop"] = [{"hooks": [
