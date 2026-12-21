@@ -338,5 +338,10 @@ were removed. This free check finds that.
 * **First run.** The new log reader re-reads every session log once (about 14 GB) after the app restarts. Until
   that whole read finishes, the check says the logs aren't fully read yet instead of judging from part of them,
   which could call a tool used this week gone.
+* **Only tool-server tools can be gone.** The logs list just the tools that load on demand. On the first real read
+  (2026-12-21, 6,079 logs), 9 skills were flagged for `AskUserQuestion` and 1 for `Workflow`, both Claude Code's
+  own tools and both still here: they became always loaded and stopped being listed. `Read` and `Bash` were never
+  listed at all. Claude Code's own tools are now never judged gone. After the fix: 1 of 62 personal skills
+  flagged (mcp-servers, for a server set up in one project only).
 * **Renames.** A tool is called renamed only when every tool its old server had now sits on one other server.
   One shared tool name, like `search`, proves nothing.

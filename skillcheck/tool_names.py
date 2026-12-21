@@ -76,7 +76,9 @@ class KnownTools:
             recent_short.setdefault(squeeze(tool), set()).add(squeeze(server))
         recent_servers = {squeeze(_parts(n)[0]) for n in recent if _parts(n)[0]}
         recent_servers |= {squeeze(s) for s, at in servers_seen.items() if at >= cutoff}
-        older = {n: at for n, at in seen.items() if n not in recent}
+        # Only tool-server tools can be gone. The logs list just the tools that load on demand, so one of Claude
+        # Code's own that became always loaded stops being listed while it is still there.
+        older = {n: at for n, at in seen.items() if n not in recent and _parts(n)[0]}
         older_short = {squeeze(_parts(n)[1]): n for n in sorted(older) if squeeze(_parts(n)[1]) not in recent_short}
         older_servers: dict[str, str] = {}
         for n, at in [*((_parts(n)[0], at) for n, at in older.items()), *servers_seen.items()]:

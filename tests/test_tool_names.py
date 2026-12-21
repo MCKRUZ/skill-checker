@@ -129,8 +129,12 @@ class Names(unittest.TestCase):
     def test_ordinary_words_in_backticks_are_never_flagged(self):
         self.assertEqual([], self.check("Write `report.html` to `research/<slug>/` and read `stats` and `query`."))
 
-    def test_a_built_in_tool_claude_code_dropped_is_gone(self):
-        self.assertEqual([("tool-gone", "TodoWrite")], self.check("Track steps with `TodoWrite`."))
+    def test_claude_codes_own_tools_are_never_called_gone(self):
+        """The logs list only the tools that load on demand: one of Claude Code's own that became always loaded stops
+        being listed (AskUserQuestion, last listed 2026-11-30, is still here), and Read was never listed at all."""
+        seen = {**SEEN, "AskUserQuestion": OLD, "Workflow": OLD}
+        self.assertEqual([], self.check("Track steps with `TodoWrite`, ask with `AskUserQuestion`, then `Workflow`.",
+                                        seen=seen))
 
     def test_each_name_is_reported_once(self):
         self.assertEqual([("tool-gone", "mcp__gitnexus__query")],
