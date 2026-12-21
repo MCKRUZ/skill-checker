@@ -24,7 +24,7 @@ import {
   waitNote,
   waitText,
 } from './hook-detail-words';
-import { noPurposeText, purposeSource } from './hook-words';
+import { RunState, noPurposeText, purposeSource } from './hook-words';
 
 /**
  * The part of a hook's side panel the engine reads when the hook is chosen: its whole opening note, what its code
@@ -43,6 +43,8 @@ export class HookDetailPanel {
   private readonly notify = inject(Notifier);
 
   readonly hook = input.required<HookInfo>();
+  /** Whether it runs at its moment, which the page knows from the whole list. */
+  readonly runs = input<RunState>('runs');
 
   protected readonly detail = signal<HookDetail | null>(null);
   protected readonly failed = signal('');

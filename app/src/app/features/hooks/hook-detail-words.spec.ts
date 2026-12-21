@@ -11,6 +11,8 @@ import {
   waitNote,
   waitText,
 } from './hook-detail-words';
+import { runState } from './hook-words';
+import { hook, hookList } from './hook-words.spec';
 
 export function detailOf(over: Partial<HookDetail> = {}): HookDetail {
   return {
@@ -38,17 +40,46 @@ const moment = (over: Partial<HookMoment> = {}): HookMoment => ({
 
 describe('hook detail words', () => {
   it('should count what the moment is a count of, and say when the logs do not count it', () => {
-    expect(happenedText(moment(), 'PreToolUse', true)).toBe(
-      '1,204 tool calls it runs for in the last 30 days.',
+    expect(happenedText(moment(), hook(), 'runs', true)).toBe(
+      'Its moment came 1,204 times in the last 30 days (matching tool calls).',
     );
-    expect(happenedText(moment({ happened: 1 }), 'Stop', true)).toBe(
-      '1 answer in the last 30 days.',
+    expect(happenedText(moment({ happened: 1 }), hook({ event: 'Stop' }), 'runs', true)).toBe(
+      'Its moment came 1 time in the last 30 days (answer).',
     );
-    expect(happenedText(moment({ happened: null }), 'SessionStart', true)).toContain('don’t count');
     expect(
-      happenedText(moment(), 'PreToolUse', false),
+      happenedText(moment({ happened: null }), hook({ event: 'SessionStart' }), 'runs', true),
+    ).toContain('don’t count');
+    expect(
+      happenedText(moment(), hook(), 'runs', false),
       'never a 0 before the logs are read',
     ).toContain('Still reading');
+  });
+
+  it('should never credit a hook with runs it did not make', () => {
+    expect(happenedText(moment(), hook(), 'off', true)).toContain(
+      'It’s off, so it ran at none of them.',
+    );
+    expect(happenedText(moment(), hook(), 'some', true)).toContain('so it ran at fewer');
+    expect(happenedText(moment(), hook({ condition: 'Bash(git *)' }), 'runs', true)).toContain(
+      'at most that often',
+    );
+  });
+
+  it('should know a hook is off when all hooks are, or its plugin is off everywhere', () => {
+    const allOff = hookList({ disabled_by: [{ file: 'f', scope: 'user', project_name: '' }] });
+    expect(runState(hook(), allOff)).toBe('off');
+    expect(runState(hook({ scope: 'plugin', plugin_on: false }), hookList())).toBe('off');
+    expect(
+      runState(hook({ scope: 'plugin', plugin_on: false, plugin_differs: ['a'] }), hookList()),
+    ).toBe('some');
+    expect(runState(hook(), hookList())).toBe('runs');
+  });
+
+  it('should say an off or background hook adds nothing to the wait', () => {
+    const w = moment({ wait: { moments: 1, typical_ms: 300, worst_ms: 300, exact: true } });
+    expect(waitNote(w, hook(), 'off')).toContain('none of that wait is its');
+    expect(waitNote(w, hook({ async: true }), 'runs')).toContain('Claude doesn’t wait for it');
+    expect(waitNote(w, hook(), 'runs')).not.toContain('This hook');
   });
 
   it('should give an exact wait after an answer and a floor elsewhere, and call it the moment’s wait', () => {
@@ -58,8 +89,8 @@ describe('hook detail words', () => {
     );
     const floor = moment({ wait: { moments: 1, typical_ms: 300, worst_ms: 300, exact: false } });
     expect(waitText(floor)).toMatch(/^At least 300 ms/);
-    expect(waitNote(floor)).toContain('the real wait can be longer');
-    expect(waitNote(exact)).toContain('every hook at this moment together');
+    expect(waitNote(floor, hook(), 'runs')).toContain('the real wait can be longer');
+    expect(waitNote(exact, hook(), 'runs')).toContain('every hook at this moment together');
     expect(waitText(moment())).toContain('isn’t known');
   });
 

@@ -46,10 +46,10 @@
 
   <section class="cost" aria-labelledby="cost-title">
     <h3 id="cost-title">What it costs you</h3>
-    <p>{{ happenedText(d.moment, h.event, d.logs_read) }}</p>
+    <p>{{ happenedText(d.moment, h, runs(), d.logs_read) }}</p>
     @if (d.logs_read) {
       <p>{{ waitText(d.moment) }}</p>
-      <p class="source">{{ waitNote(d.moment) }}</p>
+      <p class="source">{{ waitNote(d.moment, h, runs()) }}</p>
     }
   </section>
 

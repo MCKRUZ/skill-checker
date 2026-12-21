@@ -18,6 +18,7 @@ import {
   inMomentOrder,
   matchesSearch,
   offBecause,
+  runState,
   parseTimeout,
   runsText,
   stateOf,
@@ -129,6 +130,10 @@ export class HooksPage {
 
   protected state(h: HookInfo) {
     return stateOf(h, this.list() ?? NO_HOOKS);
+  }
+
+  protected runs(h: HookInfo) {
+    return runState(h, this.list() ?? NO_HOOKS);
   }
 
   protected off(h: HookInfo): string {

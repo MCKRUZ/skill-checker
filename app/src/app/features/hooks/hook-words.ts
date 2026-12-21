@@ -168,6 +168,15 @@ export function offBecause(h: HookInfo, list: HookList): string {
   return '';
 }
 
+/** Whether it runs at its moment: everywhere it applies, nowhere, or only in some projects (its plugin is on there). */
+export type RunState = 'runs' | 'off' | 'some';
+
+export function runState(h: HookInfo, list: HookList): RunState {
+  if (offBecause(h, list)) return 'off';
+  if (h.plugin_on === false) return h.plugin_differs.length ? 'some' : 'off';
+  return 'runs';
+}
+
 /** Whether it runs, in a few words. */
 export function stateOf(h: HookInfo, list: HookList): { text: string; tone: Tone } {
   if (offBecause(h, list)) return { text: 'Off: all hooks are off', tone: 'quiet' };

@@ -107,7 +107,9 @@ describe('HookDetailPanel', () => {
     expect(text('.suggests li')).toBe(
       'Can stop Claude: it exits with code 2, or answers “block” or “deny”. line 12',
     );
-    expect(text('.cost')).toContain('40 tool calls it runs for in the last 30 days.');
+    expect(text('.cost')).toContain(
+      'Its moment came 40 times in the last 30 days (matching tool calls).',
+    );
     expect(text('.cost')).toContain('At least 200 ms');
     expect(text('.history dd')).toBe('2 Jan 2026');
     expect(text('.history')).toContain('isn’t in git');

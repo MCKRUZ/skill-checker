@@ -1,5 +1,12 @@
-import { HookDetail, HookHistory, HookMoment, HookTraitCode } from '../../core/hook-models';
+import {
+  HookDetail,
+  HookHistory,
+  HookInfo,
+  HookMoment,
+  HookTraitCode,
+} from '../../core/hook-models';
 import { dollars } from '../../shared/format';
+import { RunState } from './hook-words';
 
 const TRAITS: Record<HookTraitCode, string> = {
   blocks: 'Can stop Claude: it exits with code 2, or answers “block” or “deny”.',
@@ -12,8 +19,8 @@ const TRAITS: Record<HookTraitCode, string> = {
 
 /** What a moment's count is a count of. */
 const COUNTED: Record<string, readonly [string, string]> = {
-  PreToolUse: ['tool call it runs for', 'tool calls it runs for'],
-  PostToolUse: ['tool call it runs after', 'tool calls it runs after'],
+  PreToolUse: ['matching tool call', 'matching tool calls'],
+  PostToolUse: ['matching tool call', 'matching tool calls'],
   Stop: ['answer', 'answers'],
   PreCompact: ['compaction', 'compactions'],
 };
@@ -46,11 +53,24 @@ export function msText(ms: number): string {
 }
 
 /** How often its moment came lately. */
-export function happenedText(m: HookMoment, event: string, logsRead: boolean): string {
+export function happenedText(
+  m: HookMoment,
+  h: HookInfo,
+  runs: RunState,
+  logsRead: boolean,
+): string {
   if (!logsRead) return 'Still reading Claude Code’s logs. Look again once that’s done.';
   if (m.happened === null) return 'Claude Code’s logs don’t count this moment.';
-  const [one, many] = COUNTED[event] ?? ['time', 'times'];
-  return `${m.happened.toLocaleString('en-US')} ${m.happened === 1 ? one : many} in the last ${m.days} days.`;
+  const [one, many] = COUNTED[h.event] ?? ['time', 'times'];
+  const n = m.happened;
+  const came = `Its moment came ${n.toLocaleString('en-US')} ${n === 1 ? 'time' : 'times'} in the last ${m.days} days`;
+  const counted = COUNTED[h.event] ? ` (${n === 1 ? one : many})` : '';
+  if (runs === 'off') return `${came}${counted}. It’s off, so it ran at none of them.`;
+  if (runs === 'some')
+    return `${came}${counted}. Its plugin is on in only some projects, so it ran at fewer.`;
+  if (h.condition)
+    return `${came}${counted}. It runs only when its condition holds, so at most that often.`;
+  return `${came}${counted}.`;
 }
 
 /** How long the hooks at its moment made Claude wait. */
@@ -63,11 +83,15 @@ export function waitText(m: HookMoment): string {
   return `At least ${msText(w.typical_ms)} typically and ${msText(w.worst_ms)} at worst, from the ${counted} a run was logged.`;
 }
 
-export function waitNote(m: HookMoment): string {
-  const shared =
-    'That is the wait for every hook at this moment together, since they run side by side.';
-  if (!m.wait || m.wait.exact) return shared;
-  return `${shared} The logs record only some hooks’ runs here, so the real wait can be longer.`;
+export function waitNote(m: HookMoment, h: HookInfo, runs: RunState): string {
+  const notes = [
+    'That is the wait for every hook at this moment together, since they run side by side.',
+  ];
+  if (m.wait && !m.wait.exact)
+    notes.push('The logs record only some hooks’ runs here, so the real wait can be longer.');
+  if (runs === 'off') notes.push('This hook is off, so none of that wait is its.');
+  else if (h.async) notes.push('This hook runs in the background, so Claude doesn’t wait for it.');
+  return notes.join(' ');
 }
 
 export function dayText(iso: string): string {
