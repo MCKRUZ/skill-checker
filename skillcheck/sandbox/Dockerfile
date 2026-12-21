@@ -15,6 +15,17 @@ RUN echo "2cb56b6e8e49e03e3fffa23b7488230728966b5d5c2934b852b8fad4bc84e39e0f47ca
 ADD https://github.com/microsoft/SkillOpt.git#bbe755a07b2a2b36c147ce43172c7f3d103265df skillopt
 
 FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
+# Claude Code's plugin eval needs git 2.31 or newer. Debian's archive as it stood on one day fixes git and all 16
+# packages it pulls in; apt checks Debian's signatures on it. To move on, change the date and git's version together.
+RUN rm -f /etc/apt/sources.list.d/debian.sources \
+ && printf '%s\n' \
+      "deb [check-valid-until=no] https://snapshot.debian.org/archive/debian/20261220T000000Z bookworm main" \
+      "deb [check-valid-until=no] https://snapshot.debian.org/archive/debian/20261220T000000Z bookworm-updates main" \
+      "deb [check-valid-until=no] https://snapshot.debian.org/archive/debian-security/20261220T000000Z bookworm-security main" \
+      > /etc/apt/sources.list \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends git=1:2.39.5-0+deb12u3 git-man=1:2.39.5-0+deb12u3 \
+ && rm -rf /var/lib/apt/lists/*
 COPY --from=fetch /fetch/waza /usr/local/bin/waza
 COPY --from=fetch /fetch/package/claude /usr/local/bin/claude
 COPY --from=fetch /fetch/skillopt/skillopt_sleep /opt/skillopt/skillopt_sleep

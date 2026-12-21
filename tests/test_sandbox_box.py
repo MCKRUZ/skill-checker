@@ -374,7 +374,16 @@ class ImageTest(unittest.TestCase):
                 self.assertRegex(line, r"@sha256:[0-9a-f]{64}")
             if line.startswith("ADD "):
                 self.assertRegex(line, r"sha256:[0-9a-f]{64}|\.git#[0-9a-f]{40}|\.tgz ")
+            if "apt-get install" in line:
+                # Debian's archive as it stood on one date, so every package it pulls in is fixed too; apt still
+                # checks Debian's signatures.
+                self.assertIn("snapshot.debian.org/archive/debian/2", line)
+                self.assertNotIn("deb.debian.org", line)
+                words = line.split("apt-get install")[1].split("&&")[0].split()
+                for package in [w for w in words if not w.startswith("-")]:
+                    self.assertRegex(package, r"^[a-z0-9.+-]+=\S+$", "installed without an exact version")
         self.assertIn("sha512sum -c", "\n".join(lines))
+        self.assertIn("apt-get install", "\n".join(lines), "Claude Code's plugin eval needs git in the box")
 
 
 class EntryTest(unittest.TestCase):
