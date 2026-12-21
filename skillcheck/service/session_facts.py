@@ -17,6 +17,10 @@ from .usage import PROGRESS_EVERY, background_priority
 READ_ALL = "facts.read_all"   # the reader version of the last whole read
 _KEEP = ("INSERT INTO log_facts (key, session, at, kind, name, a, b, c) VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
          "ON CONFLICT(key) DO UPDATE SET a = max(a, excluded.a), at = max(at, excluded.at)")
+# Facts made per tool call or per moment are many, and only the last month is shown (hook_moments), so older ones go.
+SHORT_LIVED = ("tool_call", "hook_moment", "stop")
+KEEP_DAYS = 35
+_FORGET = f"DELETE FROM log_facts WHERE kind IN ({', '.join('?' * len(SHORT_LIVED))}) AND at < ?"
 _RECORDED = f"CASE WHEN {{0}} = {NOT_RECORDED} THEN NULL ELSE {{0}} END"
 
 
@@ -65,6 +69,8 @@ class SessionFacts:
             read += 1
             if self.pause:
                 time.sleep(self.pause)
+        with self.store.transaction() as db:
+            db.execute(_FORGET, (*SHORT_LIVED, _since(KEEP_DAYS)))
         self.store.set_setting(READ_ALL, str(session_stats.READER))
         return {"read": read, "facts": facts}
 
@@ -88,7 +94,8 @@ class SessionFacts:
         if st.st_size < start:
             start = 0
         found, read_to = session_logs.read_new(path, start, parse=session_stats.in_line)
-        found = _latest_sightings(found)
+        oldest = _since(KEEP_DAYS)
+        found = [f for f in _latest_sightings(found) if f.kind not in SHORT_LIVED or f.at >= oldest]
         with self.store.transaction() as db:
             db.executemany(_KEEP, [(f.key, f.session, f.at, f.kind, f.name, f.a, f.b, f.c) for f in found])
             db.execute("INSERT INTO fact_files (path, size, mtime, read_to) VALUES (?, ?, ?, ?) "

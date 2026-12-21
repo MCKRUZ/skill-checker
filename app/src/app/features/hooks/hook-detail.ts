@@ -1,0 +1,100 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
+import { Engine } from '../../core/engine';
+import { HookDetail, HookExplanation, HookInfo } from '../../core/hook-models';
+import { jobResult } from '../../core/job-result';
+import { Notifier } from '../../core/notifier';
+import {
+  explainNote,
+  explainedText,
+  handOffText,
+  happenedText,
+  historyLines,
+  historyNote,
+  noTraitsText,
+  scanText,
+  traitText,
+  waitNote,
+  waitText,
+} from './hook-detail-words';
+import { noPurposeText, purposeSource } from './hook-words';
+
+/**
+ * The part of a hook's side panel the engine reads when the hook is chosen: its whole opening note, what its code
+ * suggests, how often its moment came and how long hooks there made Claude wait, its history, and Claude's
+ * explanation. Explaining is paid for, so it runs only when the user presses the button. Everything shown is plain
+ * text; Claude's answer and the script's note are never read as markup.
+ */
+@Component({
+  selector: 'sc-hook-detail',
+  templateUrl: './hook-detail.html',
+  styleUrl: './hook-detail.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class HookDetailPanel {
+  private readonly engine = inject(Engine);
+  private readonly notify = inject(Notifier);
+
+  readonly hook = input.required<HookInfo>();
+
+  protected readonly detail = signal<HookDetail | null>(null);
+  protected readonly failed = signal('');
+  protected readonly explaining = signal(false);
+
+  protected readonly purposeSource = purposeSource;
+  protected readonly noPurposeText = noPurposeText;
+  protected readonly traitText = traitText;
+  protected readonly scanText = scanText;
+  protected readonly noTraitsText = noTraitsText;
+  protected readonly handOffText = handOffText;
+  protected readonly happenedText = happenedText;
+  protected readonly waitText = waitText;
+  protected readonly waitNote = waitNote;
+  protected readonly historyLines = historyLines;
+  protected readonly historyNote = historyNote;
+  protected readonly explainNote = explainNote;
+  protected readonly explainedText = explainedText;
+
+  constructor() {
+    effect(() => {
+      const id = this.hook().id;
+      untracked(() => void this.load(id));
+    });
+  }
+
+  private async load(id: string): Promise<void> {
+    this.detail.set(null);
+    this.failed.set('');
+    try {
+      const got = await this.engine.call<HookDetail>('hooks.detail', { id });
+      if (this.hook().id === id) this.detail.set(got);
+    } catch (e) {
+      if (this.hook().id === id) this.failed.set(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  protected async explain(): Promise<void> {
+    const id = this.hook().id;
+    this.explaining.set(true);
+    try {
+      const got = await jobResult<HookExplanation>(this.engine, 'hooks.explain', { id });
+      if (got.status !== 'done') {
+        if (got.status !== 'cancelled')
+          this.notify.error('Claude couldn’t explain this hook', got.error);
+        return;
+      }
+      this.detail.update((d) => (d && d.id === id ? { ...d, explanation: got.result } : d));
+    } catch (e) {
+      this.notify.error('Claude couldn’t explain this hook', e);
+    } finally {
+      this.explaining.set(false);
+    }
+  }
+}

@@ -12,6 +12,7 @@ from pathlib import Path
 
 READ_BYTES = 8192           # an opening note sits at the top; a script is never read past this
 MAX_CHARS = 300
+FULL_CHARS = 1500           # the whole opening note, shown in a hook's side panel
 LOOSE = "Your hooks folder"
 PROMPT_KINDS = ("prompt", "agent")
 GENERIC = frozenset({"hooks", "hook", "scripts", "script", "bin", "dist", "build", "out", "src", "lib", "packages",
@@ -43,24 +44,45 @@ def short(text: str) -> str:
 def note_in(text: str, name: str = "") -> str:
     """The first paragraph of the comment or docstring a script opens with, without the script's own file name in
     front; '' when code comes first."""
+    paras = _paragraphs(_opening(text), name)
+    if not paras:
+        return ""
+    first = paras[0]
+    if len(paras) > 1 and (len(first.split()) < 4 or first[-1] not in ".!?"):   # a heading: add what it does
+        first += (" " if first[-1] in ".!?:" else ": ") + paras[1]
+    return short(" ".join(first.split()))
+
+
+def full_note(text: str, name: str = "") -> str:
+    """Every paragraph of the note a script opens with, a blank line between them, up to FULL_CHARS; '' when code
+    comes first. Like note_in, it stops at a docblock tag or a dated history line."""
+    out = ""
+    for para in _paragraphs(_opening(text), name):
+        para = " ".join(para.split())
+        if len(out) + len(para) + 2 > FULL_CHARS:
+            return f"{out}\n\n…" if out else para[:FULL_CHARS].rsplit(" ", 1)[0] + "…"
+        out = f"{out}\n\n{para}" if out else para
+    return out
+
+
+def _opening(text: str) -> list[str]:
+    """The lines of the comment or docstring a script opens with; [] when code comes first."""
     lines = text.lstrip("\ufeff").splitlines()
     i = 0
     while i < len(lines) and (not lines[i].strip() or _NOT_A_NOTE.match(lines[i].strip())):
         i += 1
     if i == len(lines):
-        return ""
+        return []
     first = lines[i].strip()
     if doc := _DOC.match(first):
-        body = _block(lines, i, doc.end(), doc.group(1))
-    elif first.startswith("/*"):
-        body = _block(lines, i, 2, "*/")
-    elif first.startswith("<#"):
-        body = _block(lines, i, 2, "#>")
-    elif line := _LINE.match(first):
-        body = _line_comments(lines, i, line.group(1).lower())
-    else:
-        return ""
-    return short(_first_paragraph(body, name))
+        return _block(lines, i, doc.end(), doc.group(1))
+    if first.startswith("/*"):
+        return _block(lines, i, 2, "*/")
+    if first.startswith("<#"):
+        return _block(lines, i, 2, "#>")
+    if line := _LINE.match(first):
+        return _line_comments(lines, i, line.group(1).lower())
+    return []
 
 
 def _block(lines: list[str], i: int, skip: int, close: str) -> list[str]:
@@ -86,7 +108,7 @@ def _line_comments(lines: list[str], i: int, prefix: str) -> list[str]:
     return out
 
 
-def _first_paragraph(body: list[str], name: str) -> str:
+def _paragraphs(body: list[str], name: str) -> list[str]:
     paras, cur = [], []
     for raw in body:
         s = raw.strip().lstrip("*").strip()
@@ -102,12 +124,7 @@ def _first_paragraph(body: list[str], name: str) -> str:
         cur.append(s)
     if cur:
         paras.append(" ".join(cur))
-    if not paras:
-        return ""
-    first = _without_name(paras[0], name)
-    if len(paras) > 1 and (len(first.split()) < 4 or first[-1] not in ".!?"):   # a heading: add what it does
-        first += (" " if first[-1] in ".!?:" else ": ") + paras[1]
-    return " ".join(first.split())
+    return [_without_name(paras[0], name), *paras[1:]] if paras else []
 
 
 def _without_name(text: str, name: str) -> str:

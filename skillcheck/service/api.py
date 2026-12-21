@@ -15,6 +15,7 @@ from .discover import search_skills_sh
 from .improve import Improver
 from .installs import Installs
 from .file_changes import FileChanges
+from .hook_detail import HookDetail
 from .hooks import Hooks
 from .insights import Insights
 from .memory import Memory
@@ -126,6 +127,7 @@ class Service:
         self.parts = Parts(user_home, self.switches.plugins.state, files)
         self.memory = Memory(user_home, files)
         self.hooks = Hooks(self.store, user_home, self.switches.plugins.state, self.switches.log)
+        self.hook_detail = HookDetail(self.store, self.hooks, self.facts, self.jobs)
         self.permissions = Permissions(self.store, user_home, self.switches.log)
         self.connectors = ConnectorSwitch(self.switches.log, user_home)
         self.grading = SessionGrades(self.store, user_home, self.settings, self.jobs,
@@ -167,6 +169,8 @@ class Service:
             "hooks.put_back": lambda p: self.hooks.put_back(need(p, "aside_id")),
             "hooks.edit": lambda p: self.hooks.edit(*_hook_ref(p), need(p, "changes", dict)),
             "hooks.undo": lambda p: self.hooks.undo(need(p, "change_id")),
+            "hooks.detail": lambda p: self.hook_detail.detail(need(p, "id")),
+            "hooks.explain": lambda p: self.hook_detail.explain(need(p, "id")),
             "permissions.list": lambda p: self.permissions.list(),
             "permissions.get": lambda p: self.permissions.get(need(p, "file")),
             "permissions.add": lambda p: self.permissions.add(need(p, "file"), need(p, "list"), need(p, "rule")),

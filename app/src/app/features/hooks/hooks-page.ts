@@ -5,6 +5,7 @@ import { Notifier } from '../../core/notifier';
 import { DataGrid } from '../../shared/data-grid/data-grid';
 import { GridCell } from '../../shared/data-grid/grid-templates';
 import { AgoPipe } from '../../shared/format';
+import { HookDetailPanel } from './hook-detail';
 import {
   HOOK_GROUPERS,
   HOOK_SORT,
@@ -16,10 +17,8 @@ import {
   hookColumns,
   inMomentOrder,
   matchesSearch,
-  noPurposeText,
   offBecause,
   parseTimeout,
-  purposeSource,
   runsText,
   stateOf,
   timeoutText,
@@ -50,7 +49,7 @@ interface Done {
  */
 @Component({
   selector: 'sc-hooks-page',
-  imports: [AgoPipe, DataGrid, GridCell],
+  imports: [AgoPipe, DataGrid, GridCell, HookDetailPanel],
   templateUrl: './hooks-page.html',
   styleUrls: ['../parts/parts-page.scss', './hooks-page.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -76,8 +75,6 @@ export class HooksPage {
   protected readonly typeWords = typeWords;
   protected readonly timeoutText = timeoutText;
   protected readonly runsText = runsText;
-  protected readonly purposeSource = purposeSource;
-  protected readonly noPurposeText = noPurposeText;
   protected readonly familyText = familyText;
   protected readonly foldedText = foldedText;
   protected readonly idOf = (h: HookInfo) => h.id;

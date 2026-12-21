@@ -135,6 +135,9 @@ CREATE TABLE IF NOT EXISTS fact_files (
 CREATE TABLE IF NOT EXISTS session_grades (
     session TEXT PRIMARY KEY, outcome TEXT NOT NULL, friction TEXT NOT NULL, cost REAL NOT NULL, at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS hook_explanations (
+    key TEXT PRIMARY KEY, text TEXT NOT NULL, cost_usd REAL, at TEXT NOT NULL, model TEXT NOT NULL
+);
 """
 
 JSON_COLUMNS = {"origin_json", "scores_json", "reasons_json", "options_json", "policy_json", "steps_json",

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Engine } from '../../core/engine';
 import { HookList } from '../../core/hook-models';
 import { EngineEvent } from '../../core/models';
+import { detailOf } from './hook-detail-words.spec';
 import { hook, hookList } from './hook-words.spec';
 import { HooksPage } from './hooks-page';
 
@@ -48,6 +49,8 @@ class FakeEngine {
   call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
     this.calls.push({ method, params });
     if (method === 'hooks.list') return Promise.resolve(this.reply as T);
+    if (method === 'hooks.detail')
+      return Promise.resolve(detailOf({ id: String(params['id']) }) as T);
     if (method === this.fail)
       return Promise.reject(new Error('That hook was changed outside skillcheck'));
     return Promise.resolve({ change_id: 'sw_1', text: 'Done it' } as T);

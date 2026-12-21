@@ -88,3 +88,69 @@ export interface HookChange {
   readonly change_id: string;
   readonly text: string;
 }
+
+/** What a hook's code suggests it does, from a read of its text (nothing is run); see skillcheck/hook_traits.py. */
+export type HookTraitCode =
+  'blocks' | 'adds_context' | 'network' | 'writes_files' | 'runs_programs' | 'reads_transcript';
+
+export interface HookTrait {
+  readonly code: HookTraitCode;
+  /** The first line of the script (or command) it was seen on. */
+  readonly line: number;
+}
+
+/** How long the hooks at a moment made Claude wait: the slowest hook of each moment, never their sum. */
+export interface HookWait {
+  readonly moments: number;
+  readonly typical_ms: number;
+  readonly worst_ms: number;
+  /** True only after an answer, where Claude Code logs every hook; elsewhere it is a lower bound. */
+  readonly exact: boolean;
+}
+
+/** The hook's moment over the last `days` days; see skillcheck/service/hook_moments.py. */
+export interface HookMoment {
+  /** How many times the moment came; null when the logs don't count it. */
+  readonly happened: number | null;
+  readonly wait: HookWait | null;
+  readonly days: number;
+}
+
+export interface HookHistory {
+  readonly file: { readonly created: string | null; readonly changed: string | null } | null;
+  readonly git: { readonly first: string; readonly last: string; readonly commits: number } | null;
+  /** When git says the hook was put into its settings file. */
+  readonly added: string | null;
+}
+
+/** Claude's explanation, kept for the exact text it was asked about. */
+export interface HookExplanation {
+  readonly text: string;
+  readonly cost_usd: number | null;
+  readonly at: string;
+  readonly model: string;
+}
+
+/** One hook's side panel; see skillcheck/service/hook_detail.py. */
+export interface HookDetail {
+  readonly id: string;
+  /** The script's whole opening note, keys masked; '' when it has none. */
+  readonly note: string;
+  readonly traits: readonly HookTrait[];
+  readonly scan: {
+    readonly read: boolean;
+    /** Only the first part of a big script was read. */
+    readonly cut: boolean;
+    readonly script: string;
+    /** Other scripts it names, which weren't read. */
+    readonly hand_offs: readonly string[];
+  };
+  readonly history: HookHistory;
+  readonly moment: HookMoment;
+  /** False until skillcheck has read Claude Code's logs once. */
+  readonly logs_read: boolean;
+  readonly explanation: HookExplanation | null;
+  readonly can_explain: boolean;
+  readonly why_not: string;
+  readonly budget_usd: number;
+}

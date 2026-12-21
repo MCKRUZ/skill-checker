@@ -46,30 +46,60 @@ class Hooks:
 
     # ------------------------------------------------------------------ reading
     def list(self) -> dict:
-        projects = claude_code.projects(self.home)
-        labels = claude_code.project_labels(projects)
         rows, disabled, managed_only = [], [], False
         reader = hook_purpose.Reader()
-        for file, scope, project, name in settings_files(self.home, self.managed_file):
-            data = _read(file)
-            if data.get("disableAllHooks") is True:
-                disabled.append({"file": str(file), "scope": scope, "project_name": name})
-            managed_only = managed_only or (scope == MANAGED and data.get("allowManagedHooksOnly") is True)
-            rows += _rows(data.get(SECTION), file, scope, project, name, self.home, None, reader)
-        snap = switches.Snapshot(self.home, projects)
-        for plugin in claude_code.plugins(self.home):
-            on, differs = self.plugin_state(snap, plugin, labels)
-            manifest = claude_code._read_json(plugin.install / ".claude-plugin" / "plugin.json")
-            name = labels.get(plugin.project, "") if plugin.project else ""
-            for file, data in plugin_details.hook_files(plugin.install, manifest):
-                about = (_text(data.get("description")), _text(manifest.get("description")))
-                for r in _rows(data.get(SECTION), file, PLUGIN, plugin.project, name, self.home, plugin.install,
-                               reader, about):
-                    rows.append({**r, "plugin": plugin.id, "plugin_on": on, "plugin_differs": differs,
-                                 "family": plugin.id})
+        for file, data, scope, project, name, root, about, extra in self._sources():
+            if root is None:
+                if data.get("disableAllHooks") is True:
+                    disabled.append({"file": str(file), "scope": scope, "project_name": name})
+                managed_only = managed_only or (scope == MANAGED and data.get("allowManagedHooksOnly") is True)
+            rows += [{**r, **extra} for r in _rows(data.get(SECTION), file, scope, project, name, self.home, root,
+                                                   reader, about)]
         aside = [_aside_view(a) for a in self.store.all(
             "SELECT * FROM hooks_aside WHERE restored_at IS NULL ORDER BY at DESC, rowid DESC")]
         return {"hooks": rows, "disabled_by": disabled, "managed_only": managed_only, "aside": aside}
+
+    def source(self, hook_id: str) -> dict:
+        """One hook as the list shows it, with its own settings entry and the script files it runs that are there,
+        for its side panel."""
+        try:
+            file, event, group, index = hook_id.rsplit("#", 3)
+            place = (int(group), int(index))
+        except ValueError:
+            raise ApiError("That isn't a hook skillcheck listed.") from None
+        for path, data, scope, project, name, root, about, extra in self._sources(states=False):
+            if str(path) != file:
+                continue
+            groups = data.get(SECTION, {}).get(event) if isinstance(data.get(SECTION), dict) else None
+            g = groups[place[0]] if isinstance(groups, list) and 0 <= place[0] < len(groups) else None
+            hooks = g.get("hooks") if isinstance(g, dict) else None
+            h = hooks[place[1]] if isinstance(hooks, list) and 0 <= place[1] < len(hooks) else None
+            if not isinstance(h, dict):
+                break
+            row = _row(h, event, _matcher(g), place, path, scope, project, name, self.home, root)
+            row = {**row, **_why(h, row, self.home, project, root, hook_purpose.Reader(), about), **extra}
+            command = str(h.get("command", "")) if row["type"] == "command" else ""
+            scripts = [s for _, s in hook_risks.script_paths(command, self.home, project, root)] if command else []
+            return {"row": row, "hook": h, "scripts": [s for s in scripts if s.is_file()], "plugin_root": root}
+        raise ApiError("That hook is no longer there. Refresh the list.")
+
+    def _sources(self, states: bool = True):
+        """Each hooks section skillcheck reads: (file, its data, scope, project, project name, plugin folder or None,
+        (hooks-file description, plugin description), fields a plugin's rows add). Without `states`, a plugin's
+        on/off state, the slow part, is left out."""
+        projects = claude_code.projects(self.home)
+        labels = claude_code.project_labels(projects)
+        for file, scope, project, name in settings_files(self.home, self.managed_file):
+            yield file, _read(file), scope, project, name, None, ("", ""), {}
+        snap = switches.Snapshot(self.home, projects)
+        for plugin in claude_code.plugins(self.home):
+            on, differs = self.plugin_state(snap, plugin, labels) if states else (None, [])
+            manifest = claude_code._read_json(plugin.install / ".claude-plugin" / "plugin.json")
+            name = labels.get(plugin.project, "") if plugin.project else ""
+            extra = {"plugin": plugin.id, "plugin_on": on, "plugin_differs": differs, "family": plugin.id}
+            for file, data in plugin_details.hook_files(plugin.install, manifest):
+                about = (_text(data.get("description")), _text(manifest.get("description")))
+                yield file, data, PLUGIN, plugin.project, name, plugin.install, about, extra
 
     def _yours(self, file: str) -> tuple[Path, Path | None]:
         """The settings file a change names, if it is yours or a project's: never managed or a plugin's."""

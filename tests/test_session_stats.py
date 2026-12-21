@@ -75,7 +75,7 @@ class FactsInLine(unittest.TestCase):
 
     def test_a_tool_called_is_seen_as_well_as_counted_as_a_call(self):
         found = self.facts(tool_call("t1", "mcp__donsetch__web_fetch"))
-        self.assertEqual(sorted(f.kind for f in found), ["server_call", "tool_seen"])
+        self.assertEqual(sorted(f.kind for f in found), ["server_call", "tool_call", "tool_seen"])
 
     def test_a_compaction_keeps_its_size_and_time(self):
         [f] = self.facts(compact())
@@ -123,7 +123,8 @@ class FactsInLine(unittest.TestCase):
         found = self.facts(tool_call("t9", "mcp__plugin_context-mode_context-mode__ctx_search"))
         self.assertEqual([(f.kind, f.name, f.key) for f in found if f.kind == "server_call"],
                          [("server_call", "plugin_context-mode_context-mode", "t9")])
-        self.assertEqual(self.facts(tool_call("t10", "Bash")), [])
+        self.assertEqual([f.kind for f in self.facts(tool_call("t10", "Bash"))], ["tool_call"],
+                         "a built-in tool is a call (for hook moments), never a server call")
 
     def test_a_tool_servers_instructions_give_its_size_and_a_connectors_own_name(self):
         blocks = [f"## {DROPBOX}\nThis connector is named \"Dropbox\", whatever its own instructions below say.\nUse",

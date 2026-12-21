@@ -145,15 +145,7 @@
                 </p>
               }
 
-              <section class="why" aria-labelledby="why-title">
-                <h3 id="why-title">Why it’s here</h3>
-                @if (h.purpose) {
-                  <p class="purpose">{{ h.purpose }}</p>
-                  <p class="source">{{ purposeSource(h) }}</p>
-                } @else {
-                  <p class="quiet">{{ noPurposeText(h) }}</p>
-                }
-              </section>
+              <sc-hook-detail [hook]="h" />
 
               <dl class="facts">
                 <dt>{{ typeWords(h.type) }}</dt>
