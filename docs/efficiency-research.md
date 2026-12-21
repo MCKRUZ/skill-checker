@@ -293,3 +293,18 @@ The free pieces, the trigger-word guard and the five labels, need no new tool.
     - Caveat: the description was written after reading these tasks, so 9 of 9 on the same tasks likely flatters
       it. Unseen tasks would test it fairly.
     - Noise: between the two runs, plain Claude's half of the same task moved by 1 check on 4 of 10 tasks (t03-t06).
+  * **Third run (2026-12-21), the rewritten description on 10 new, harder tasks it had never seen.** Each task hid a
+    trap: a "green" status the numbers contradict, a decision reversed later in an email thread, two different
+    totals, staff names that must not reach a customer notice, a launch date changed mid-meeting, a buried API
+    shutdown, a test result that isn't significant, a buried policy change, an expired vendor security report, and a
+    missed grant target.
+    - Claude used the skill on all 10. This is the fair test of the description, and it passed.
+    - Checks met: 47 of 50 with the skill, 46 of 50 without. Unclear. Cost $0.70 over 330 calls in 11 minutes
+      ($0.41 with, $0.24 without, so 67% more with the skill).
+    - Plain Claude caught nearly every trap. Read by hand, its h01 and h03 answers really do lead with the slip, the
+      $260k decision, the $447k total and both board votes, so the judge was not being lenient.
+    - Across all 20 tasks the rewrite was tested on: 91 of 100 checks with the skill, 91 of 100 without.
+    - The chance test needs at least 6 tasks to ever read "better" or "worse": with 5, even a clean sweep comes out
+      at 0.0625 against the 0.05 bar. With 10, the skill must win about 9 of them.
+    - Not covered: the box gives Claude only Read, Glob, Grep and Skill, so the skill's last step (a fresh helper
+      re-reads the result as the reader would) cannot run there. The worker is Sonnet 5.5.
