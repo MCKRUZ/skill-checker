@@ -267,4 +267,17 @@ The free pieces, the trigger-word guard and the five labels, need no new tool.
     same five labels. A broken run (`error` set) leaves its checks unmarked.
   * Two-arm runs leave `tool: Skill` graders out of the score (`scored: false`), so whether Claude used the skill is
     shown as a note, never mixed into the score.
-  * **Not yet run for real.** `claude plugin eval` needs git 2.31 or newer, and the box image has no git.
+  * `claude plugin eval` needs git 2.31 or newer. The box gets Debian's git 2.39.5, pinned to one day's snapshot.
+  * It prints nothing until it finishes, so the box's stall timer also counts each call the relay sees as a sign
+    of life. Before that fix, the first paid run was killed as "silent" after 15 minutes, at $1.09, with no score.
+  * **First real run (2026-12-21), executive-eye v1, 10 tasks x 5 checks, one run each, Sonnet 5.5 worker,
+    Haiku 5.5 judge:** 43 of 50 checks met with the skill and 43 of 50 without, so the chance test reads it as
+    unclear. Cost $1.20 over 325 calls in 17 minutes ($0.61 with, $0.48 without), labelled "costs more, with no
+    clear gain".
+    - Claude used the skill on only 5 of the 9 tasks that need it, and stayed out of the 1 task that doesn't.
+    - On the 5 tasks where it used the skill, it met 24 of 25 checks, against 20 of 25 without. Five tasks is too
+      few for the chance test, so this is a lead, not a finding.
+    - On the 4 tasks where it didn't use the skill, both halves were plain Claude. They differed by up to 3 checks
+      on one task (t09), which shows how much a single run per task varies.
+    - So the headline score mixes two things: whether Claude reaches for the skill, and whether the skill helps
+      once it does. For executive-eye the first looks like the bottleneck, which is the skill's description.
