@@ -216,9 +216,10 @@ def folder_files(folder: Path, prefix: str) -> dict[str, bytes]:
 
 def run_job(job: BoxJob, *, key: str, limit_usd: float, cancel: threading.Event | None = None,
             on_call: Callable[[int, float], None] | None = None, practice: bool = False,
-            watch: str = "", prompts: Sequence[str] = ()) -> BoxResult:
+            watch: str = "", prompts: Sequence[str] = (), judge_model: str = "") -> BoxResult:
     """Run one job in the box. `on_call` hears the number of AI calls and the dollars spent after each one.
     `watch` is text to look for: the result says which of the `prompts` the AI was given with it, and which without.
+    `judge_model` is the model a judge runs on: its calls count for neither half.
     `practice` answers from a script instead of Claude: free, and needs no key."""
     if not key and not practice:
         raise BoxError("An Anthropic API key is needed")
@@ -230,7 +231,7 @@ def run_job(job: BoxJob, *, key: str, limit_usd: float, cancel: threading.Event 
             raise BoxError("Cancelled before it started")
     try:
         return _run(job, {"key": key, "limit_usd": limit_usd, "replay": practice, "watch": watch,
-                          "prompts": list(prompts)}, cancel, on_call)
+                          "prompts": list(prompts), "judge_model": judge_model}, cancel, on_call)
     finally:
         _ONE.release()
 

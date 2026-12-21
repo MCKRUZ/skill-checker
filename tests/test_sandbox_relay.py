@@ -14,6 +14,7 @@ from skillcheck.sandbox import relay
 TOKEN = "run-token"
 KEY = "real-key-never-in-the-box"
 SONNET = "claude-sonnet-5-5"
+HAIKU = "claude-haiku-5-5"
 
 
 def body(**extra) -> dict:
@@ -45,10 +46,10 @@ class FakeClaude:
 
 class RelayTest(unittest.TestCase):
     def start(self, claude: FakeClaude, limit: float = 1.0, watch: str = "",
-              prompts: tuple[str, ...] = ()) -> relay.Ledger:
+              prompts: tuple[str, ...] = (), judge_model: str = "") -> relay.Ledger:
         self.events: list[dict] = []
         ledger = relay.Ledger(limit, self.events.append)
-        server = relay.make_server(("127.0.0.1", 0), TOKEN, KEY, ledger, claude, watch, prompts)
+        server = relay.make_server(("127.0.0.1", 0), TOKEN, KEY, ledger, claude, watch, prompts, judge_model)
         threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
@@ -293,6 +294,15 @@ class RelayTest(unittest.TestCase):
         self.assertAlmostEqual(last["spent_with"], 2 * one)
         self.assertAlmostEqual(last["spent_usd"], 4 * one)
 
+    def test_a_judge_known_by_its_model_counts_for_neither_half(self):
+        # claude plugin eval's judge reads the task and the answer, never the skill, and runs on its own model.
+        self.start(FakeClaude(streamed(10, 5)), watch="my-skill:my-skill", prompts=("Say one",),
+                   judge_model=HAIKU)
+        self.post(body(model=HAIKU, messages=[{"role": "user", "content": "Criteria: x\nTask: Say one"}]))
+        last = self.events[-1]
+        self.assertEqual((last["with"], last["without"], last["spent_without"]), ([], [], 0.0))
+        self.assertGreater(last["spent_usd"], 0)
+
     def test_the_judge_reading_a_task_does_not_pass_for_the_ai_doing_it_without_the_skill(self):
         # waza's judge is shown the task and the answer, never the skill, whichever half the answer came from.
         self.start(FakeClaude(streamed(10, 5)), watch="Base directory for this skill: x", prompts=("Say one",))
@@ -322,6 +332,21 @@ class CostTest(unittest.TestCase):
     def test_cached_input_with_no_breakdown_is_priced_at_the_dearer_rate(self):
         usage = {"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 1_000_000}
         self.assertAlmostEqual(relay.cost(SONNET, usage), 4.0)
+
+
+class HaikuPriceTest(unittest.TestCase):
+    """Haiku 5.5 costs five times as much for a prompt over 100,000 tokens (pricing page, 2026-12-20)."""
+
+    def test_a_short_prompt_is_priced_at_the_low_rate_and_a_long_one_at_the_high_rate(self):
+        short = {"input_tokens": 1000, "output_tokens": 1000, "cache_read_input_tokens": 1000}
+        self.assertAlmostEqual(relay.cost(HAIKU, short), (100 + 500 + 10) / 1_000_000)
+        long = {"input_tokens": 1000, "output_tokens": 1000, "cache_read_input_tokens": 100_000}
+        self.assertAlmostEqual(relay.cost(HAIKU, long), (500 + 2500 + 5000) / 1_000_000)
+
+    def test_the_worst_case_always_assumes_the_high_rate(self):
+        # A small request, yet priced as if long: the relay can't know the prompt's size in tokens before it is sent.
+        self.assertAlmostEqual(relay.worst_cost(HAIKU, b"", 1_000_000),
+                               (1_000_000 * 2.50 + relay.HIDDEN_INPUT * 0.625) / 1_000_000)
 
 
 class ReplayTest(unittest.TestCase):

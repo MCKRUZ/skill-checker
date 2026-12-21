@@ -39,7 +39,10 @@ BETAS = ("claude-code-", "context-management-", "effort-", "interleaved-thinking
 PRICES = {
     "claude-sonnet-5-5": (2.0, 10.0, 0.10, 2.5, 4.0),
     "claude-opus-5-5": (4.0, 20.0, 0.20, 5.0, 8.0),
+    "claude-haiku-5-5": (0.10, 0.50, 0.01, 0.125, 0.20),
 }
+# A model that costs more above a prompt size, in tokens counting cache reads and writes: (size, prices).
+LONG_PROMPT = {"claude-haiku-5-5": (100_000, (0.50, 2.50, 0.05, 0.625, 1.0))}
 
 FIELDS = frozenset({"model", "max_tokens", "messages", "system", "tools", "tool_choice", "stream", "thinking",
                     "output_config", "metadata", "temperature", "top_p", "top_k", "stop_sequences", "cache_control",
@@ -55,12 +58,20 @@ class Upstream(NamedTuple):
 Sender = Callable[[str, bytes, dict], Upstream]
 
 
-def cost(model: str, usage: dict) -> float:
-    fresh, output, read, write_5m, write_1h = PRICES[model]
+def prices(model: str, prompt: int | None = None) -> tuple[float, float, float, float, float]:
+    """Dollars per million tokens: fresh input, output, cache read, 5-minute and 1-hour cache write. A prompt of
+    unknown size gets the dearer rate."""
+    long = LONG_PROMPT.get(model)
+    return long[1] if long and (prompt is None or prompt > long[0]) else PRICES[model]
+
+
+def cost(model: str, usage: dict, worst: bool = False) -> float:
     written = usage.get("cache_creation_input_tokens") or 0
+    read_in = usage.get("cache_read_input_tokens") or 0
+    prompt = None if worst else usage["input_tokens"] + read_in + written
+    fresh, output, read, write_5m, write_1h = prices(model, prompt)
     short = min(written, (usage.get("cache_creation") or {}).get("ephemeral_5m_input_tokens") or 0)
-    return (usage["input_tokens"] * fresh + usage["output_tokens"] * output
-            + (usage.get("cache_read_input_tokens") or 0) * read
+    return (usage["input_tokens"] * fresh + usage["output_tokens"] * output + read_in * read
             + short * write_5m + (written - short) * write_1h) / 1_000_000
 
 
@@ -70,7 +81,7 @@ def worst_cost(model: str, raw: bytes, max_tokens: int) -> float:
     size = len(raw) + HIDDEN_INPUT
     kept = {} if b'"1h' in raw else {"ephemeral_5m_input_tokens": size}
     return cost(model, {"input_tokens": 0, "output_tokens": max_tokens, "cache_creation_input_tokens": size,
-                        "cache_creation": kept})
+                        "cache_creation": kept}, worst=True)
 
 
 class Ledger:
@@ -98,7 +109,7 @@ class Ledger:
         """How many tokens of answer the money left can pay for, up to what was asked. 0 ends the run: too little is
         left for an answer worth having."""
         left = self.limit - self.spent - worst_cost(model, raw, 0)
-        most = min(asked, int(left * 1_000_000 / PRICES[model][1]))
+        most = min(asked, int(left * 1_000_000 / prices(model)[1]))
         if most >= min(asked, SHORTEST_ANSWER):
             return most
         self.stop_for_limit()
@@ -246,9 +257,11 @@ def send_to_claude(path: str, data: bytes, headers: dict) -> Upstream:
     return Upstream(reply.status, reply.getheader("content-type", ""), reply)
 
 
-def _judging(data: dict) -> bool:
-    """waza's judge reads each task too, always without the skill, so it would pass for the AI doing it without."""
-    return any(tool.get("name") == JUDGES_TOOL for tool in data.get("tools") or [])
+def _judging(data: dict, judge_model: str = "") -> bool:
+    """A judge reads each task too, always without the skill, so it would pass for the AI doing it without. waza's is
+    known by its grading tool; claude plugin eval's by the model it is told to use, which does no task itself."""
+    return (bool(judge_model) and data.get("model") == judge_model) or any(
+        tool.get("name") == JUDGES_TOOL for tool in data.get("tools") or [])
 
 
 def _inside(text: str) -> str:
@@ -257,7 +270,7 @@ def _inside(text: str) -> str:
 
 
 def make_server(address: tuple[str, int], token: str, key: str, ledger: Ledger, send: Sender,
-                watch: str = "", prompts: Sequence[str] = ()) -> ThreadingHTTPServer:
+                watch: str = "", prompts: Sequence[str] = (), judge_model: str = "") -> ThreadingHTTPServer:
     marker, asked = _inside(watch), [_inside(p) for p in prompts]
 
     class Handler(BaseHTTPRequestHandler):
@@ -310,7 +323,7 @@ def make_server(address: tuple[str, int], token: str, key: str, ledger: Ledger, 
                 if not data["max_tokens"]:
                     return self._fail(403, f"stopped: {ledger.stopped}")
                 checked = json.dumps(data)
-                seen = {n for n, prompt in enumerate(asked) if prompt in checked and not _judging(data)}
+                seen = {n for n, prompt in enumerate(asked) if prompt in checked and not _judging(data, judge_model)}
                 half = ("with" if marker and marker in checked else "without") if seen else ""
                 if half == "with":
                     ledger.with_ |= seen
@@ -426,7 +439,7 @@ def main() -> None:
     send = replay if config.get("replay") else send_to_claude
     ledger = Ledger(float(config["limit_usd"]), report)
     server = make_server(("0.0.0.0", PORT), config["token"], config.get("key", ""), ledger, send,
-                         config.get("watch", ""), config.get("prompts", []))
+                         config.get("watch", ""), config.get("prompts", []), config.get("judge_model", ""))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     report({"ready": True})
     # If skillcheck dies and Docker doesn't notice, the relay must not stay up for good.

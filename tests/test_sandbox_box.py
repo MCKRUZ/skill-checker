@@ -226,6 +226,11 @@ class BoxTest(unittest.TestCase):
         self.relay_says = [{"ready": True}, *({"refused": "x"} for _ in range(5000))]
         self.assertLessEqual(len(self.go().refused), 50)
 
+    def test_the_judges_model_is_passed_to_the_relay(self):
+        self.relay_says = [{"ready": True}, account(1, 0.01)]
+        self.go(judge_model="claude-haiku-5-5")
+        self.assertEqual("claude-haiku-5-5", json.loads(self.relay.heard)["judge_model"])
+
     def test_what_the_ai_was_given_comes_from_the_relay_not_the_box(self):
         self.relay_says = [{"ready": True}, {**account(4, 0.02), "with": [0, 1], "without": [1],
                                              "spent_with": 0.012, "spent_without": 0.005}]
@@ -233,6 +238,7 @@ class BoxTest(unittest.TestCase):
         self.assertEqual((result.seen_with, result.seen_without), ({0, 1}, {1}))
         self.assertEqual((result.spent_with_usd, result.spent_without_usd), (0.012, 0.005))
         told = json.loads(self.relay.heard)
+        self.assertEqual("", told["judge_model"])
         self.assertEqual((told["watch"], told["prompts"]),
                          ("Base directory for this skill: /tmp/work/skills/x", ["Do 1", "Do 2"]))
 
