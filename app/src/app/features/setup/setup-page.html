@@ -90,7 +90,11 @@
                       <tr>
                         @for (c of columns(item); track c.key) {
                           <td [class.mono]="c.kind === 'mono'" [class.num]="numeric(c)">
-                            {{ cell(row, c) }}
+                            @if (c.kind === 'skill' && row['board_id']) {
+                              <a [routerLink]="['/skills', row['board_id']]">{{ cell(row, c) }}</a>
+                            } @else {
+                              {{ cell(row, c) }}
+                            }
                           </td>
                         }
                         @if (item.group === 'unused' || item.id === 'slow_hooks') {

@@ -41,6 +41,7 @@ from .switch_api import SwitchApi
 from .table_export import save_csv
 from .toolsetup import install as install_tool, installable
 from .connector_switch import ConnectorSwitch
+from .missing_tools import known_tools
 from .session_facts import SessionFacts
 from .session_grades import SessionGrades
 from .setup_api import SetupApi
@@ -98,7 +99,8 @@ class Service:
         user_home = claude_home or Path.home()
         self.provenance = Provenance(self.store, self.settings, user_home, on_set=self._label_set)
         self.checks = Checks(self.store, self.workspace, self.settings, self.home,
-                             Looks(self.store, self.settings, self.provenance.surely_made))
+                             Looks(self.store, self.settings, self.provenance.surely_made),
+                             known_tools=lambda: known_tools(self.facts, user_home, self.settings))
         self.recipes = Recipes(self.home / "recipes")
         fixed = makers
         self.improver = Improver(self.store, self.workspace, self.checks, self.settings, self.home,
@@ -132,7 +134,8 @@ class Service:
             "inventory": lambda: self.inventory.list(), "memory": self.memory.list, "hooks": self.hooks.list,
             "totals": self.tokens.session_totals, "cost_since": self.tokens.cost_since,
             "budget": lambda: self.settings.get("five_hour_budget_usd"),
-            "outcomes": self.grading.outcomes, "grading": self.grading.estimate})
+            "outcomes": self.grading.outcomes, "grading": self.grading.estimate,
+            "known_tools": lambda: known_tools(self.facts, user_home, self.settings)})
         self.setup = SetupApi(view, self.connectors, self.settings, self.hooks, self.servers, self.switches)
         self.profiles = Profiles(self.store, self.jobs, self.switches.log, self.switches.skills, self.switches.plugins,
                                  self.servers.switch, user_home, self._skill_rows)

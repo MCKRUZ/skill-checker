@@ -3,11 +3,12 @@ hook time and the text hooks add, and tool-server calls (see session_stats). Eac
 only what was added, so the first read of many gigabytes is the only slow one."""
 from __future__ import annotations
 
+import json
 import time
 from pathlib import Path
 
 from .. import hook_risks, session_logs, session_stats
-from ..session_stats import NOT_RECORDED
+from ..session_stats import NOT_RECORDED, Fact
 from .protocol import ApiError
 from .store import Store
 from .token_usage import _since
@@ -16,6 +17,19 @@ from .usage import PROGRESS_EVERY, background_priority
 _KEEP = ("INSERT INTO log_facts (key, session, at, kind, name, a, b, c) VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
          "ON CONFLICT(key) DO UPDATE SET a = max(a, excluded.a), at = max(at, excluded.at)")
 _RECORDED = f"CASE WHEN {{0}} = {NOT_RECORDED} THEN NULL ELSE {{0}} END"
+
+
+def _latest_sightings(found: list[Fact]) -> list[Fact]:
+    """A log lists the same few hundred tools at every turn: keep each tool's and server's last sighting only."""
+    latest: dict[str, Fact] = {}
+    rest = []
+    for f in found:
+        if f.kind in ("tool_seen", "server_seen"):
+            if f.key not in latest or f.at > latest[f.key].at:
+                latest[f.key] = f
+        else:
+            rest.append(f)
+    return rest + list(latest.values())
 
 
 class SessionFacts:
@@ -30,6 +44,7 @@ class SessionFacts:
             return self._scan(job)
 
     def _scan(self, job) -> dict:
+        self._new_reader()
         files = session_logs.log_files(self.root)
         known = {r["path"]: r for r in self.store.all("SELECT * FROM fact_files")}
         facts = read = 0
@@ -51,6 +66,17 @@ class SessionFacts:
                 time.sleep(self.pause)
         return {"read": read, "facts": facts}
 
+    def _new_reader(self) -> None:
+        """When the reader learns a new fact, read every log again from the start. Facts already kept are matched by
+        key, so nothing counts twice. Forgetting is done once, so a stopped re-read carries on next time."""
+        if self.store.get_setting("facts.reader") == str(session_stats.READER):
+            return
+        with self.store.transaction() as db:
+            db.execute("DELETE FROM fact_files")
+            db.execute("INSERT INTO settings (key, value_json) VALUES ('facts.reader', ?) "
+                       "ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json",
+                       (json.dumps(str(session_stats.READER)),))
+
     def _read(self, path: Path, known: dict | None) -> int | None:
         st = path.stat()
         start = known["read_to"] if known else 0
@@ -59,6 +85,7 @@ class SessionFacts:
         if st.st_size < start:
             start = 0
         found, read_to = session_logs.read_new(path, start, parse=session_stats.in_line)
+        found = _latest_sightings(found)
         with self.store.transaction() as db:
             db.executemany(_KEEP, [(f.key, f.session, f.at, f.kind, f.name, f.a, f.b, f.c) for f in found])
             db.execute("INSERT INTO fact_files (path, size, mtime, read_to) VALUES (?, ?, ?, ?) "
@@ -103,6 +130,16 @@ class SessionFacts:
         rows = self.store.all("SELECT name, COUNT(*) AS calls, MAX(at) AS last_at FROM log_facts "
                               "WHERE kind = 'server_call' GROUP BY name")
         return {r["name"]: {"calls": r["calls"], "last_at": r["last_at"]} for r in rows}
+
+    def tools_seen(self) -> dict[str, str]:
+        """Each tool a session was given or called, by full name, and when it was last seen (UTC, as logged)."""
+        return {r["name"]: r["at"] for r in self.store.all("SELECT name, at FROM log_facts WHERE kind = 'tool_seen'")}
+
+    def servers_seen(self) -> dict[str, str]:
+        """Tool servers known to have been there without a tool to show for it (still starting, waiting for
+        sign-in, failing), as Claude Code names them, with when last seen."""
+        return {r["name"]: r["at"] for r in self.store.all(
+            "SELECT name, MAX(at) AS at FROM log_facts WHERE kind = 'server_seen' GROUP BY name")}
 
     def read_state(self) -> dict:
         row = self.store.one("SELECT COUNT(*) AS files FROM fact_files")

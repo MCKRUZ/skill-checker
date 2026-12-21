@@ -192,6 +192,39 @@
           </li>
         }
       </ul>
+      <h3>Tools you no longer have</h3>
+      <p class="faint small">
+        Skills that still tell Claude to use these get flagged, on Your setup and in every check.
+        Tools that left your sessions in the last 14 days are found without this list; add names the
+        logs never showed, like a gateway you removed.
+      </p>
+      @if (s.retired_tools.length) {
+        <ul class="retired" aria-label="Tools you no longer have">
+          @for (name of s.retired_tools; track name) {
+            <li class="chip">
+              <span class="mono">{{ name }}</span>
+              <button
+                type="button"
+                class="remove"
+                [attr.aria-label]="'Remove ' + name"
+                (click)="removeRetired(s, name)"
+              >
+                ×
+              </button>
+            </li>
+          }
+        </ul>
+      }
+      <form class="add-retired" (submit)="$event.preventDefault(); addRetired(s, retired)">
+        <input
+          #retired
+          type="text"
+          maxlength="400"
+          placeholder="Bifrost, sequential_thinking"
+          aria-label="Tool names to add, separated by commas"
+        />
+        <button type="submit" class="btn small">Add</button>
+      </form>
     </section>
 
     <section class="card">

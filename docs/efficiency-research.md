@@ -310,3 +310,29 @@ The free pieces, the trigger-word guard and the five labels, need no new tool.
       re-reads the result as the reader would) cannot run there. The worker is Sonnet 5.5.
   * **Decision (2026-12-21):** Matt kept executive-eye version 1. The rewritten description stays a scratch copy and
     is not installed, because it would make Claude use a skill that costs more with no measured gain.
+
+## Skills that name tools you no longer have (2026-12-21)
+
+A skill that tells Claude to call a tool that is gone costs a session twice: Claude looks for the tool, then works
+around it. deep-research-plus v1 and v2 still told Claude to use Bifrost and `sequential_thinking` weeks after both
+were removed. This free check finds that.
+
+* **Where the tool lists come from.** Each session log records the tools that session was given, in
+  `deferred_tools_delta` attachments: tool names in `addedNames`, `readdedNames` and `surfacedNames`, server names in
+  `pendingMcpServers`, `needsAuthMcpServers` and `failedMcpServers`. skillcheck keeps the last time each name was seen.
+  The logs here go back to 2026-09-17. `deferred_tools_record` holds no names.
+* **How a name is judged.** A tool seen in the last 14 days is present; one seen only before then is gone. A bare
+  backticked name counts only when it matches a name the logs once held and is at least 6 characters long. A renamed
+  claude.ai connector is reported as renamed, not gone. A server set up for some projects only is flagged in skills
+  that load everywhere. Synced claude.ai skills are skipped.
+* **What the logs can't show.** Bifrost never appears in any session log: it was a gateway in front of the servers,
+  not a server Claude saw. So Settings has a list of retired tool names, matched as whole words in SKILL.md only.
+* **Correction to the plan.** skillcheck only turns tool servers on and off; it never removes one. So "add a server to
+  the retired list when you remove it through skillcheck" can't happen. A server turned off drops out of the recent
+  logs within 14 days and is caught without the list.
+* **Where it shows.** A low, structure finding in every check (it never changes a verdict), and an item on Your setup
+  that runs the same check over every installed skill.
+* **Prototype on real data.** 345 skills; 12 name full tool names; 11 hits, all for situational servers (remote
+  devices, memory, skins, ElevenLabs). Old logs list `mcp__sequential-thinking__sequentialthinking`, still set up as a
+  project server in one project.
+* **First run.** The new log reader re-reads every session log once (about 14 GB) after the app restarts.

@@ -50,9 +50,31 @@ def tool_call(tool_id: str, name: str) -> bytes:
         {"type": "tool_use", "id": tool_id, "name": name, "input": {}}]})
 
 
+def tools_listed(uuid: str, names: list[str], pending=(), auth=(), failed=()) -> bytes:
+    """The list of tools Claude Code tells the model about, as 2.1.329 logs it."""
+    return line(type="attachment", uuid=uuid, attachment={
+        "type": "deferred_tools_delta", "addedNames": names, "addedLines": names, "removedNames": [],
+        "readdedNames": [], "pendingMcpServers": list(pending), "needsAuthMcpServers": list(auth),
+        "failedMcpServers": [{"name": n, "errorCode": "CONNECT_TIMEOUT"} for n in failed]})
+
+
 class FactsInLine(unittest.TestCase):
     def facts(self, raw: bytes) -> list[Fact]:
         return session_stats.in_line(raw)
+
+    def test_the_tools_a_session_was_given_are_each_seen_once(self):
+        found = self.facts(tools_listed("d1", ["CronCreate", "mcp__youtube__searchVideos", "CronCreate"],
+                                        pending=["comfy-mcp"], auth=["claude.ai Notion"], failed=["microsoft-learn"]))
+        tools = sorted((f.key, f.name) for f in found if f.kind == "tool_seen")
+        self.assertEqual(tools, [("tool:CronCreate", "CronCreate"),
+                                 ("tool:mcp__youtube__searchVideos", "mcp__youtube__searchVideos")])
+        servers = sorted(f.name for f in found if f.kind == "server_seen")
+        self.assertEqual(servers, ["claude.ai Notion", "comfy-mcp", "microsoft-learn"])
+        self.assertEqual({f.at for f in found}, {AT})
+
+    def test_a_tool_called_is_seen_as_well_as_counted_as_a_call(self):
+        found = self.facts(tool_call("t1", "mcp__donsetch__web_fetch"))
+        self.assertEqual(sorted(f.kind for f in found), ["server_call", "tool_seen"])
 
     def test_a_compaction_keeps_its_size_and_time(self):
         [f] = self.facts(compact())
@@ -98,7 +120,7 @@ class FactsInLine(unittest.TestCase):
 
     def test_tool_server_calls_are_named_by_their_server(self):
         found = self.facts(tool_call("t9", "mcp__plugin_context-mode_context-mode__ctx_search"))
-        self.assertEqual([(f.kind, f.name, f.key) for f in found],
+        self.assertEqual([(f.kind, f.name, f.key) for f in found if f.kind == "server_call"],
                          [("server_call", "plugin_context-mode_context-mode", "t9")])
         self.assertEqual(self.facts(tool_call("t10", "Bash")), [])
 
@@ -203,6 +225,27 @@ class StoredFacts(unittest.TestCase):
                          [("slow", 2, 2000), ("fast", 1, 5)])
         untimed = [r for r in rows if r["command"] == "untimed"][0]
         self.assertEqual((untimed["total_ms"], untimed["max_ms"]), (None, None))
+
+    def test_each_tool_and_server_keeps_only_when_it_was_last_seen(self):
+        self.write(recent(tools_listed("d1", ["mcp__gitnexus__query", "TodoWrite"]), days=60),
+                   recent(tools_listed("d2", ["mcp__youtube__searchVideos", "TodoWrite"], pending=["comfy-mcp"]),
+                          days=1),
+                   recent(tool_call("t1", "mcp__donsetch__web_fetch"), days=3))
+        self.facts.scan(FakeJob())
+        seen = self.facts.tools_seen()
+        self.assertEqual(set(seen), {"mcp__gitnexus__query", "TodoWrite", "mcp__youtube__searchVideos",
+                                     "mcp__donsetch__web_fetch"})
+        self.assertGreater(seen["TodoWrite"], seen["mcp__gitnexus__query"], "the later sighting wins")
+        self.assertIn("comfy-mcp", self.facts.servers_seen())
+        self.assertEqual(self.facts.per_session(30)["s1"]["server_calls"], 1, "a sighting is not a call")
+
+    def test_a_new_reader_reads_every_log_again_once(self):
+        self.write(recent(tool_result("t1", True)))
+        self.facts.scan(FakeJob())
+        self.store.set_setting("facts.reader", "0")
+        self.assertEqual(self.facts.scan(FakeJob())["read"], 1, "logs read the old way are read again")
+        self.assertEqual(self.facts.scan(FakeJob())["read"], 0, "and only once")
+        self.assertEqual(self.facts.per_session(30)["s1"]["tool_errors"], 1, "nothing counted twice")
 
     def test_old_sessions_fall_out_of_the_window_but_servers_keep_their_last_use(self):
         self.write(recent(tool_call("t1", "mcp__donsetch__web_fetch"), days=100),

@@ -1,5 +1,6 @@
 """Waste signals Claude Code's session logs record (~/.claude/projects), one fact per event: compactions, failed and
-blocked tool calls, how long each hook ran and how much text it added, and which tool servers were called.
+blocked tool calls, how long each hook ran and how much text it added, and which tool servers were called. Also each
+tool and tool server a session was given, kept once with when it was last seen (see tool_names).
 
 The log format is Claude Code's own and undocumented, so a missing number is NOT_RECORDED, never 0. Facts keep sizes
 and times only: never the text of a request, a tool's output or what a hook added. Lines without a mark are skipped
@@ -13,8 +14,12 @@ from dataclasses import dataclass
 from . import hook_risks
 
 NOT_RECORDED = -1
+READER = 2          # raise it when the reader learns a new fact, so every log is read again once
 MARKS = (b'"compact_boundary"', b'"is_error":true', b'"is_error": true', b'"denial-counts"', b'"hook_success"',
-         b'"hook_additional_context"', b'"mcp__', b'"mcp_instructions_delta"')
+         b'"hook_additional_context"', b'"mcp__', b'"mcp_instructions_delta"', b'"deferred_tools_delta"')
+# The tools a session was given (2.1.3xx): named outright, or servers still starting, waiting for sign-in, or failing.
+TOOL_LISTS = ("addedNames", "readdedNames", "surfacedNames")
+SERVER_LISTS = ("pendingMcpServers", "needsAuthMcpServers", "failedMcpServers")
 # Plain output of these hooks is added to what Claude reads; other hooks add text only through additionalContext.
 ADDS_PLAIN_TEXT = {"SessionStart", "UserPromptSubmit"}
 # A tool server's instructions arrive as one block headed "## <server id>". For a claude.ai connector (a uuid) Claude
@@ -31,9 +36,11 @@ class Fact:
     key: str        # the same event logged twice shares it: the line's uuid, or the tool call's id
     session: str
     at: str         # when, as logged (UTC)
-    kind: str       # compact | tool_error | denials | hook | hook_text | server_call | server_info
+    kind: str       # compact | tool_error | denials | hook | hook_text | server_call | server_info | tool_seen
+                    # | server_seen
     name: str = ""  # compact: its trigger; hook: event and command; server_call: the server;
-                    # server_info: the server id, a tab, and a connector's own name when it has one
+                    # server_info: the server id, a tab, and a connector's own name when it has one;
+                    # tool_seen: the tool's full name; server_seen: the server as Claude Code names it
     a: int = 0      # compact: tokens before; tool_error: 1; denials: running total; hook: ms;
                     # hook_text and server_info: characters
     b: int = 0      # compact: tokens after; hook: characters added; hook_text: how many pieces
@@ -83,7 +90,24 @@ def _attachment(entry: dict, where: tuple[str, str]) -> list[Fact]:
         pieces = [p for p in att["content"] if isinstance(p, str)]
         return [Fact(key=key, kind="hook_text", a=sum(len(p) for p in pieces), b=len(pieces),
                      session=where[0], at=where[1])]
+    if att.get("type") == "deferred_tools_delta":
+        return _given(att, where)
     return []
+
+
+def _given(att: dict, where: tuple[str, str]) -> list[Fact]:
+    """Each tool and server once, keyed by its name, so a later sighting only moves its time on."""
+    tools = {n for k in TOOL_LISTS if isinstance(att.get(k), list) for n in att[k] if isinstance(n, str) and n}
+    servers = set()
+    for k in SERVER_LISTS:
+        listed = att.get(k)
+        for s in listed if isinstance(listed, list) else ():
+            name = s.get("name") if isinstance(s, dict) else s
+            if isinstance(name, str) and name:
+                servers.add(name)
+    return ([Fact(key=f"tool:{n}", kind="tool_seen", name=n, session=where[0], at=where[1]) for n in sorted(tools)]
+            + [Fact(key=f"server:seen:{n}", kind="server_seen", name=n, session=where[0], at=where[1])
+               for n in sorted(servers)])
 
 
 def _servers(blocks: list, where: tuple[str, str]) -> list[Fact]:
@@ -112,6 +136,7 @@ def _calls(entry: dict, where: tuple[str, str]) -> list[Fact]:
             server = name.split("__")[1] if name.count("__") >= 2 else ""
             if server:
                 found.append(Fact(key=str(c["id"]), kind="server_call", name=server, session=where[0], at=where[1]))
+                found.append(Fact(key=f"tool:{name}", kind="tool_seen", name=name, session=where[0], at=where[1]))
     return found
 
 

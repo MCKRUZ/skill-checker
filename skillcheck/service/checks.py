@@ -5,7 +5,7 @@ import json
 import os
 import threading
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 
 from ..adapters import Context
 from ..ai_keys import anthropic_key, openrouter_key
@@ -66,7 +66,8 @@ def _save_report(out: Path, data: dict) -> None:
 
 class Checks:
     def __init__(self, store: Store, workspace: Workspace, settings: Settings, home: Path,
-                 looks: Looks) -> None:
+                 looks: Looks, known_tools: Callable[[], Any] = lambda: None) -> None:
+        self.known_tools = known_tools      # what tools this computer has, for the tool-name check
         self.store = store
         self.workspace = workspace
         self.settings = settings
@@ -115,6 +116,8 @@ class Checks:
                       timeout=opts["timeout"], only=set(opts["only"]), skip=set(opts["skip"]))
         ctx.cancel = job.cancel
         ctx.extra_adapters = recipe_adapters(self.recipes_dir)
+        ctx.known_tools = self.known_tools()
+        ctx.origin = skill.get("origin") or {}
         folder = self.workspace.version_dir(version)
         ctx.before_score = lambda result: self._settle(job, skill, folder, result, opts["llm"], partial)
         try:

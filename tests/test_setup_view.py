@@ -44,6 +44,9 @@ class Sink:
     def write(self, text: str) -> None:
         pass
 
+    def flush(self) -> None:
+        pass
+
 
 class FakeJob:
     def step(self, text: str, **_extra) -> None:
@@ -161,6 +164,48 @@ class SetupPage(unittest.TestCase):
         self.assertEqual(items["governor"]["state"], "warn", "installed, but its hooks aren't in settings.json")
         self.assertEqual(items["five_hours"]["state"], "bad", "the reply an hour ago costs more than the limit")
         self.assertEqual(items["week"]["state"], "good")
+
+    def sighting(self, days: float, uuid: str, names: list[str]) -> None:
+        log = self.home / ".claude" / "projects" / "C--work" / "s1.jsonl"
+        with log.open("a", encoding="utf-8") as f:
+            f.write(event(ago(days), type="attachment", uuid=uuid, attachment={
+                "type": "deferred_tools_delta", "addedNames": names, "addedLines": names}) + "\n")
+
+    def own_skill(self, name: str, body: str) -> Path:
+        folder = self.home / ".claude" / "skills" / name
+        folder.mkdir(parents=True)
+        (folder / "SKILL.md").write_text(f"---\nname: {name}\ndescription: Helps. Use when asked.\n---\n{body}\n",
+                                         encoding="utf-8")
+        return folder
+
+    def test_skills_that_name_tools_you_no_longer_have_are_listed(self):
+        self.sighting(60, "old", ["mcp__gitnexus__query", "mcp__youtube__searchVideos"])
+        self.sighting(1, "new", ["mcp__youtube__searchVideos"])
+        self.own_skill("old-helper", "Call `mcp__gitnexus__query` first.")
+        self.own_skill("fine-helper", "Search with `mcp__youtube__searchVideos`.")
+        self.service._read_logs(FakeJob())
+        item = self.items()["missing_tools"]
+        self.assertEqual(item["state"], "warn")
+        self.assertEqual([(r["name"], r["tools"]) for r in item["rows"]], [("old-helper", ["mcp__gitnexus__query"])])
+
+    def test_names_you_retire_in_settings_are_looked_for(self):
+        self.own_skill("gateway-helper", "Use the Bifrost tools.")
+        self.assertEqual(self.items()["missing_tools"]["rows"], [])
+        self.call["settings.update"]({"changes": {"retired_tools": [" Bifrost ", "bifrost", ""]}})
+        self.assertEqual(self.service.settings.get("retired_tools"), ["Bifrost"])
+        self.assertEqual([r["tools"] for r in self.items()["missing_tools"]["rows"]], [["Bifrost"]])
+
+    def test_a_check_names_the_tools_a_skill_relies_on_that_are_gone(self):
+        self.sighting(60, "old", ["mcp__gitnexus__query"])
+        self.sighting(1, "new", ["mcp__youtube__searchVideos"])
+        self.service._read_logs(FakeJob())
+        folder = self.own_skill("old-helper", "Use mcp__gitnexus__query.")
+        skill_id = self.service.workspace.import_source(str(folder))[0]["id"]
+        self.call["checks.start"]({"skill_id": skill_id, "options": {"only": ["builtin-tools"]}})
+        self.service.jobs.wait_all(timeout=30)
+        check = self.service.store.all("SELECT * FROM checks ORDER BY rowid")[-1]
+        [run] = self.service.checks.report(check["id"])["report"]["results"][0]["runs"]
+        self.assertEqual((run["status"], [f["rule"] for f in run["findings"]]), ("ok", ["tool-gone"]))
 
     def test_an_unknown_fix_is_refused(self):
         with self.assertRaises(ApiError):

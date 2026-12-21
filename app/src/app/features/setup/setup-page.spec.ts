@@ -19,6 +19,7 @@ function page(grading: GradingEstimate | null): SetupView {
     groups: [
       { id: 'done', title: 'Did the job get done' },
       { id: 'unused', title: 'Parts that don’t earn their place' },
+      { id: 'skills', title: 'Skills' },
     ],
     items: [
       setupItem({
@@ -42,6 +43,26 @@ function page(grading: GradingEstimate | null): SetupView {
         title: 'Plugins',
         state: 'warn',
         rows: [{ name: 'caveman@m', last_used: '', fix: PLUGIN }],
+      }),
+      setupItem({
+        id: 'missing_tools',
+        group: 'skills',
+        title: 'Skills that name tools you don’t have',
+        state: 'warn',
+        rows: [
+          {
+            name: 'deep-research-plus',
+            tools: ['Bifrost', 'mcp__sequential-thinking__sequentialthinking'],
+            why: 'A tool you no longer have',
+            board_id: 'b_1',
+          },
+          {
+            name: 'old-helper',
+            tools: ['mcp__gitnexus__query'],
+            why: 'A tool gone',
+            board_id: null,
+          },
+        ],
       }),
     ],
     switched_off: [{ id: 'week', title: 'This week' }],
@@ -118,6 +139,17 @@ const ON: GradingEstimate = {
 };
 
 describe('the Your setup page', () => {
+  it('should list each skill that names a missing tool, linked to its page when it has one', async () => {
+    const { el } = await setup(null);
+    const rows = [...el.querySelectorAll('[data-id="missing_tools"] tbody tr')];
+    expect(rows.map((r) => r.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+      'deep-research-plus Bifrost; mcp__sequential-thinking__sequentialthinking A tool you no longer have',
+      'old-helper mcp__gitnexus__query A tool gone',
+    ]);
+    expect(rows[0].querySelector('a')!.getAttribute('href')).toBe('/skills/b_1');
+    expect(rows[1].querySelector('a')).toBeNull();
+  });
+
   it('should show each item’s state and say what is switched off in Settings', async () => {
     const { text, el } = await setup(null);
     expect(text()).toContain('7 of 10 graded sessions got the job done');

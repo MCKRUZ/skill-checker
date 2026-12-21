@@ -29,6 +29,7 @@ DEFAULTS: dict[str, Any] = {
     "grading": False,             # grade past sessions with Claude when asked (sends a short summary to Anthropic)
     "grading_limit_usd": 1.0,     # spending cap per grading run
     "five_hour_budget_usd": 0.0,  # a spend budget for each 5-hour window, at API prices; 0 = none
+    "retired_tools": [],          # names of tools and servers you no longer have, looked for in skills
 }
 
 BOOLS = {"llm", "live", "upload", "second_look_auto", "auto_improve", "auto_install", "grading"}
@@ -79,6 +80,14 @@ class Settings:
             if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
                 raise ApiError("setup_off must be a list of item ids")
             return sorted({v for v in value if v})[:50]
+        if key == "retired_tools":
+            if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+                raise ApiError("retired_tools must be a list of names")
+            kept: dict[str, str] = {}
+            for v in (v.strip() for v in value):
+                if v and len(v) <= 80:
+                    kept.setdefault(v.lower(), v)      # one copy of each name, however it is capitalised
+            return list(kept.values())[:50]
         if key == "github_names":
             if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
                 raise ApiError("github_names must be a list of GitHub account names")

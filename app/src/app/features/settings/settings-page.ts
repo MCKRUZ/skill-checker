@@ -96,6 +96,21 @@ export class SettingsPage {
     void this.save({ setup_off: shown ? off : [...off, id] });
   }
 
+  /** Add the names typed, split on commas; the engine trims them and drops repeats. */
+  protected addRetired(s: Settings, input: HTMLInputElement): void {
+    const names = input.value
+      .split(',')
+      .map((n) => n.trim())
+      .filter(Boolean);
+    if (!names.length) return;
+    input.value = '';
+    void this.save({ retired_tools: [...s.retired_tools, ...names] });
+  }
+
+  protected removeRetired(s: Settings, name: string): void {
+    void this.save({ retired_tools: s.retired_tools.filter((n) => n !== name) });
+  }
+
   protected saveNumber(
     key:
       | 'workers'

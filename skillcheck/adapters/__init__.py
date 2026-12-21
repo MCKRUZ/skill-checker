@@ -4,13 +4,14 @@ from .efficiency import BuiltinEfficiency
 from .live import TriggerTest
 from .quality import SkillEvaluatorT1, SkillEvaluatorT2, SkillsRef
 from .security import Cisco, SkillGuard, SkillScan, SkillScanPredict, SkillSpector
+from .tools import BuiltinTools
 
 # Order here is the order tools appear in the dashboard.
 ALL_ADAPTERS: list[type[Adapter]] = [
     # security
     BuiltinHygiene, Cisco, SkillSpector, SkillGuard, SkillScan, SkillScanPredict,
     # structure & quality
-    BuiltinStructure, SkillsRef, SkillEvaluatorT1,
+    BuiltinStructure, SkillsRef, SkillEvaluatorT1, BuiltinTools,
     # efficiency
     BuiltinEfficiency,
     # duplication

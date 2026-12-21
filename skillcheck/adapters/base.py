@@ -6,7 +6,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 
 from ..models import Skill, SkillResult, ToolRun
 from ..runner import which
@@ -28,6 +28,8 @@ class Context:
     anthropic_key: str = ""   # for AI checkers' own launches only (see skillcheck.ai_keys)
     openrouter_key: str = ""  # the same, for embeddings through OpenRouter
     before_score: Callable[[SkillResult], None] = lambda result: None   # marks the findings the owner has checked
+    known_tools: Any = None           # tool_names.KnownTools from the app's log records; None outside the app
+    origin: dict = field(default_factory=dict)   # where the skill is installed: "applies", "via"
 
     def cancelled(self) -> bool:
         return self.cancel.is_set()

@@ -32,7 +32,16 @@ export interface Column {
   readonly key: string;
   readonly label: string;
   readonly kind?:
-    'tokens' | 'dollars' | 'when' | 'ms' | 'seconds' | 'list' | 'mono' | 'outcome' | 'label';
+    | 'tokens'
+    | 'dollars'
+    | 'when'
+    | 'ms'
+    | 'seconds'
+    | 'list'
+    | 'mono'
+    | 'outcome'
+    | 'label'
+    | 'skill';
 }
 
 const COLUMNS: Readonly<Record<string, readonly Column[]>> = {
@@ -64,6 +73,11 @@ const COLUMNS: Readonly<Record<string, readonly Column[]>> = {
     { key: 'outcome', label: 'Outcome', kind: 'outcome' },
     { key: 'friction', label: 'What got in the way', kind: 'label' },
     { key: 'graded_by', label: 'Graded by', kind: 'label' },
+  ],
+  missing_tools: [
+    { key: 'name', label: 'Skill', kind: 'skill' },
+    { key: 'tools', label: 'Tools it names', kind: 'list' },
+    { key: 'why', label: 'Why' },
   ],
   governor: [
     { key: 'name', label: 'Setting', kind: 'label' },

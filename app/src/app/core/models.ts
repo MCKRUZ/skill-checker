@@ -446,6 +446,8 @@ export interface Settings {
   readonly five_hour_budget_usd: number;
   /** Your setup checks switched off. */
   readonly setup_off: readonly string[];
+  /** Tool names you no longer have that the session logs can't show, like a gateway you removed. */
+  readonly retired_tools: readonly string[];
 }
 
 export interface EngineEvent {

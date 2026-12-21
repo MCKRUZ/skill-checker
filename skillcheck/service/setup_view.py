@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Callable
 
 from .. import mcp_servers, spend_governor
+from . import missing_tools as missing
 from . import setup_checks as checks
 from . import setup_spend as spend
 from . import setup_waste as waste
@@ -21,14 +22,15 @@ RECENT_DAYS = 14            # sessions whose start size counts toward "typical"
 WINDOW_DAYS = 30
 CONTEXT = "(input + cache_read + cache_5m + cache_1h)"
 GROUPS = [("start", "Before you type"), ("hooks", "Hooks"), ("sessions", "Sessions"), ("done", "Did the job get done"),
-          ("unused", "Parts that don't earn their place"), ("spend", "Spend limits")]
+          ("unused", "Parts that don't earn their place"), ("skills", "Skills"), ("spend", "Spend limits")]
 # Every item the page can show, for the switches in Settings (reading the whole page to list them would be slow).
 CHECKS = [("start", "What every session loads before you type"), ("skill_list", "Claude's skill list"),
           ("always_loaded", "Instructions every session reads"), ("hook_text", "Text hooks add to your messages"),
           ("server_text", "Tool server instructions"), ("slow_hooks", "Hooks that slow every step"),
           ("sessions", "Sessions that wasted the most"), ("done", "Did the job get done"),
           ("unused_connectors", "claude.ai connectors"), ("unused_servers", "Tool servers"),
-          ("unused_plugins", "Plugins"), ("governor", "Spend governor"), ("five_hours", "This 5-hour window"),
+          ("unused_plugins", "Plugins"), ("missing_tools", "Skills that name tools you don't have"),
+          ("governor", "Spend governor"), ("five_hours", "This 5-hour window"),
           ("week", "This week")]
 
 
@@ -51,7 +53,7 @@ class SetupView:
         """Every item, minus the ones switched off in Settings (listed, so the page can offer them back)."""
         self._inventory: dict | None = None
         items = [self.start_size(), *self.fixed_costs(), self.slow_hooks(), *self.sessions(), *self.unused(),
-                 *self.spend(), *self.sources.get("extra", lambda: [])()]
+                 self.missing_tools(), *self.spend(), *self.sources.get("extra", lambda: [])()]
         return {"groups": [{"id": g, "title": t} for g, t in GROUPS],
                 "items": [i for i in items if i["id"] not in off],
                 "switched_off": [{"id": i["id"], "title": i["title"]} for i in items if i["id"] in off],
@@ -194,6 +196,11 @@ class SetupView:
         return waste.unused("unused_plugins", "Plugins", list(plugins.values()),
                             ("A plugin's skills sit in Claude's skill list in every session. " + why).strip(),
                             "Turn off plugins whose skills you never use.", "/plugins")
+
+    # ------------------------------------------------------------------ skills
+    def missing_tools(self) -> dict:
+        known = self.sources.get("known_tools", lambda: None)()
+        return missing.setup_item(known, self.inventory().get("skills", []) if known else [])
 
     # ------------------------------------------------------------------ spend limits
     def spend(self, now: datetime | None = None) -> list[dict]:
