@@ -84,6 +84,18 @@ class HookDetailTest(unittest.TestCase):
         shown = self.service.hook_detail.detail(self.guard)["explanation"]
         self.assertEqual((shown["text"], shown["cost_usd"]), ("It stops force pushes.", 0.04))
 
+    def test_the_command_and_a_url_are_masked_before_they_are_sent(self):
+        settings = json.loads(self.user.read_text(encoding="utf-8"))
+        settings["hooks"]["Stop"] = [{"hooks": [
+            {"type": "command", "command": "export API_KEY=abc.def-ghi_jkl.mno && notify"},
+            {"type": "http", "url": "https://hooks.example.test/in?token=abcdef123456"}]}]
+        write_json(self.user, settings)
+        self.service.hook_detail.explain_now(f"{self.user}#Stop#0#0")
+        self.service.hook_detail.explain_now(f"{self.user}#Stop#0#1")
+        sent = "\n".join(self.claude.sent)
+        self.assertNotIn("abc.def-ghi_jkl.mno", sent)
+        self.assertNotIn("abcdef123456", sent)
+
     def test_an_answer_about_an_older_script_is_not_shown_for_the_new_one(self):
         self.service.hook_detail.explain_now(self.guard)
         self.script.write_text(GUARD + "print('changed')\n", encoding="utf-8")

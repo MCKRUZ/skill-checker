@@ -40,8 +40,7 @@ _PRINTS = re.compile(r"\b(?:print|echo|console\.log|Write-Output|sys\.stdout\.wr
 _REDIRECT = re.compile(r"""(?<![<>=!-])>>?\s*(?!&|/dev/null|\$null|nul\b)["']?[\w$~./\\{}%-]""", re.I)
 _SCRIPT_NAME = re.compile(r"(?<![\w/\\.-])((?:\.{1,2}[/\\])?[\w./\\-]*\w\.(?:py|js|mjs|cjs|ts|sh|bash|ps1|psm1|cmd|"
                           r"bat|rb))\b", re.I)
-_ASSIGNED = re.compile(r"""((?:api[_-]?key|token|secret|password|passwd|pwd)[\w-]*["']?\s*[:=]\s*["']?)"""
-                       r"""([A-Za-z0-9_\-+/=]{8,})(?![\w(.\-])""", re.I)
+_PEM = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|\Z)", re.S)
 
 
 def read(script: Path) -> tuple[str, bool]:
@@ -90,5 +89,5 @@ def hand_offs(text: str, own_name: str) -> list[str]:
 
 
 def masked_text(text: str) -> str:
-    """The text with every key spotted in it masked, line by line, including values given to a name like API_KEY."""
-    return "\n".join(_ASSIGNED.sub(lambda m: m.group(1) + MASK, masked(line)) for line in text.split("\n"))
+    """The text with every key spotted in it masked: a private key block whole, then each line as a command is."""
+    return "\n".join(masked(line) for line in _PEM.sub(MASK, text).split("\n"))

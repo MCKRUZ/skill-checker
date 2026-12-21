@@ -15,6 +15,11 @@ from pathlib import Path
 from . import runner
 
 GIT_SECONDS = 15
+# The repos read here are often someone else's, and a repo's own config can name programs git runs: a diff converter,
+# a file monitor, a signature checker, a pager. These switch every such hook off for the one call.
+SAFE = ("-c", "core.fsmonitor=false", "-c", "safe.bareRepository=explicit", "-c", "log.showSignature=false",
+        "-c", "core.pager=cat", "-c", "diff.external=", "-c", "core.hooksPath=")
+SAFE_LOG = ("--no-textconv", "--no-ext-diff", "--no-show-signature")
 
 
 def _when(seconds: float | None) -> str | None:
@@ -24,7 +29,11 @@ def _when(seconds: float | None) -> str | None:
 def _git(folder: Path, *args: str) -> list[str] | None:
     """Git's output words, or None when it failed: outside a work tree, or git missing. Each launch costs a few
     tenths of a second here, so each question is asked with one."""
-    res = runner.run(["git", "-C", str(folder), *args], timeout=GIT_SECONDS)
+    if str(folder).startswith(("\\\\", "//")):     # a network share: never ask git to go there
+        return None
+    command, *rest = args
+    extra = SAFE_LOG if command == "log" else ()
+    res = runner.run(["git", *SAFE, "-C", str(folder), command, *extra, *rest], timeout=GIT_SECONDS)
     return res.stdout.split() if res.rc == 0 else None
 
 

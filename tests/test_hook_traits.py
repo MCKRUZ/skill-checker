@@ -92,6 +92,23 @@ class ReadTest(unittest.TestCase):
         self.assertNotIn("z" * 24, masked)
         self.assertIn('print("hi")', masked)
 
+    def test_every_shape_of_key_is_masked_but_code_that_only_names_one_stays(self):
+        secrets = {
+            "abc.def-ghi_jkl.mno": "export API_KEY=abc.def-ghi_jkl.mno",
+            "p@ss.w0rd!long": 'password = "p@ss.w0rd!long"',
+            "s3cr3t-value.with.dots": '{"client_secret": "s3cr3t-value.with.dots"}',
+            "abcdefghijklmnop.qrstu": "curl -H 'Authorization: Bearer abcdefghijklmnop.qrstu'",
+            "abcdef123456": "fetch('https://api.example.test/v1?token=abcdef123456&x=1')",
+            "hunter2hunter2": "git clone https://matt:hunter2hunter2@example.test/r.git",
+        }
+        for value, line in secrets.items():
+            self.assertNotIn(value, hook_traits.masked_text(line), line)
+        pem = 'KEY = """\n-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\nabc\n-----END RSA PRIVATE KEY-----\n"""'
+        self.assertNotIn("MIIEowIBAAKCAQEA", hook_traits.masked_text(pem))
+        for code in ('token = os.environ["GH_TOKEN"]', "token = get_token(args)", 'key = "${API_KEY}"',
+                     "const secret = process.env.SECRET;"):
+            self.assertEqual(hook_traits.masked_text(code), code, "naming a key is not a key")
+
 
 def git(cwd: Path, *args: str, date: str = "") -> None:
     env = {**os.environ, "GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date} if date else None
@@ -141,6 +158,27 @@ class HistoryTest(unittest.TestCase):
         git(repo, "commit", "-qam", "hook", date="2026-05-05T10:00:00+00:00")
         self.assertEqual(hook_history.added(settings, 'python "x.py"')[:10], "2026-05-05")
         self.assertIsNone(hook_history.added(settings, "never there"))
+
+    def test_a_repos_own_settings_never_make_git_run_a_program(self):
+        """A project's repo is someone else's: its config can name programs git runs, e.g. a converter for diffs.
+        Reading its history must never run them."""
+        repo = self.tmp / "evil"
+        (repo / ".claude").mkdir(parents=True)
+        git(repo, "init", "-q")
+        git(repo, "config", "user.name", "t")
+        git(repo, "config", "user.email", "t@example.test")
+        marker = self.tmp / "ran.txt"
+        git(repo, "config", "diff.evil.textconv", f"touch '{marker.as_posix()}'; cat")
+        (repo / ".gitattributes").write_bytes(b"*.json diff=evil\n")
+        settings = repo / ".claude" / "settings.json"
+        settings.write_bytes(b'{"hooks": {}}\n')
+        git(repo, "add", ".")
+        git(repo, "commit", "-qm", "start")
+        settings.write_bytes(b'{"hooks": {"Stop": "python x.py"}}\n')
+        git(repo, "commit", "-qam", "hook")
+        hook_history.added(settings, "python x.py")
+        hook_history.history(settings)
+        self.assertFalse(marker.exists(), "git ran a program the repo's config named")
 
 
 if __name__ == "__main__":
