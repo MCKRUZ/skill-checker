@@ -280,6 +280,19 @@ class RelayTest(unittest.TestCase):
         ask("Say two", system=[skill])
         self.assertEqual((self.events[-1]["with"], self.events[-1]["without"]), ([0, 1], [1]))
 
+    def test_each_half_is_charged_for_its_own_calls_and_the_judge_for_neither(self):
+        skill = {"type": "text", "text": "Base directory for this skill: x"}
+        self.start(FakeClaude(streamed(10, 5)), watch="Base directory for this skill: x", prompts=("Say one",))
+        for extra in ({"system": [skill]}, {"system": [skill]}, {}):
+            self.post(body(messages=[{"role": "user", "content": "Say one"}], **extra))
+        self.post(body(messages=[{"role": "user", "content": "## Task\nSay one\n## Candidate output\none"}],
+                       tools=[{"name": "set_waza_grade_pass", "input_schema": {"type": "object"}}]))
+        last = self.events[-1]
+        one = last["spent_without"]
+        self.assertGreater(one, 0)
+        self.assertAlmostEqual(last["spent_with"], 2 * one)
+        self.assertAlmostEqual(last["spent_usd"], 4 * one)
+
     def test_the_judge_reading_a_task_does_not_pass_for_the_ai_doing_it_without_the_skill(self):
         # waza's judge is shown the task and the answer, never the skill, whichever half the answer came from.
         self.start(FakeClaude(streamed(10, 5)), watch="Base directory for this skill: x", prompts=("Say one",))

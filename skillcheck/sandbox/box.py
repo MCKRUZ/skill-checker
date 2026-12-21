@@ -82,6 +82,8 @@ class BoxResult:
     # Which `prompts` the AI was given with the `watch` text, and which without it, noted outside the box.
     seen_with: frozenset[int] = frozenset()
     seen_without: frozenset[int] = frozenset()
+    spent_with_usd: float = 0.0              # the AI's calls with the skill; the judge's are in neither half
+    spent_without_usd: float = 0.0
     practice: bool = False
 
     def error(self, why: str) -> BoxError:
@@ -99,6 +101,8 @@ class _Meter:
     calls: int = 0
     seen_with: frozenset[int] = frozenset()
     seen_without: frozenset[int] = frozenset()
+    spent_with_usd: float = 0.0
+    spent_without_usd: float = 0.0
     stopped: str = ""
     refused: list[str] = field(default_factory=list)
     finished: bool = False                   # the run is over, so the relay is meant to stop
@@ -250,7 +254,9 @@ def _run(job: BoxJob, rules: dict, cancel: threading.Event | None,
     return BoxResult(rc=reply.get("rc", -1), files=_results(reply, job.outputs), log=res.stderr,
                      duration=res.duration, spent_usd=meter.spent_usd, unsettled_usd=meter.unsettled_usd,
                      calls=meter.calls, stopped=meter.stopped, refused=meter.refused,
-                     seen_with=meter.seen_with, seen_without=meter.seen_without, practice=rules["replay"])
+                     seen_with=meter.seen_with, seen_without=meter.seen_without,
+                     spent_with_usd=meter.spent_with_usd, spent_without_usd=meter.spent_without_usd,
+                     practice=rules["replay"])
 
 
 @contextmanager
@@ -319,6 +325,8 @@ def _listen(child: subprocess.Popen, meter: _Meter, ready: queue.Queue, over: th
                 meter.unsettled_usd, meter.stopped = event["unsettled_usd"], event["stopped"]
                 meter.seen_with = frozenset(event.get("with", ()))
                 meter.seen_without = frozenset(event.get("without", ()))
+                meter.spent_with_usd = float(event.get("spent_with") or 0.0)
+                meter.spent_without_usd = float(event.get("spent_without") or 0.0)
                 if meter.stopped:
                     over.set()
                 if on_call and meter.calls > heard:

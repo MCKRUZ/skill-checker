@@ -10,6 +10,7 @@ import {
   notes,
   passedCheck,
   tally,
+  worthLine,
 } from './trial-words';
 
 const READY: BoxStatus = { ready: true, why: '', can_build: false };
@@ -171,5 +172,37 @@ describe('notes', () => {
     const tasks = { ...TASKS, written_at: '2026-12-18T10:30:00-05:00' };
     const earlier = run({ started_at: '2026-12-18T11:00:00-04:00' });
     expect(notes(earlier, [version()], tasks)[0]).toContain('older test tasks');
+  });
+});
+
+describe('worthLine', () => {
+  const worth = (label: NonNullable<TrialResult['worth']>['label'], cost_change: number) =>
+    result({
+      worth: { label, quality_change: 0.3, cost_change },
+      cost_with_usd: 0.6,
+      cost_without_usd: 0.8,
+    });
+
+  it('says whether the skill is worth what it costs, and what each half cost', () => {
+    const line = worthLine(worth('better_on_both', -0.25))!;
+    expect(line.title).toBe('Worth it: as good or better, for less');
+    expect(line.tone).toBe('good');
+    expect(line.detail).toBe(
+      "The AI's work cost $0.60 with the skill and $0.80 without it, 25% less. The judge's calls count in neither.",
+    );
+  });
+
+  it('gives every label its own words and says more or less', () => {
+    expect(worthLine(worth('worth_the_cost', 0.5))!.detail).toContain('50% more');
+    expect(worthLine(worth('rejected', -0.5))!.tone).toBe('bad');
+    expect(worthLine(worth('worse_on_both', 0.1))!.title).toBe('Costs more, with no clear gain');
+    expect(worthLine(worth('cheaper_but_weaker', -0.2))!.title).toBe(
+      'Cheaper, but a little weaker',
+    );
+  });
+
+  it('says nothing for an older run that did not split the cost, or one that cannot be tested fairly', () => {
+    expect(worthLine(result())).toBeNull();
+    expect(worthLine({ ...worth('better_on_both', -0.25), unfair: 'no tools' })).toBeNull();
   });
 });

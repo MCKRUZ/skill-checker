@@ -118,6 +118,32 @@ class WazaTest(ToolTest):
             with self.subTest(name):
                 self.assertEqual(self.score(self.results(with_, without))["reading"], reading)
 
+    def test_each_result_gets_one_of_five_worth_it_labels(self):
+        """AWS's sample-agent-skill-eval (MIT-0): quality change against cost change. A gap skillcheck's chance test
+        calls unclear counts as no change, so a fluke can't make a skill look worth its cost."""
+        def label(reading: str, with_: int, without: int, cost_with: float, cost_without: float = 1.0):
+            counts = {"reading": reading, "with": with_, "without": without, "of": 100}
+            return (waza.worth(counts, cost_with, cost_without) or {}).get("label")
+        for name, args, expected in (
+                ("better for less", ("better", 90, 70, 0.8), "better_on_both"),
+                ("better for more", ("better", 90, 70, 1.3), "worth_the_cost"),
+                ("an unclear gap for less is as good, for less", ("unclear", 74, 70, 0.9), "better_on_both"),
+                ("an unclear gap for more buys nothing", ("unclear", 74, 70, 1.3), "worse_on_both"),
+                ("a little worse for less", ("worse", 67, 70, 0.7), "cheaper_but_weaker"),
+                ("a little worse for more", ("worse", 67, 70, 1.2), "worse_on_both"),
+                ("5 points worse, whatever it costs", ("worse", 65, 70, 0.5), "rejected")):
+            with self.subTest(name):
+                self.assertEqual(expected, label(*args))
+        self.assertIsNone(label("better", 90, 70, 0.8, 0.0))
+
+    def test_the_score_says_what_each_half_cost(self):
+        fake = self.results(FULL, ("1111", "1001") + FULL[2:])
+        fake.result = {"spent_with_usd": 0.15, "spent_without_usd": 0.2}
+        out = self.score(fake)
+        self.assertEqual((out["cost_with_usd"], out["cost_without_usd"]), (0.15, 0.2))
+        self.assertEqual("better_on_both", out["worth"]["label"])
+        self.assertAlmostEqual(-0.25, out["worth"]["cost_change"])
+
     def test_a_check_left_unmarked_on_one_side_counts_for_neither(self):
         out = self.score(self.results(("11?1",) + FULL[1:], ("1101",) + FULL[1:]))
         self.assertEqual((out["with"], out["without"], out["of"]), (39, 39, 39))

@@ -83,6 +83,7 @@ class Ledger:
         self.spent, self.unsettled, self.calls, self.stopped = 0.0, 0.0, 0, ""
         self.with_: set[int] = set()         # tasks the AI was given together with the text to look for (the skill)
         self.without: set[int] = set()       # and tasks it was given on their own
+        self.halves = {"with": 0.0, "without": 0.0}     # what each half's calls cost; the judge's count for neither
         self.turn = threading.Lock()
         self._refusals = 0
         self._refusing = threading.Lock()
@@ -90,7 +91,8 @@ class Ledger:
     def _tell(self) -> None:
         self._report({"calls": self.calls, "spent_usd": round(self.spent, 6),
                       "unsettled_usd": round(self.unsettled, 6), "stopped": self.stopped,
-                      "with": sorted(self.with_), "without": sorted(self.without)})
+                      "with": sorted(self.with_), "without": sorted(self.without),
+                      "spent_with": round(self.halves["with"], 6), "spent_without": round(self.halves["without"], 6)})
 
     def longest_answer(self, model: str, raw: bytes, asked: int) -> int:
         """How many tokens of answer the money left can pay for, up to what was asked. 0 ends the run: too little is
@@ -114,13 +116,16 @@ class Ledger:
         self.unsettled = 0.0
         self._tell()
 
-    def charge(self, model: str, usage: dict | None) -> None:
+    def charge(self, model: str, usage: dict | None, half: str = "") -> None:
         self.calls += 1
         if usage is None:
             self.stopped = "a reply's usage couldn't be read, so its cost is unknown"
         else:
             self.unsettled = 0.0
-            self.spent += cost(model, usage)
+            spent = cost(model, usage)
+            self.spent += spent
+            if half:
+                self.halves[half] += spent
             if self.spent >= self.limit:
                 self.stopped = f"the ${self.limit:.2f} spending limit was reached"
         self._tell()
@@ -306,13 +311,14 @@ def make_server(address: tuple[str, int], token: str, key: str, ledger: Ledger, 
                     return self._fail(403, f"stopped: {ledger.stopped}")
                 checked = json.dumps(data)
                 seen = {n for n, prompt in enumerate(asked) if prompt in checked and not _judging(data)}
-                if marker and marker in checked:
+                half = ("with" if marker and marker in checked else "without") if seen else ""
+                if half == "with":
                     ledger.with_ |= seen
                 else:
                     ledger.without |= seen
-                self._pass_on(checked.encode(), data["model"], data["max_tokens"], data["max_tokens"] < wanted)
+                self._pass_on(checked.encode(), data["model"], data["max_tokens"], data["max_tokens"] < wanted, half)
 
-        def _pass_on(self, raw: bytes, model: str, max_tokens: int, shortened: bool) -> None:
+        def _pass_on(self, raw: bytes, model: str, max_tokens: int, shortened: bool, half: str = "") -> None:
             headers = {k: v for k in FORWARDED if (v := self.headers.get(k))}
             betas = [b.strip() for b in (self.headers.get("anthropic-beta") or "").split(",")]
             if known := ",".join(b for b in betas if b.startswith(BETAS)):
@@ -340,7 +346,7 @@ def make_server(address: tuple[str, int], token: str, key: str, ledger: Ledger, 
                 up.body.close()
             if up.status == 200:
                 usage = meter.usage()
-                ledger.charge(model, usage)
+                ledger.charge(model, usage, half)
                 if shortened and usage and usage["output_tokens"] >= max_tokens and not ledger.stopped:
                     ledger.stop_for_limit()             # the answer was cut short, so it must not be graded
             else:

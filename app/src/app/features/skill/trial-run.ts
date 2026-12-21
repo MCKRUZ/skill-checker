@@ -3,7 +3,7 @@ import { Version } from '../../core/models';
 import { TestTasks, TrialRun } from '../../core/trial-models';
 import { AgoPipe } from '../../shared/format';
 import { dollars } from '../usage/usage-words';
-import { headline, leftOut, misses, notes, tally } from './trial-words';
+import { headline, leftOut, misses, notes, tally, worthLine } from './trial-words';
 
 /** One waza run: the two scores, why they may mislead, what each half missed, and both answers to every task. */
 @Component({
@@ -21,6 +21,11 @@ import { headline, leftOut, misses, notes, tally } from './trial-words';
     @if (head(); as h) {
       <h3 [attr.data-tone]="h.tone">{{ h.title }}</h3>
       <p class="score">{{ h.score }}</p>
+      @if (worth(); as w) {
+        <p class="worth">
+          <strong [attr.data-tone]="w.tone">{{ w.title }}.</strong> {{ w.detail }}
+        </p>
+      }
       @if (ungraded(); as n) {
         <p class="note">
           {{ n === 1 ? '1 check' : n + ' checks' }} could not be graded, so the score leaves that
@@ -90,6 +95,10 @@ export class TrialRunView {
   protected readonly head = computed(() => {
     const result = this.run().result;
     return this.run().status === 'done' && result ? headline(result) : null;
+  });
+  protected readonly worth = computed(() => {
+    const result = this.run().result;
+    return this.run().status === 'done' && result ? worthLine(result) : null;
   });
   protected readonly notes = computed(() => notes(this.run(), this.versions(), this.tasks()));
   protected readonly ungraded = computed(() => {

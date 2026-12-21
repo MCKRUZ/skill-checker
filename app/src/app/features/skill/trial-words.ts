@@ -6,7 +6,9 @@ import {
   TestTasks,
   TrialResult,
   TrialRun,
+  Worth,
 } from '../../core/trial-models';
+import { dollars } from '../usage/usage-words';
 
 const BUSY = 'Another job is working on this skill';
 const NOT_PASSED = 'Only a version that passed its check can be tested';
@@ -55,6 +57,34 @@ export function headline(r: TrialResult): Headline {
   return {
     ...(r.per ? READINGS[r.reading] : { title: 'Scored the older way', tone: 'plain' }),
     score: `${r.with} of ${r.of} ${unit} with the skill, ${r.without} of ${r.of} without`,
+  };
+}
+
+const WORTH: Record<Worth['label'], Pick<Headline, 'title' | 'tone'>> = {
+  better_on_both: { title: 'Worth it: as good or better, for less', tone: 'good' },
+  worth_the_cost: { title: 'Better, but it costs more', tone: 'plain' },
+  cheaper_but_weaker: { title: 'Cheaper, but a little weaker', tone: 'plain' },
+  worse_on_both: { title: 'Costs more, with no clear gain', tone: 'bad' },
+  rejected: { title: 'Not worth it: it makes the work worse', tone: 'bad' },
+};
+
+export interface WorthLine {
+  readonly title: string;
+  readonly detail: string;
+  readonly tone: Headline['tone'];
+}
+
+/** Whether the skill is worth what it costs, or null for a run from before each half's cost was kept. */
+export function worthLine(r: TrialResult): WorthLine | null {
+  const w = r.worth;
+  if (!w || r.unfair || r.cost_with_usd === undefined || r.cost_without_usd === undefined)
+    return null;
+  const change = `${Math.round(Math.abs(w.cost_change) * 100)}% ${w.cost_change < 0 ? 'less' : 'more'}`;
+  return {
+    ...WORTH[w.label],
+    detail:
+      `The AI's work cost ${dollars(r.cost_with_usd)} with the skill and ${dollars(r.cost_without_usd)} ` +
+      `without it, ${change}. The judge's calls count in neither.`,
   };
 }
 

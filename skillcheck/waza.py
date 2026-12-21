@@ -20,6 +20,7 @@ MOST = 0.85                                  # of the checks must be marked in b
 CHANCE = 0.05                                # a gap that chance makes more often than this is no clear difference
 NO_VERDICT = "Judge returned no verdict"
 KEEP = 6000                                  # characters of each answer kept for reading
+REJECT = -0.05                               # a share of the checks lost that rules a skill out, whatever it saves
 
 
 def score(folder: Path, name: str, tasks: SkillTasks, *, key: str, limit_usd: float, cancel: threading.Event,
@@ -40,8 +41,32 @@ def score(folder: Path, name: str, tasks: SkillTasks, *, key: str, limit_usd: fl
     step("Doing each task with and without the skill")
     result = box.run_job(job, key=key, limit_usd=limit_usd, cancel=cancel, **seen,
                          on_call=lambda calls, spent: step(f"{calls} AI calls, ${spent:.2f} so far"))
-    return {**_read(result, tasks), "cost_usd": result.spent_usd, "calls": result.calls,
-            "duration_s": round(result.duration, 1), "unfair": tasks.unfair}
+    counts = _read(result, tasks)
+    return {**counts, "cost_usd": result.spent_usd, "calls": result.calls, "duration_s": round(result.duration, 1),
+            "unfair": tasks.unfair, "cost_with_usd": result.spent_with_usd,
+            "cost_without_usd": result.spent_without_usd, "worth": worth(counts, result.spent_with_usd, result.spent_without_usd)}
+
+
+def worth(counts: dict, cost_with: float, cost_without: float) -> dict | None:
+    """Whether the skill is worth what it costs: one of five labels from AWS's sample-agent-skill-eval (MIT-0),
+    from the change in checks met and the change in what the AI's calls cost. A gap the chance test calls unclear
+    counts as no change. None when the half without the skill cost nothing, so there is nothing to compare."""
+    if cost_without <= 0 or not counts.get("of"):
+        return None
+    shift = (counts["with"] - counts["without"]) / counts["of"]
+    quality = 0.0 if counts["reading"] == "unclear" else shift
+    cost = (cost_with - cost_without) / cost_without
+    if quality <= REJECT:
+        label = "rejected"
+    elif quality >= 0 and cost <= 0:
+        label = "better_on_both"
+    elif quality > 0:
+        label = "worth_the_cost"
+    elif cost < 0:
+        label = "cheaper_but_weaker"
+    else:
+        label = "worse_on_both"
+    return {"label": label, "quality_change": round(shift, 4), "cost_change": round(cost, 4)}
 
 
 def _read(result: box.BoxResult, tasks: SkillTasks) -> dict:

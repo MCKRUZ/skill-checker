@@ -60,6 +60,20 @@ export interface TrialResult {
   readonly calls: number;
   readonly duration_s: number;
   readonly unfair: string;
+  /** What the AI's calls cost in each half; missing on runs from before the cost was split. */
+  readonly cost_with_usd?: number;
+  readonly cost_without_usd?: number;
+  /** One of five labels from AWS's skill eval: is the skill worth what it costs? Null when there's no cost to compare. */
+  readonly worth?: Worth | null;
+}
+
+export interface Worth {
+  readonly label:
+    'better_on_both' | 'worth_the_cost' | 'cheaper_but_weaker' | 'worse_on_both' | 'rejected';
+  /** Share of the checks gained (or lost, below 0) with the skill. */
+  readonly quality_change: number;
+  /** How much more (or less, below 0) the half with the skill cost, as a share of the half without. */
+  readonly cost_change: number;
 }
 
 export interface TrialRun {

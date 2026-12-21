@@ -217,7 +217,7 @@ tool there is. "Read" means the tool's own docs or code were read; "README" mean
   * A file named `skill.md`: skills-ref accepts it on purpose; Windows file names ignore case anyway.
   * A folder one level too deep: the Overview's "skill packs Claude Code doesn't load" card.
   * Two skills competing: `skillcheck/library.py`.
-  * A description that says what but not when: not checked.
+  * A description that says what but not when: not checked at the time; now checked (see below).
 
 ### Compared with skillcheck
 
@@ -225,8 +225,8 @@ tool there is. "Read" means the tool's own docs or code were read; "README" mean
 |---|---|---|
 | Does Claude pick the skill when it should, and not when it shouldn't? | Nothing | skill-creator's trigger test, or `claude plugin eval` with a `tool: Skill` grader |
 | Does the skill make answers better, and at what cost? | waza, planned in the sealed box (it tests GitHub Copilot, with no dollar limit of its own) | `claude plugin eval --ablation`: real Claude Code, a cost ceiling, JSON results |
-| Is the gain worth the cost? | Nothing | AWS's five labels, on the same with/without numbers |
-| Does shortening a description lose trigger words? | The 600-character rule, with no guard | skill-compact's trigger-word guard |
+| Is the gain worth the cost? | AWS's five labels (built, see below) | AWS's five labels, on the same with/without numbers |
+| Does shortening a description lose trigger words? | The trigger-word guard in Improve (built, see below) | skill-compact's trigger-word guard |
 | Do two skills compete? | Word overlap (TF-IDF) and duplicate names | skill-reach's paid probe, to confirm a flagged pair |
 
 **Already true in skillcheck, noted and not changed:** the overlap finding's message says "Overlapping skills compete
@@ -237,3 +237,19 @@ can't move a verdict; softer wording would match the evidence.
 `--no-publish`, `--max-cost-usd` and `-j 1`, reusing waza's tasks for executive-eye. If it works there, it answers
 both "does it trigger" and "is it worth it" with Claude Code itself.
 The free pieces, the trigger-word guard and the five labels, need no new tool.
+
+### Built from round 2 (2026-12-20)
+
+* **"Says when to use it"** (`no-when-in-description`, low, 6 points) in `skillcheck/adapters/efficiency.py`, next to
+  the other listing rules. It is skipped when the skill has a `when_to_use` field or says it is started by hand. On
+  the 78 installed skills Claude sees, it flags the same 9 the trial did.
+* **Trigger-word guard** in `skillcheck/trigger_words.py`, used by Improve. It follows skill-compact's kinds of words
+  (quoted phrases, /commands, kebab-case and CamelCase names, acronyms), leaving out everyday hyphenated words such as
+  "self-contained" and shouted words such as "NOT". The maker's brief names the words to keep. When a maker makes the
+  listed text shorter and drops one that Claude could see (within the first 1,536 characters), the new version is
+  thrown away and the error names the lost words. Moving a word into `when_to_use` doesn't count as losing it.
+* **Five worth-it labels** on waza's with/without result (`waza.worth`), following AWS's sample-agent-skill-eval
+  (MIT-0): rejected when 5% or more of the checks are lost, otherwise better on both, worth the cost, cheaper but
+  weaker, or worse on both. Two differences from AWS: the cost is in dollars, not tokens, and a gap skillcheck's chance
+  test calls unclear counts as no change. The relay now keeps the cost of each half; the judge's calls count in
+  neither. Runs from before this change have no label.
