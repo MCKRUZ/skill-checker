@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { Engine } from '../../core/engine';
 import { Settings } from '../../core/models';
+import { SetupCheck } from '../../core/setup-models';
 import { Notifier } from '../../core/notifier';
 import { BoxStatusView } from '../../shared/box-status';
 
@@ -68,8 +69,10 @@ export class SettingsPage {
   protected readonly toggles = TOGGLES;
   protected readonly settings = signal<Settings | null>(null);
   protected readonly home = signal('');
+  protected readonly checks = signal<readonly SetupCheck[]>([]);
 
   constructor() {
+    void this.engine.call<SetupCheck[]>('setup.checks').then((c) => this.checks.set(c));
     void this.engine.call<Settings>('settings.get').then((s) => this.settings.set(s));
     void this.engine.call<{ home: string }>('app.info').then((i) => this.home.set(i.home));
   }
@@ -83,8 +86,14 @@ export class SettingsPage {
     }
   }
 
-  protected setFlag(key: Toggle['key'], value: boolean): void {
+  protected setFlag(key: Toggle['key'] | 'grading', value: boolean): void {
     void this.save({ [key]: value });
+  }
+
+  /** Show or hide one Your setup check. */
+  protected setCheck(s: Settings, id: string, shown: boolean): void {
+    const off = s.setup_off.filter((x) => x !== id);
+    void this.save({ setup_off: shown ? off : [...off, id] });
   }
 
   protected saveNumber(
@@ -94,7 +103,9 @@ export class SettingsPage {
       | 'max_improve_attempts'
       | 'maker_timeout'
       | 'maker_budget_usd'
-      | 'box_limit_usd',
+      | 'box_limit_usd'
+      | 'grading_limit_usd'
+      | 'five_hour_budget_usd',
     raw: string,
   ): void {
     const n = Number(raw);

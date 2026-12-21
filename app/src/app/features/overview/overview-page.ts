@@ -16,6 +16,7 @@ import { PartList } from '../../core/part-models';
 import { PluginInfo } from '../../core/plugin-models';
 import { ProjectList } from '../../core/project-models';
 import { ServersList } from '../../core/server-models';
+import { SetupView } from '../../core/setup-models';
 import { SkillInventory } from '../../core/skill-inventory-models';
 import { SkillsStore } from '../../core/skills.store';
 import { KIND_WORDS } from '../parts/part-words';
@@ -29,6 +30,7 @@ import {
   pluginsCard,
   projectsCard,
   serversCard,
+  setupCard,
   skillsCard,
 } from './overview-words';
 
@@ -69,8 +71,10 @@ export class OverviewPage {
   private readonly plugins = signal<Slot>(READING);
   private readonly servers = signal<Slot>(READING);
   private readonly projects = signal<Slot>(READING);
+  private readonly setup = signal<Slot>(READING);
 
   protected readonly tiles = computed<Tile[]>(() => [
+    { id: 'setup', title: 'Your setup', path: '/setup', slot: this.setup() },
     { id: 'skills', title: 'Skills', path: '/skills', slot: this.skills() },
     {
       id: 'board',
@@ -121,6 +125,7 @@ export class OverviewPage {
       this.fill(this.servers, () =>
         this.engine.call<ServersList>('servers.list').then(serversCard),
       ),
+      this.fill(this.setup, () => this.engine.call<SetupView>('setup.view').then(setupCard)),
       this.fill(this.projects, () =>
         this.engine.call<ProjectList>('projects.list').then((l) => projectsCard(l)),
       ),

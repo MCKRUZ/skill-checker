@@ -19,7 +19,9 @@ import {
   projectsCard,
   serversCard,
   skillsCard,
+  setupCard,
 } from './overview-words';
+import { SetupItem, SetupView } from '../../core/setup-models';
 
 export function row(id: string, stage: Stage): SkillSummary {
   return {
@@ -359,5 +361,58 @@ describe('permissionsCard', () => {
       { text: '2 worth a look', look: false },
       { text: 'In 2 settings files', look: false },
     ]);
+  });
+});
+
+export function setupItem(over: Partial<SetupItem> = {}): SetupItem {
+  return {
+    id: 'start',
+    group: 'start',
+    title: 'What every session loads before you type',
+    state: 'good',
+    value: '30K tokens',
+    why: '',
+    todo: '',
+    basis: 'measured',
+    link: '',
+    fix: null,
+    rows: [],
+    ...over,
+  };
+}
+
+export function setupView(): SetupView {
+  return {
+    groups: [
+      { id: 'start', title: 'Before you type' },
+      { id: 'hooks', title: 'Hooks' },
+    ],
+    items: [
+      setupItem(),
+      setupItem({
+        id: 'slow_hooks',
+        group: 'hooks',
+        title: 'Hooks that slow every step',
+        state: 'bad',
+        value: '2 slow hook(s), 40 s in all',
+      }),
+    ],
+    switched_off: [],
+  };
+}
+
+describe('setupCard', () => {
+  it('should count the checks that want a look and name the worst', () => {
+    const c = setupCard(setupView());
+    expect(c.count).toBe(1);
+    expect(c.lines).toEqual([
+      { text: 'Hooks that slow every step: 2 slow hook(s), 40 s in all', look: true },
+    ]);
+  });
+
+  it('should say all is fine when nothing wants a look', () => {
+    const v = setupView();
+    const c = setupCard({ ...v, items: [v.items[0]] });
+    expect(c.lines).toEqual([{ text: 'All 1 check looks fine', look: false }]);
   });
 });

@@ -8,6 +8,11 @@ export const routes: Routes = [
     loadComponent: () => import('./features/overview/overview-page').then((m) => m.OverviewPage),
   },
   {
+    path: 'setup',
+    title: 'Your setup · skillcheck',
+    loadComponent: () => import('./features/setup/setup-page').then((m) => m.SetupPage),
+  },
+  {
     path: 'workflow',
     title: 'Workflow · skillcheck',
     loadComponent: () => import('./features/workflow/workflow-page').then((m) => m.WorkflowPage),

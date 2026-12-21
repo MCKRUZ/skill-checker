@@ -15,8 +15,9 @@ def governor(found: dict) -> dict:
                     "claude-spend-governor stops long helper agents and brakes new costly launches near your limits.")
     on, gov = found.get("hooks_on"), found.get("governor", {})
     guard = found.get("guard", {})
-    value = (f"On, {gov.get('mode', 'unknown')} mode; brake at {round(guard.get('weekly_brake_fraction', 0) * 100)}% "
-             f"of the week" if on else "Installed, but its hooks are off")
+    brake = guard.get("weekly_brake_fraction")
+    braking = f"; brake at {round(brake * 100)}% of the week" if brake else ""
+    value = f"On, {gov.get('mode', 'unknown')} mode{braking}" if on else "Installed, but its hooks are off"
     rows = [{"name": k, "value": v} for k, v in {**guard, **gov}.items()]
     return item("governor", "spend", "Spend governor", GOOD if on else WARN, value,
                 "It checkpoints helper agents that run long and refuses new costly launches near your limits.",

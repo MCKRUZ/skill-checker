@@ -1,0 +1,194 @@
+:host {
+  display: block;
+}
+
+/* State colours: the app's status set, so "needs attention" reads the same here as on every other page. */
+[data-state='bad'] {
+  --tone: var(--critical);
+  --tone-ink: var(--critical-ink);
+}
+[data-state='warn'] {
+  --tone: var(--warning);
+  --tone-ink: var(--warning-ink);
+}
+[data-state='good'] {
+  --tone: var(--good);
+  --tone-ink: var(--good-ink);
+}
+[data-state='unknown'] {
+  --tone: var(--low);
+  --tone-ink: var(--ink-3);
+}
+
+.bar {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 16px;
+  position: sticky;
+  top: 8px;
+  z-index: 2;
+  box-shadow: var(--shadow);
+
+  .grow {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+  }
+
+  h2 {
+    margin: 0 0 6px;
+    font-size: 15px;
+  }
+
+  &.confirm {
+    border-color: var(--accent);
+  }
+}
+
+.steps {
+  margin: 0;
+  padding-left: 18px;
+  line-height: 1.5;
+}
+
+.tally {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 22px;
+  padding: 0;
+
+  li {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--ring);
+    border-left: 3px solid var(--tone);
+    background: var(--surface);
+    color: var(--ink-2);
+    font-size: 13px;
+  }
+
+  .n {
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.group {
+  margin-bottom: 26px;
+
+  > h2 {
+    margin: 0 0 10px;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+}
+
+.item {
+  margin-bottom: 10px;
+  border-left: 3px solid var(--tone);
+
+  header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .dot {
+    background: var(--tone);
+  }
+
+  h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .state {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--tone-ink);
+    white-space: nowrap;
+  }
+
+  .value {
+    margin: 6px 0 0 16px;
+    font-size: 14px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .why,
+  .todo {
+    margin: 6px 0 0 16px;
+    max-width: 82ch;
+    line-height: 1.5;
+    color: var(--ink-2);
+  }
+
+  .todo strong {
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .scroll-x {
+    overflow-x: auto;
+    margin: 12px 0 0 16px;
+  }
+
+  td.act {
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  td.mono {
+    max-width: 52ch;
+    overflow-wrap: anywhere;
+  }
+
+  footer {
+    display: flex;
+    gap: 14px;
+    margin: 12px 0 0 16px;
+    font-size: 12px;
+  }
+}
+
+.grading {
+  margin: 14px 0 0 16px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  max-width: 82ch;
+
+  p {
+    margin: 0 0 8px;
+    line-height: 1.5;
+  }
+
+  .ask {
+    font-weight: 500;
+  }
+
+  .buttons {
+    display: flex;
+    gap: 8px;
+  }
+}
+
+.off {
+  margin-top: 8px;
+  font-size: 13px;
+}

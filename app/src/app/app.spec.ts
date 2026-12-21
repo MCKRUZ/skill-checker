@@ -70,6 +70,7 @@ describe('the sidebar', () => {
     expect(heads).toEqual(['Core', 'Claude Code', 'Checking', 'Insights']);
     expect(links()).toEqual([
       'Overview',
+      'Your setup',
       'Projects',
       'Workflow',
       'Find & import',
@@ -95,6 +96,7 @@ describe('the sidebar', () => {
     expect(head('Claude Code').getAttribute('aria-expanded')).toBe('false');
     expect(links()).toEqual([
       'Overview',
+      'Your setup',
       'Projects',
       'Workflow',
       'Find & import',
@@ -107,6 +109,7 @@ describe('the sidebar', () => {
     await click(head('Checking'));
     expect(links()).toEqual([
       'Overview',
+      'Your setup',
       'Projects',
       'Workflow',
       'Find & import',
@@ -133,6 +136,7 @@ describe('the sidebar', () => {
     const { links } = await setup('/skills');
     expect(links()).toEqual([
       'Overview',
+      'Your setup',
       'Projects',
       'Workflow',
       'Find & import',

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EngineEvent } from './models';
-import { jobResult } from './job-result';
+import { jobResult, settled } from './job-result';
 
 /** An engine whose job can finish before or after the call that started it returns. */
 class FakeEngine {
@@ -37,5 +37,32 @@ describe('jobResult', () => {
     const engine = new FakeEngine();
     engine.finishFirst = true;
     expect((await jobResult<string>(engine as never, 'x.start', {})).result).toBe('early');
+  });
+});
+
+describe('settled', () => {
+  it('should return at once when the call starts no job', async () => {
+    const engine = {
+      handlers: 0,
+      on() {
+        this.handlers++;
+        return () => this.handlers--;
+      },
+      call: () => Promise.resolve({ undo: { route: 'hooks.undo', change_id: 'c1' } }),
+    };
+    const got = await settled<{ undo: unknown }>(engine as never, 'setup.fix', {});
+    expect(got).toEqual({ answer: { undo: { route: 'hooks.undo', change_id: 'c1' } }, job: null });
+    expect(engine.handlers).toBe(0);
+  });
+
+  it('should wait for a job the call names, even one that finished first', async () => {
+    const engine = new FakeEngine();
+    engine.finishFirst = true;
+    engine.call = <T>() => {
+      engine.finish('job_1', { status: 'done', error: '', result: 'early' });
+      return Promise.resolve({ job: { id: 'job_1', status: 'running' } } as T);
+    };
+    const got = await settled(engine as never, 'setup.fix', {});
+    expect(got.job).toEqual({ status: 'done', error: '', result: 'early' });
   });
 });

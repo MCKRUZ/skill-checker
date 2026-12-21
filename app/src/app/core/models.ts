@@ -438,6 +438,14 @@ export interface Settings {
   readonly maker_budget_usd: number;
   /** What one waza or SkillOpt run may cost. */
   readonly box_limit_usd: number;
+  /** Paid grading of past sessions; off until switched on. */
+  readonly grading: boolean;
+  /** What one press of Grade may spend across all the sessions it grades. */
+  readonly grading_limit_usd: number;
+  /** A budget for one 5-hour window when the spend governor sets none; 0 means none. */
+  readonly five_hour_budget_usd: number;
+  /** Your setup checks switched off. */
+  readonly setup_off: readonly string[];
 }
 
 export interface EngineEvent {

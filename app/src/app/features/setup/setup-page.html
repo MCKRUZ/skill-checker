@@ -1,0 +1,183 @@
+<div class="page">
+  <div class="page-head">
+    <div class="grow">
+      <h1>Your setup</h1>
+      <p>
+        Everything that makes Claude Code slower or costlier on this computer, read from its logs
+        and settings. Each item says why it matters and what to do.
+      </p>
+    </div>
+    <button type="button" class="btn" [disabled]="reading()" (click)="readLogs()">
+      {{ reading() ? 'Reading…' : 'Read new replies' }}
+    </button>
+  </div>
+
+  @if (pending(); as p) {
+    <section class="card bar confirm" role="alertdialog" aria-labelledby="confirm-head">
+      <div class="grow">
+        <h2 id="confirm-head">{{ p.fix.label }}: {{ p.name }}?</h2>
+        <ul class="steps">
+          @for (s of p.preview.steps ?? []; track $index) {
+            <li>{{ s }}</li>
+          }
+          @for (n of p.preview.notes ?? []; track $index) {
+            <li class="faint">{{ n }}</li>
+          }
+        </ul>
+      </div>
+      <button type="button" class="btn ghost" [disabled]="busy()" (click)="pending.set(null)">
+        Cancel
+      </button>
+      <button type="button" class="btn primary" [disabled]="busy()" (click)="confirm()">
+        {{ p.fix.label }}
+      </button>
+    </section>
+  } @else if (done(); as d) {
+    <section class="card bar" role="status">
+      <p class="grow">
+        Done: {{ d.text }}.
+        @if (d.page; as pg) {
+          Turn it back on from the <a [routerLink]="pg.path">{{ pg.label }}</a> page.
+        }
+      </p>
+      @if (d.undo) {
+        <button type="button" class="btn" [disabled]="busy()" (click)="undo()">Undo</button>
+      }
+      <button type="button" class="btn ghost" aria-label="Close" (click)="done.set(null)">×</button>
+    </section>
+  }
+
+  @if (view(); as v) {
+    <ul class="tally" aria-label="How the checks came out">
+      @for (t of tally(); track t.state) {
+        <li [attr.data-state]="t.state">
+          <span class="n">{{ t.n }}</span> {{ t.text }}
+        </li>
+      }
+    </ul>
+
+    @for (g of groups(); track g.id) {
+      <section class="group" [attr.aria-labelledby]="'g-' + g.id">
+        <h2 [id]="'g-' + g.id">{{ g.title }}</h2>
+        @for (item of g.items; track item.id) {
+          <article class="card item" [attr.data-state]="item.state" [attr.data-id]="item.id">
+            <header>
+              <span class="dot" [attr.data-state]="item.state" aria-hidden="true"></span>
+              <h3>{{ item.title }}</h3>
+              <span class="state">{{ STATE_TEXT[item.state] }}</span>
+            </header>
+            <p class="value">{{ item.value }}</p>
+            <p class="why">{{ item.why }}</p>
+            @if (item.todo) {
+              <p class="todo"><strong>What to do:</strong> {{ item.todo }}</p>
+            }
+
+            @if (item.rows.length && columns(item).length) {
+              <div class="scroll-x">
+                <table class="data">
+                  <thead>
+                    <tr>
+                      @for (c of columns(item); track c.key) {
+                        <th scope="col">{{ c.label }}</th>
+                      }
+                      @if (item.group === 'unused' || item.id === 'slow_hooks') {
+                        <th scope="col"><span class="sr-only">Fix</span></th>
+                      }
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (row of item.rows; track $index) {
+                      <tr>
+                        @for (c of columns(item); track c.key) {
+                          <td [class.mono]="c.kind === 'mono'" [class.num]="numeric(c)">
+                            {{ cell(row, c) }}
+                          </td>
+                        }
+                        @if (item.group === 'unused' || item.id === 'slow_hooks') {
+                          <td class="act">
+                            @if (row.fix; as f) {
+                              <button
+                                type="button"
+                                class="btn small"
+                                [disabled]="busy()"
+                                (click)="ask(f, rowName(row))"
+                              >
+                                {{ f.label }}
+                              </button>
+                            }
+                          </td>
+                        }
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+
+            @if (item.grading; as gr) {
+              <div class="grading">
+                @if (!gr.enabled) {
+                  <p>
+                    Paid grading is off. Switch it on in <a routerLink="/settings">Settings</a> to
+                    grade the sessions /insights hasn’t judged. Each grade sends a short summary of
+                    the session to Anthropic and costs money.
+                  </p>
+                } @else {
+                  <p>{{ gradeLine(gr) }}</p>
+                  @if (gr.ungraded) {
+                    @if (gradeAsked()) {
+                      <p class="ask">
+                        This sends a short summary of each session (your prompts and Claude’s last
+                        replies, never tool output) to Anthropic, and spends at most
+                        {{ dollars(gr.limit_usd) }}.
+                      </p>
+                      <div class="buttons">
+                        <button type="button" class="btn ghost" (click)="gradeAsked.set(false)">
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          class="btn primary"
+                          [disabled]="busy()"
+                          (click)="grade(gr)"
+                        >
+                          Grade, up to {{ dollars(gr.limit_usd) }}
+                        </button>
+                      </div>
+                    } @else {
+                      <button
+                        type="button"
+                        class="btn"
+                        [disabled]="busy()"
+                        (click)="gradeAsked.set(true)"
+                      >
+                        Grade sessions…
+                      </button>
+                    }
+                  }
+                }
+              </div>
+            }
+
+            <footer class="faint">
+              <span>{{ BASIS_TEXT[item.basis] ?? item.basis }}</span>
+              @if (item.link) {
+                <a [routerLink]="item.link">Open the page</a>
+              }
+            </footer>
+          </article>
+        }
+      </section>
+    }
+
+    @if (v.switched_off.length) {
+      <p class="faint off">
+        Switched off in <a routerLink="/settings">Settings</a>: {{ offText() }}.
+      </p>
+    }
+  } @else if (failed()) {
+    <div class="card empty">Couldn’t read your setup: {{ failed() }}</div>
+  } @else {
+    <div class="card empty">Reading your setup…</div>
+  }
+</div>

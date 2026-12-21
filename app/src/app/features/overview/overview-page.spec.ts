@@ -10,7 +10,7 @@ import { permissionList } from '../permissions/permission-words.spec';
 import { project } from '../projects/project-words.spec';
 import { skill } from '../skills/skill-words.spec';
 import { OverviewPage } from './overview-page';
-import { plugin, row, server, servers } from './overview-words.spec';
+import { plugin, row, server, servers, setupView } from './overview-words.spec';
 
 class FakeEngine {
   constructor(private readonly broken = '') {}
@@ -32,7 +32,12 @@ class FakeEngine {
       'memory.list': { items: [memory()], aside: [], folder: '' },
       'permissions.list': permissionList(),
       'projects.list': { projects: [project('a', { last_used: null })], user_memory: [] },
-      'parts.list': { items: [part('planner'), part('', { problems: ['It has no name'] })], aside: [], folder: '' },
+      'setup.view': setupView(),
+      'parts.list': {
+        items: [part('planner'), part('', { problems: ['It has no name'] })],
+        aside: [],
+        folder: '',
+      },
     };
     return Promise.resolve((replies[method] ?? null) as T);
   }
@@ -58,6 +63,7 @@ describe('OverviewPage', () => {
     const { el } = await setup();
     const links = [...el.querySelectorAll('.tile a')].map((a) => a.getAttribute('href'));
     expect(links).toEqual([
+      '/setup',
       '/skills',
       '/workflow',
       '/agents',
@@ -77,9 +83,11 @@ describe('OverviewPage', () => {
     expect(tile('board')).toContain('1 needs your review');
     expect(tile('agents')).toContain('1 agent');
     expect(tile('agents')).toContain('1 has a problem');
-    // the skills, board, agents and commands cards each have one line that wants a look
-    expect(el.querySelectorAll('.lines .look').length).toBe(4);
-    expect(el.querySelector('.page-head')!.textContent).toContain('4 things want a look.');
+    expect(tile('setup')).toContain('1 check wants a look');
+    expect(tile('setup')).toContain('Hooks that slow every step: 2 slow hook(s)');
+    // the setup, skills, board, agents and commands cards each have one line that wants a look
+    expect(el.querySelectorAll('.lines .look').length).toBe(5);
+    expect(el.querySelector('.page-head')!.textContent).toContain('5 things want a look.');
   });
 
   it('should still show the other cards when one area cannot be read', async () => {

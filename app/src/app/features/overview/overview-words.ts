@@ -6,10 +6,12 @@ import { PartList } from '../../core/part-models';
 import { PluginInfo } from '../../core/plugin-models';
 import { ProjectList } from '../../core/project-models';
 import { ServersList } from '../../core/server-models';
+import { SetupView } from '../../core/setup-models';
 import { SkillInventory } from '../../core/skill-inventory-models';
 import { KindWords } from '../parts/part-words';
 import { differsLine, recency } from '../projects/project-words';
 import { problems, reviewCount, tokenText } from '../servers/server-words';
+import { alerts } from '../setup/setup-words';
 import { loadsEverywhere, offSomewhere } from '../skills/skill-words';
 
 /** One line on a card; 'look' lines are the ones that ask for attention. */
@@ -48,6 +50,18 @@ function listingLines(inv: SkillInventory): CardLine[] {
     line(full, true),
     ...some(l.connector, `${l.connector} of the ${l.skills} come from claude.ai connectors`),
   ];
+}
+
+/** The Your setup checks that want a look, with the two worst named. */
+export function setupCard(view: SetupView): Card {
+  const looks = view.items.filter((i) => i.state === 'bad' || i.state === 'warn').length;
+  return {
+    count: looks,
+    unit: looks === 1 ? 'check wants a look' : 'checks want a look',
+    lines: looks
+      ? alerts(view).map((i) => line(`${i.title}: ${i.value}`, true))
+      : [line(`All ${plural(view.items.length, 'check looks', 'checks look')} fine`)],
+  };
 }
 
 export function skillsCard(inv: SkillInventory): Card {

@@ -67,6 +67,12 @@ class SpendItems(unittest.TestCase):
         self.assertEqual(s.week(2_300, since, 2_680, 0.85)["state"], s.BAD)
         self.assertEqual(s.week(None, None, None, None)["state"], s.UNKNOWN)
 
+    def test_a_governor_on_says_its_brake_only_when_one_is_set(self):
+        on = {"installed": True, "hooks_on": True, "governor": {"mode": "enforce"}}
+        self.assertEqual(s.governor(on)["value"], "On, enforce mode")
+        braked = {**on, "guard": {"weekly_brake_fraction": 0.85}}
+        self.assertEqual(s.governor(braked)["value"], "On, enforce mode; brake at 85% of the week")
+
     def test_a_governor_without_its_hooks_warns(self):
         self.assertEqual(s.governor({"installed": True, "hooks_on": False})["state"], s.WARN)
         self.assertEqual(s.governor({"installed": False})["state"], s.UNKNOWN)
