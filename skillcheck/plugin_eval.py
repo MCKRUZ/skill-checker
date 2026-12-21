@@ -1,0 +1,127 @@
+"""Claude Code's own `claude plugin eval`: does Claude Code do better work with this skill than without it?
+
+Runs only in the sealed box, on the same test tasks as waza. Unlike waza it measures Claude Code itself, and it also
+says whether Claude picked the skill. It is information: it never changes a skill's verdict.
+
+The skill is wrapped as a one-skill plugin. Each task becomes a case with one judged check per line, and the eval runs
+it once with the plugin and once without. The results' shape was read from a free run through the practice relay
+(claude plugin eval 2.1.329, 2026-12-20); Claude Code's docs don't name every field."""
+from __future__ import annotations
+
+import json
+import re
+import threading
+from pathlib import Path
+from typing import Any, Callable
+
+from .sandbox import box
+from .skill_tasks import WORKER, SkillTask, SkillTasks, waza_prompts
+from .waza import KEEP, worth, _count
+
+JUDGE = "claude-haiku-5-5"                   # a model that does no task, so the relay can tell the judge apart
+CEILING = 0.8                                # of the limit, for the eval's own stop; the relay holds the hard limit
+TOOLS = '["Read", "Glob", "Grep", "Skill"]'  # no shell and no helpers, so a run stays small and stays in its folder
+NOTES = ("In a check, \"the answer\" is the thing the person asked for. Notes the reply adds around it can help meet "
+         "a check but never count against it, unless the person asked for that thing and nothing else.")
+
+
+def score(folder: Path, name: str, tasks: SkillTasks, *, key: str, limit_usd: float, cancel: threading.Event,
+          step: Callable[[str], None]) -> dict:
+    """Each task done with and without the skill. Raises BoxError when there is no score to believe."""
+    safe = re.sub(r"[^a-z0-9-]+", "-", name.lower()).strip("-")[:50] or "skill"
+    plugin = f"skillcheck-{safe}"
+    job = box.BoxJob(["claude", "plugin", "eval", "plugin", "--ablation", "with-without", "--trust-plugin",
+                      "--no-publish", "-j", "1", "--runs", "1", "--model", WORKER, "--judge-model", JUDGE,
+                      "--disallow-tools", "Agent", "--threshold", "0", "--max-cost-usd", f"{limit_usd * CEILING:.2f}",
+                      "--json", "results.json"],
+                     {**box.folder_files(folder, f"plugin/skills/{safe}"), **files(tasks, plugin)}, ["results.json"],
+                     timeout=3600, stall_timeout=900)
+    # Claude Code lists a plugin's skill as plugin:skill, and only in the half that has the plugin.
+    seen = {"watch": f"{plugin}:{safe}", "prompts": waza_prompts(tasks), "judge_model": JUDGE}
+    step("Rehearsing for free")
+    _read(box.run_job(job, key="", limit_usd=1.0, cancel=cancel, practice=True, **seen), tasks)
+    step("Claude Code is doing each task with and without the skill")
+    result = box.run_job(job, key=key, limit_usd=limit_usd, cancel=cancel, **seen,
+                         on_call=lambda calls, spent: step(f"{calls} AI calls, ${spent:.2f} so far"))
+    counts = _read(result, tasks)
+    return {**counts, "tool": "claude", "cost_usd": result.spent_usd, "calls": result.calls,
+            "duration_s": round(result.duration, 1), "unfair": tasks.unfair, "cost_with_usd": result.spent_with_usd,
+            "cost_without_usd": result.spent_without_usd,
+            "worth": worth(counts, result.spent_with_usd, result.spent_without_usd)}
+
+
+def files(tasks: SkillTasks, plugin: str) -> dict[str, bytes]:
+    """The plugin's manifest and one eval case per task, with a judged check per line."""
+    out = {"plugin/.claude-plugin/plugin.json": json.dumps(
+        {"name": plugin, "version": "0.0.0", "description": "A skill under test by skillcheck"}).encode()}
+    for task, prompt in zip(tasks.tasks, waza_prompts(tasks), strict=True):
+        case = f"plugin/evals/{task.id}"
+        out[f"{case}/prompt.md"] = (f"---\nname: {task.id}\nruns: 1\nmax_turns: 10\ntimeout_seconds: 600\n"
+                                    f"allowed_tools: {TOOLS}\n---\n{prompt}\n").encode()
+        for n, check in enumerate(task.checks, 1):
+            out[f"{case}/graders/check-{n:02d}.md"] = _check(task, check).encode()
+        # Only a note: the eval leaves a Skill grader out of both halves' scores.
+        picked = "min: 1" if task.should_use else "min: 0\nmax: 0"
+        out[f"{case}/graders/picked-skill.md"] = f"---\ntype: tool_used\ntool: Skill\n{picked}\n---\n".encode()
+    return out
+
+
+def _check(task: SkillTask, check: str) -> str:
+    good, said = (_clean(text) for text in (task.expected, check))
+    return (f"---\ntype: llm\nweight: 1\n---\nA good answer: {good}\n\nThe check: {said}\n\n"
+            f"Pass the answer if it meets this check, judged only on what the check says. {NOTES}\n")
+
+
+def _clean(text: str) -> str:
+    return "".join(c for c in text if c in "\n\t" or c.isprintable()).strip()
+
+
+def _read(result: box.BoxResult, tasks: SkillTasks) -> dict:
+    """Only the results file counts: the eval's exit code mixes a low score with a failure."""
+    if result.stopped:
+        raise result.error(f"claude plugin eval was stopped: {result.stopped}")
+    every = set(range(len(tasks.tasks)))
+    if result.seen_with != every or result.seen_without != every:
+        raise result.error("Claude Code wasn't given every task both with and without the skill, so there is no "
+                           "score")
+    try:
+        data = json.loads(result.files["results.json"])
+        if data.get("partial"):
+            raise ValueError(f"the run ended early: {data.get('partialReason')}")
+        cases = {c["name"]: c["arms"] for c in data["cases"]}
+        halves = [[cases[t.id][arm][0] for t in tasks.tasks] for arm in ("with", "without")]
+        if result.practice:                                 # the scripted judge passes everything
+            if not all(_grades(run)[f"check-{n:02d}"]["passed"] for half in halves for run, t in
+                       zip(half, tasks.tasks, strict=True) for n in range(1, len(t.checks) + 1)):
+                raise result.error("The judge's marks didn't come through")
+            return {}
+        rows = [{"id": t.id, "prompt": t.prompt, "should_use": t.should_use, "checks": list(t.checks),
+                 "with": _answer(w, t), "without": _answer(o, t), "picked": _picked(w)}
+                for t, w, o in zip(tasks.tasks, *halves, strict=True)]
+    except (KeyError, ValueError, TypeError, AttributeError, IndexError) as e:
+        raise result.error(f"claude plugin eval's results couldn't be read: {e}") from e
+    return {**_count(rows, result), "per": "check", "tasks": rows}
+
+
+def _grades(run: dict[str, Any]) -> dict[str, dict]:
+    return {g["name"]: g for g in run.get("graders") or []}
+
+
+def _answer(run: dict[str, Any], task: SkillTask) -> dict:
+    """One answer and its marks. They are all None where the run broke: that says nothing of the skill."""
+    grades, broke = _grades(run), str(run.get("error") or "")
+    marks = []
+    for n in range(1, len(task.checks) + 1):
+        grade = None if broke or run.get("skippedPaidGraders") else grades.get(f"check-{n:02d}")
+        met = grade.get("passed") if grade else None
+        why = str(grade.get("explanation") or "") if grade and met is False else ""
+        marks.append({"met": met if isinstance(met, bool) else None, "why": why[:KEEP]})
+    first = grades.get("check-01") or {}
+    return {"answer": str(first.get("evidence") or "")[:KEEP], "error": broke[:KEEP], "marks": marks}
+
+
+def _picked(run: dict[str, Any]) -> bool | None:
+    """Whether Claude did as it should with the skill: picked it for a task that needs it, left it for one that
+    doesn't."""
+    grade = _grades(run).get("picked-skill")
+    return grade["passed"] if grade and isinstance(grade.get("passed"), bool) else None

@@ -372,6 +372,12 @@ class ReplayTest(unittest.TestCase):
     def say(self, prompt: str) -> str:
         return json.loads(self.ask(messages=[{"role": "user", "content": prompt}]).body.read())["content"][0]["text"]
 
+    def test_a_plugin_eval_judge_gets_the_one_word_it_asks_for(self):
+        # The judge's request as claude plugin eval 2.1.329 sent it, seen through the practice relay on 2026-12-20.
+        asked = ("You are grading the output of a coding agent against a criterion.\n\nCriterion:\nx\n\n\n"
+                 "Agent output (last_message):\nPRACTICE ANSWER\n\n\nRespond with exactly one word: PASS or FAIL.")
+        self.assertEqual("PASS", self.say(asked))
+
     def test_skillopt_can_practise_a_whole_lesson(self):
         """A weak answer, a poor grade, a proposed rule, a better answer and a good grade, all from the script."""
         weak = self.say("Complete the following task. # Skill\nBe brief.")

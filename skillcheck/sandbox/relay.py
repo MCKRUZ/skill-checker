@@ -392,6 +392,8 @@ def make_server(address: tuple[str, int], token: str, key: str, ledger: Ledger, 
 def _line(asked: str) -> str:
     """What the script says to each part SkillOpt plays: the one who proposes a rule, the judge, and the worker, who
     does better once the rule is in the skill."""
+    if "Respond with exactly one word: PASS or FAIL" in asked:         # claude plugin eval's judge
+        return "PASS"
     if "You are SkillOpt's optimizer" in asked:
         return json.dumps([{"op": "add", "content": "PRACTICE LESSON", "rationale": "practice"}])
     learned = "PRACTICE LESSON" in asked

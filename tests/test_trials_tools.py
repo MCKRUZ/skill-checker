@@ -56,9 +56,9 @@ class FakeBox:
         self.rehearsal: dict = {}
 
     def __call__(self, job, *, key="", limit_usd=0.0, practice=False, watch="", prompts=(), cancel=None,
-                 on_call=None):
+                 on_call=None, judge_model=""):
         self.jobs.append({"job": job, "key": key, "limit": limit_usd, "practice": practice, "watch": watch,
-                          "prompts": list(prompts)})
+                          "prompts": list(prompts), "judge_model": judge_model})
         if on_call and not practice:
             on_call(3, 0.12)
         every = frozenset(range(len(prompts)))
