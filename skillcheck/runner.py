@@ -379,10 +379,11 @@ def _kill_tree(p: subprocess.Popen) -> None:
 def stream(cmd: list[str], *, input_text: str = "", timeout: int = 900, cwd: str | None = None,
            env: dict | None = None, shims: bool = True, cancel: threading.Event | None = None,
            on_line: Callable[[str], None] | None = None, stall_timeout: float | None = None,
-           max_output: int | None = None) -> ProcResult:
+           max_output: int | None = None, alive: Callable[[], float] | None = None) -> ProcResult:
     """Run a long child process: write `input_text` to its stdin, hand each stdout line to `on_line` as it
-    arrives, and kill the whole process tree on timeout, when `cancel` is set, when it prints nothing on stdout or
-    stderr for `stall_timeout` seconds, or when what it printed would take more than `max_output` to keep."""
+    arrives, and kill the whole process tree on timeout, when `cancel` is set, when it shows no sign of life for
+    `stall_timeout` seconds, or when what it printed would take more than `max_output` to keep. A line on stdout or
+    stderr is a sign of life, and so is the time `alive` returns: when the child was last seen working elsewhere."""
     start = time.time()
     cmd, full_env = _prepare(cmd, env, shims)
     refusal = _refusal(cmd)
@@ -396,14 +397,14 @@ def stream(cmd: list[str], *, input_text: str = "", timeout: int = 900, cwd: str
         return ProcResult(-2, "", str(e), time.time() - start)
     _track(p)
     try:
-        return _follow(p, start, input_text, timeout, cancel, on_line, stall_timeout, max_output)
+        return _follow(p, start, input_text, timeout, cancel, on_line, stall_timeout, max_output, alive)
     finally:
         _untrack(p)
 
 
 def _follow(p: subprocess.Popen, start: float, input_text: str, timeout: int, cancel: threading.Event | None,
             on_line: Callable[[str], None] | None, stall_timeout: float | None = None,
-            max_output: int | None = None) -> ProcResult:
+            max_output: int | None = None, alive: Callable[[], float] | None = None) -> ProcResult:
     pin, pout, perr = p.stdin, p.stdout, p.stderr
     assert pin is not None and pout is not None and perr is not None
     out: list[str] = []
@@ -454,7 +455,7 @@ def _follow(p: subprocess.Popen, start: float, input_text: str, timeout: int, ca
             time.sleep(0.25)
         if time.time() - start > timeout:
             timed_out = True
-        elif stall_timeout is not None and time.time() - heard[0] > stall_timeout:
+        elif stall_timeout is not None and time.time() - max(heard[0], alive() if alive else 0.0) > stall_timeout:
             stalled = True
         if cancelled or timed_out or stalled or flooded.is_set():
             _kill_tree(p)

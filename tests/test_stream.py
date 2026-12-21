@@ -55,6 +55,16 @@ class StreamTest(unittest.TestCase):
         self.assertFalse(res.stalled)
         self.assertEqual(res.rc, 0)
 
+    def test_a_quiet_child_with_signs_of_life_elsewhere_is_not_treated_as_stalled(self):
+        # Claude Code's plugin eval prints nothing until it ends; the box's relay sees its calls meanwhile.
+        quiet = "import time\ntime.sleep(4)\n"
+        res = stream([sys.executable, "-c", quiet], timeout=60, stall_timeout=2, alive=time.time)
+        self.assertFalse(res.stalled)
+        self.assertEqual(res.rc, 0)
+        gone_quiet = time.time() - 60
+        res = stream([sys.executable, "-c", SLOW], timeout=120, stall_timeout=2, alive=lambda: gone_quiet)
+        self.assertTrue(res.stalled)
+
     def test_output_on_stderr_also_counts_as_progress(self):
         ticking = "import sys, time\nfor i in range(6):\n    print(i, file=sys.stderr, flush=True)\n    time.sleep(0.5)\n"
         res = stream([sys.executable, "-c", ticking], timeout=60, stall_timeout=2)

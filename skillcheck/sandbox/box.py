@@ -14,6 +14,7 @@ import queue
 import secrets
 import subprocess
 import threading
+import time
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -106,6 +107,7 @@ class _Meter:
     stopped: str = ""
     refused: list[str] = field(default_factory=list)
     finished: bool = False                   # the run is over, so the relay is meant to stop
+    heard_at: float = 0.0                    # when the relay last reported a call: the box at work
 
     def error(self, why: str) -> BoxError:
         return BoxError(why + _bill(self.calls, self.spent_usd, self.unsettled_usd), self.spent_usd)
@@ -243,7 +245,7 @@ def _run(job: BoxJob, rules: dict, cancel: threading.Event | None,
     over = threading.Event()                 # set when the person cancels or the relay stops the run
     with _network(docker, name), _relay(docker, name, {**rules, "token": token}, over, on_call) as meter:
         with _linked(cancel, over):
-            res = _work(docker, name, token, job, over)
+            res = _work(docker, name, token, job, over, lambda: meter.heard_at)
     if cancel is not None and cancel.is_set():
         raise meter.error("Cancelled")
     reply = _reply(res)
@@ -317,7 +319,9 @@ def _listen(child: subprocess.Popen, meter: _Meter, ready: queue.Queue, over: th
             event = json.loads(line)
             if event.get("ready"):
                 ready.put(True)
-            elif "refused" in event:
+                continue
+            meter.heard_at = time.time()
+            if "refused" in event:
                 if len(meter.refused) < MAX_REFUSED:
                     meter.refused.append(event["refused"])
             else:
@@ -358,7 +362,8 @@ def _linked(cancel: threading.Event | None, over: threading.Event) -> Iterator[N
         done.set()
 
 
-def _work(docker: str, name: str, token: str, job: BoxJob, over: threading.Event) -> ProcResult:
+def _work(docker: str, name: str, token: str, job: BoxJob, over: threading.Event,
+          alive: Callable[[], float]) -> ProcResult:
     box = f"{name}-work"
     relay = "http://relay:8080"
     env = {"ANTHROPIC_BASE_URL": relay, "ANTHROPIC_API_KEY": token, "COPILOT_BASE_URL": relay,
@@ -371,7 +376,7 @@ def _work(docker: str, name: str, token: str, job: BoxJob, over: threading.Event
              "command": job.command, "outputs": job.outputs, "timeout": job.timeout}
     try:
         return stream([*cmd, image_tag()], input_text=json.dumps(order) + "\n", timeout=job.timeout + 60,
-                      cancel=over, stall_timeout=job.stall_timeout, max_output=MAX_PRINTED)
+                      cancel=over, stall_timeout=job.stall_timeout, max_output=MAX_PRINTED, alive=alive)
     finally:
         run([docker, "rm", "--force", box], timeout=60)
 

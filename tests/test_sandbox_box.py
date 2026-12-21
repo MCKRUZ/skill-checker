@@ -115,6 +115,24 @@ class BoxTest(unittest.TestCase):
         self.assertEqual((result.calls, result.spent_usd, heard), (1, 0.02, [(1, 0.02)]))
         self.assert_nothing_left()
 
+    def test_each_call_the_relay_sees_keeps_a_quiet_run_from_counting_as_silent(self):
+        # claude plugin eval prints nothing until it ends; a paid run was killed as "silent" at $1.09 while calling.
+        seen: list[float] = []
+
+        def work(_cancel):
+            alive = self.work_options["alive"]
+            for _ in range(40):
+                if alive() > before:
+                    break
+                time.sleep(0.05)
+            seen.append(alive())
+            return ProcResult(0, reply(), "log", 1.0)
+
+        self.work = work
+        before = time.time()
+        self.go()
+        self.assertGreater(seen[0], before)
+
     def test_no_container_shares_a_folder_a_port_or_extra_privileges_with_this_machine(self):
         self.go()
         containers = [self.command("run"), self.command("create")]
