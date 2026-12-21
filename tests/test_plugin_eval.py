@@ -81,7 +81,7 @@ class PluginEvalTest(ToolTest):
         self.assertEqual(["claude", "plugin", "eval", "plugin"], cmd[:4])
         for flag in (["--ablation", "with-without"], ["--no-publish"], ["--trust-plugin"], ["-j", "1"],
                      ["--runs", "1"], ["--judge-model", plugin_eval.JUDGE], ["--threshold", "0"],
-                     ["--disallow-tools", "Agent"], ["--max-cost-usd", "1.60"]):
+                     ["--disallow-tools", "Agent"], ["--max-cost-usd", "1.80"]):
             self.assertIn(" ".join(flag), " ".join(cmd))
         self.assertEqual((paid["watch"], paid["prompts"]), ("skillcheck-my-skill:my-skill", ["Do 1", "Stay out"]))
         self.assertEqual(plugin_eval.JUDGE, paid["judge_model"])

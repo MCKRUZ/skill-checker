@@ -19,7 +19,7 @@ from .skill_tasks import WORKER, SkillTask, SkillTasks, waza_prompts
 from .waza import KEEP, worth, _count
 
 JUDGE = "claude-haiku-5-5"                   # a model that does no task, so the relay can tell the judge apart
-CEILING = 0.8                                # of the limit, for the eval's own stop; the relay holds the hard limit
+CEILING = 0.9                                # of the limit, for the eval's own stop; the relay holds the hard limit
 TOOLS = '["Read", "Glob", "Grep", "Skill"]'  # no shell and no helpers, so a run stays small and stays in its folder
 NOTES = ("In a check, \"the answer\" is the thing the person asked for. Notes the reply adds around it can help meet "
          "a check but never count against it, unless the person asked for that thing and nothing else.")
