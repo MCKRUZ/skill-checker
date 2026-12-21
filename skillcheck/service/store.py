@@ -124,6 +124,17 @@ CREATE TABLE IF NOT EXISTS token_sessions (
 CREATE TABLE IF NOT EXISTS token_files (
     path TEXT PRIMARY KEY, size INTEGER NOT NULL, mtime INTEGER NOT NULL, read_to INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS log_facts (
+    key TEXT PRIMARY KEY, session TEXT NOT NULL, at TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL,
+    a INTEGER NOT NULL, b INTEGER NOT NULL, c INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS log_facts_kind_at ON log_facts(kind, at);
+CREATE TABLE IF NOT EXISTS fact_files (
+    path TEXT PRIMARY KEY, size INTEGER NOT NULL, mtime INTEGER NOT NULL, read_to INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS session_grades (
+    session TEXT PRIMARY KEY, outcome TEXT NOT NULL, friction TEXT NOT NULL, cost REAL NOT NULL, at TEXT NOT NULL
+);
 """
 
 JSON_COLUMNS = {"origin_json", "scores_json", "reasons_json", "options_json", "policy_json", "steps_json",

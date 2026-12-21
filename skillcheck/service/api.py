@@ -40,6 +40,7 @@ from .mcp_api import McpApi
 from .switch_api import SwitchApi
 from .table_export import save_csv
 from .toolsetup import install as install_tool, installable
+from .session_facts import SessionFacts
 from .token_usage import TokenUsage
 from .trials import Trials
 from .usage import Usage
@@ -110,6 +111,7 @@ class Service:
         self.usage = Usage(self.store, user_home / ".claude" / "projects",
                            loaded=lambda: claude_code.find_skills(user_home), switch_source=self.switches.events)
         self.tokens = TokenUsage(self.store, user_home / ".claude" / "projects")
+        self.facts = SessionFacts(self.store, user_home / ".claude" / "projects")
         self.insights = Insights(user_home / ".claude" / "usage-data", self.tokens.session_totals)
         self.inventory = SkillInventory(self.store, self.switches, self.usage, self._latest_check, user_home,
                                         self.provenance.label)
@@ -386,7 +388,11 @@ class Service:
         if running:
             return running[0]
         return self.jobs.start("token-scan", "Read token use from Claude Code's logs", "tokens",
-                               self.tokens.scan).view()
+                               self._read_logs).view()
+
+    def _read_logs(self, job) -> dict:
+        """One read of the session logs: tokens first, then the waste signals the Your setup page shows."""
+        return {**self.tokens.scan(job), "facts": self.facts.scan(job)}
 
     @staticmethod
     def _change(p: dict) -> tuple[str, str | None, str]:

@@ -1,0 +1,122 @@
+"""Waste signals Claude Code's session logs record (~/.claude/projects), one fact per event: compactions, failed and
+blocked tool calls, how long each hook ran and how much text it added, and which tool servers were called.
+
+The log format is Claude Code's own and undocumented, so a missing number is NOT_RECORDED, never 0. Facts keep sizes
+and times only: never the text of a request, a tool's output or what a hook added. Lines without a mark are skipped
+unparsed, which keeps a read of many gigabytes quick."""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+
+NOT_RECORDED = -1
+MARKS = (b'"compact_boundary"', b'"is_error":true', b'"is_error": true', b'"denial-counts"', b'"hook_success"',
+         b'"hook_additional_context"', b'"mcp__')
+# Plain output of these hooks is added to what Claude reads; other hooks add text only through additionalContext.
+ADDS_PLAIN_TEXT = {"SessionStart", "UserPromptSubmit"}
+
+
+@dataclass(frozen=True)
+class Fact:
+    key: str        # the same event logged twice shares it: the line's uuid, or the tool call's id
+    session: str
+    at: str         # when, as logged (UTC)
+    kind: str       # compact | tool_error | denials | hook | hook_text | server_call
+    name: str = ""  # compact: its trigger; hook: event and command; server_call: the server
+    a: int = 0      # compact: tokens before; tool_error: 1; denials: running total; hook: ms; hook_text: characters
+    b: int = 0      # compact: tokens after; hook: characters added; hook_text: how many pieces
+    c: int = 0      # compact: ms it took
+
+
+def _number(value: object) -> int:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else NOT_RECORDED
+
+
+def _compact(entry: dict, where: tuple[str, str]) -> list[Fact]:
+    raw = entry.get("compactMetadata")
+    meta: dict = raw if isinstance(raw, dict) else {}
+    return [Fact(key=str(entry.get("uuid") or ""), kind="compact", name=str(meta.get("trigger") or ""),
+                 a=_number(meta.get("preTokens")), b=_number(meta.get("postTokens")),
+                 c=_number(meta.get("durationMs")), session=where[0], at=where[1])]
+
+
+def _added(attachment: dict, event: str) -> int:
+    out = attachment.get("stdout")
+    if not isinstance(out, str) or not out:
+        return 0
+    try:
+        parsed = json.loads(out)
+    except ValueError:
+        parsed = None
+    if isinstance(parsed, dict):
+        extra = parsed.get("hookSpecificOutput")
+        text = extra.get("additionalContext") if isinstance(extra, dict) else None
+        return len(text) if isinstance(text, str) else 0
+    return len(out) if event in ADDS_PLAIN_TEXT else 0
+
+
+def _attachment(entry: dict, where: tuple[str, str]) -> list[Fact]:
+    att = entry.get("attachment")
+    key = str(entry.get("uuid") or "")
+    if not isinstance(att, dict) or not key:
+        return []
+    if att.get("type") == "hook_success":
+        event = str(att.get("hookEvent") or "")
+        return [Fact(key=key, kind="hook", name=f"{event}\t{att.get('command') or ''}",
+                     a=_number(att.get("durationMs")), b=_added(att, event), session=where[0], at=where[1])]
+    if att.get("type") == "hook_additional_context" and isinstance(att.get("content"), list):
+        pieces = [p for p in att["content"] if isinstance(p, str)]
+        return [Fact(key=key, kind="hook_text", a=sum(len(p) for p in pieces), b=len(pieces),
+                     session=where[0], at=where[1])]
+    return []
+
+
+def _blocks(entry: dict) -> list[dict]:
+    message = entry.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    return [c for c in content if isinstance(c, dict)] if isinstance(content, list) else []
+
+
+def _calls(entry: dict, where: tuple[str, str]) -> list[Fact]:
+    found = []
+    for c in _blocks(entry):
+        name = c.get("name")
+        if c.get("type") == "tool_use" and c.get("id") and isinstance(name, str) and name.startswith("mcp__"):
+            server = name.split("__")[1] if name.count("__") >= 2 else ""
+            if server:
+                found.append(Fact(key=str(c["id"]), kind="server_call", name=server, session=where[0], at=where[1]))
+    return found
+
+
+def _errors(entry: dict, where: tuple[str, str]) -> list[Fact]:
+    return [Fact(key=str(c["tool_use_id"]), kind="tool_error", a=1, session=where[0], at=where[1])
+            for c in _blocks(entry)
+            if c.get("type") == "tool_result" and c.get("is_error") is True and c.get("tool_use_id")]
+
+
+def in_line(line: bytes) -> list[Fact]:
+    """The facts one log line records."""
+    if not any(m in line for m in MARKS):
+        return []
+    try:
+        entry = json.loads(line)
+    except ValueError:
+        return []
+    if not isinstance(entry, dict) or entry.get("isMeta") or entry.get("isCompactSummary"):
+        return []
+    session, at = entry.get("sessionId"), entry.get("timestamp")
+    if not isinstance(session, str) or not session or not isinstance(at, str) or not at:
+        return []
+    where = (session, at)
+    kind = entry.get("type")
+    if kind == "system" and entry.get("subtype") == "compact_boundary":
+        return _compact(entry, where)
+    if kind == "denial-counts":
+        return [Fact(key=f"denials:{session}", kind="denials", a=_number(entry.get("total")), session=session, at=at)]
+    if kind == "attachment":
+        return _attachment(entry, where)
+    if kind == "assistant":
+        return _calls(entry, where)
+    if kind == "user":
+        return _errors(entry, where)
+    return []
