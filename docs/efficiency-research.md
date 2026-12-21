@@ -335,4 +335,8 @@ were removed. This free check finds that.
 * **Prototype on real data.** 345 skills; 12 name full tool names; 11 hits, all for situational servers (remote
   devices, memory, skins, ElevenLabs). Old logs list `mcp__sequential-thinking__sequentialthinking`, still set up as a
   project server in one project.
-* **First run.** The new log reader re-reads every session log once (about 14 GB) after the app restarts.
+* **First run.** The new log reader re-reads every session log once (about 14 GB) after the app restarts. Until
+  that whole read finishes, the check says the logs aren't fully read yet instead of judging from part of them,
+  which could call a tool used this week gone.
+* **Renames.** A tool is called renamed only when every tool its old server had now sits on one other server.
+  One shared tool name, like `search`, proves nothing.
