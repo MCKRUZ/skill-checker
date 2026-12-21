@@ -135,6 +135,9 @@ CREATE TABLE IF NOT EXISTS fact_files (
 CREATE TABLE IF NOT EXISTS session_grades (
     session TEXT PRIMARY KEY, outcome TEXT NOT NULL, friction TEXT NOT NULL, cost REAL NOT NULL, at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS hook_reviews (
+    hook_id TEXT PRIMARY KEY, version TEXT NOT NULL, script_hash TEXT NOT NULL, reason TEXT NOT NULL, at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS hook_explanations (
     key TEXT PRIMARY KEY, text TEXT NOT NULL, cost_usd REAL, at TEXT NOT NULL, model TEXT NOT NULL
 );
@@ -182,7 +185,9 @@ class Store:
                                     # which removed pack skills Claude Code loaded, so put back restores just those
                                     ("pack_changes", "claude_json", "TEXT"),
                                     # which tool scored a test run: waza, or Claude Code's own plugin eval
-                                    ("trials", "tool", "TEXT NOT NULL DEFAULT 'waza'")):
+                                    ("trials", "tool", "TEXT NOT NULL DEFAULT 'waza'"),
+                                    # Claude's one-line verdict on a hook: keep, review, not_needed or ''
+                                    ("hook_explanations", "verdict", "TEXT NOT NULL DEFAULT ''")):
             cols = {r[1] for r in self._db.execute(f"PRAGMA table_info({table})")}
             if column not in cols:
                 self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")

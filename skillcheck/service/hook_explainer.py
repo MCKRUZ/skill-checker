@@ -1,0 +1,104 @@
+"""Explain with Claude, run automatically (setting `hook_explain_auto`): every hook once, then only one whose text,
+script or findings changed. An answer is kept per exact text sent, so an unchanged hook is never asked again.
+
+A run asks about hooks with findings first, then the owner's own, then a project's, then a plugin's, and stops before
+an answer would take it past `hook_explain_limit_usd`. It starts on its own (maybe_start) only:
+  * when the setting is on;
+  * once the session logs are read whole: before that a tool used this week can look gone, the findings differ, and
+    every answer would be bought twice;
+  * never offline (SKILLCHECK_OFFLINE=1), which is how tests run.
+Pressing the button on the page (start) skips the first two, never the limit.
+"""
+from __future__ import annotations
+
+import os
+import threading
+
+from . import second_look as sl
+from .hook_detail import HookDetail
+from .protocol import ApiError
+from .session_grades import estimate_usd
+
+KIND = "hook-explain-auto"
+YOURS_FIRST = {"user": 0, "local": 1, "project": 1, "managed": 1}     # anything else is a plugin's: 2
+
+
+class HookExplainer:
+    def __init__(self, detail: HookDetail, settings, jobs, facts) -> None:
+        self.detail = detail
+        self.settings = settings
+        self.jobs = jobs
+        self.facts = facts
+
+    def status(self) -> dict:
+        running = self._running()
+        return {"enabled": bool(self.settings.get("hook_explain_auto")),
+                "limit_usd": float(self.settings.get("hook_explain_limit_usd")),
+                "waiting": len(self.waiting()), "job": running}
+
+    def maybe_start(self) -> dict | None:
+        if os.environ.get("SKILLCHECK_OFFLINE") == "1" or not self.settings.get("hook_explain_auto"):
+            return None
+        if not self.facts.caught_up() or self._running() or not self.waiting():
+            return None
+        return self.start()
+
+    def maybe_start_soon(self) -> None:
+        """maybe_start, off the caller's thread: finding what waits reads every hook's script."""
+        def look() -> None:
+            try:
+                self.maybe_start()
+            except ApiError:
+                pass                # another look started the run first
+        threading.Thread(target=look, name="hook-explain-look", daemon=True).start()
+
+    def start(self) -> dict:
+        running = self._running()
+        if running:
+            return running
+        return self.jobs.start(KIND, "Explain hooks with Claude", "hooks", self.run, claims=[KIND]).view()
+
+    def stop(self) -> dict:
+        running = self._running()
+        return self.jobs.cancel(running["id"]) if running else {"stopped": False}
+
+    def waiting(self) -> list[tuple[str, str]]:
+        """(hook id, what Claude would be sent) for each hook with no answer to its current text, in asking order."""
+        known = self.detail.known()
+        rows = []
+        for src in self.detail.hooks.entries():
+            found = self.detail.found(src, known)
+            payload, why_not = self.detail.payload(src, known)
+            if why_not or self.detail.kept(payload):
+                continue
+            order = (0 if found else 1, YOURS_FIRST.get(src["row"]["scope"], 2), src["row"]["id"])
+            rows.append((order, src["row"]["id"], payload))
+        return [(hook_id, payload) for _, hook_id, payload in sorted(rows)]
+
+    def run(self, job) -> dict:
+        limit = float(self.settings.get("hook_explain_limit_usd"))
+        todo = self.waiting()
+        spent, explained, failed, full = 0.0, 0, 0, False
+        for n, (_, payload) in enumerate(todo, 1):
+            if job.cancelled():
+                break
+            guess = estimate_usd(payload)
+            if spent + guess > limit:
+                full = True
+                break
+            job.step(f"Explaining hook {n} of {len(todo)}", spent_usd=round(spent, 4), done=n - 1, total=len(todo))
+            try:
+                kept = self.detail.ask_about(payload, job.cancel)
+            except ApiError as e:
+                failed += 1
+                spent += guess          # asked and maybe paid for, even with no answer kept
+                if isinstance(e.__cause__, sl.LookError) or "couldn't explain" in str(e):
+                    break               # Claude couldn't be reached: the next hook wouldn't fare better
+                continue
+            spent += kept["cost_usd"] if kept["cost_usd"] is not None else guess
+            explained += 1
+        return {"explained": explained, "failed": failed, "spent_usd": round(spent, 4), "stopped_at_limit": full,
+                "waiting": len(todo) - explained}
+
+    def _running(self) -> dict | None:
+        return next((j for j in self.jobs.list() if j["kind"] == KIND and j["status"] == "running"), None)

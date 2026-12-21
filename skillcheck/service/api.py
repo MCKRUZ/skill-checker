@@ -16,6 +16,8 @@ from .improve import Improver
 from .installs import Installs
 from .file_changes import FileChanges
 from .hook_detail import HookDetail
+from .hook_explainer import HookExplainer
+from .hook_review import HookReview
 from .hooks import Hooks
 from .insights import Insights
 from .memory import Memory
@@ -127,7 +129,10 @@ class Service:
         self.parts = Parts(user_home, self.switches.plugins.state, files)
         self.memory = Memory(user_home, files)
         self.hooks = Hooks(self.store, user_home, self.switches.plugins.state, self.switches.log)
-        self.hook_detail = HookDetail(self.store, self.hooks, self.facts, self.jobs)
+        self.hook_detail = HookDetail(self.store, self.hooks, self.facts, self.jobs,
+                                      known=lambda: known_tools(self.facts, user_home, self.settings))
+        self.hook_explainer = HookExplainer(self.hook_detail, self.settings, self.jobs, self.facts)
+        self.hook_review = HookReview(self.store, self.hook_detail, self.facts)
         self.permissions = Permissions(self.store, user_home, self.switches.log)
         self.connectors = ConnectorSwitch(self.switches.log, user_home)
         self.grading = SessionGrades(self.store, user_home, self.settings, self.jobs,
@@ -164,13 +169,19 @@ class Service:
             "memory.save": lambda p: self.memory.save(need(p, "file"), need(p, "text"), need(p, "version")),
             "memory.aside": lambda p: self.memory.set_aside(need(p, "file"), need(p, "version")),
             "memory.undo": lambda p: self.memory.changes.undo(need(p, "change_id")),
-            "hooks.list": lambda p: self.hooks.list(),
+            "hooks.list": lambda p: self._hooks_list(),
             "hooks.turn_off": lambda p: self.hooks.turn_off(*_hook_ref(p)),
             "hooks.put_back": lambda p: self.hooks.put_back(need(p, "aside_id")),
             "hooks.edit": lambda p: self.hooks.edit(*_hook_ref(p), need(p, "changes", dict)),
             "hooks.undo": lambda p: self.hooks.undo(need(p, "change_id")),
             "hooks.detail": lambda p: self.hook_detail.detail(need(p, "id")),
             "hooks.explain": lambda p: self.hook_detail.explain(need(p, "id")),
+            "hooks.explain_status": lambda p: self.hook_explainer.status(),
+            "hooks.explain_all": lambda p: self.hook_explainer.start(),
+            "hooks.explain_stop": lambda p: self.hook_explainer.stop(),
+            "hooks.review": lambda p: self.hook_review.board(),
+            "hooks.keep": lambda p: self.hook_review.keep(need(p, "id"), str(p.get("reason") or "")),
+            "hooks.unkeep": lambda p: self.hook_review.unkeep(need(p, "id")),
             "permissions.list": lambda p: self.permissions.list(),
             "permissions.get": lambda p: self.permissions.get(need(p, "file")),
             "permissions.add": lambda p: self.permissions.add(need(p, "file"), need(p, "list"), need(p, "rule")),
@@ -412,8 +423,16 @@ class Service:
                                self._read_logs).view()
 
     def _read_logs(self, job) -> dict:
-        """One read of the session logs: tokens first, then the waste signals the Your setup page shows."""
-        return {**self.tokens.scan(job), "facts": self.facts.scan(job)}
+        """One read of the session logs: tokens first, then the waste signals the Your setup page shows. Once they
+        are read whole, hooks whose text or findings changed are explained (when that setting is on)."""
+        read = {**self.tokens.scan(job), "facts": self.facts.scan(job)}
+        self.hook_explainer.maybe_start()
+        return read
+
+    def _hooks_list(self) -> dict:
+        listed = self.hooks.list()
+        self.hook_explainer.maybe_start_soon()      # a hook added or edited since the last run
+        return listed
 
     @staticmethod
     def _change(p: dict) -> tuple[str, str | None, str]:

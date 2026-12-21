@@ -67,6 +67,7 @@ class Hooks:
             place = (int(group), int(index))
         except ValueError:
             raise ApiError("That isn't a hook skillcheck listed.") from None
+        reader = hook_purpose.Reader()
         for path, data, scope, project, name, root, about, extra in self._sources(states=False):
             if str(path) != file:
                 continue
@@ -76,12 +77,29 @@ class Hooks:
             h = hooks[place[1]] if isinstance(hooks, list) and 0 <= place[1] < len(hooks) else None
             if not isinstance(h, dict):
                 break
-            row = _row(h, event, _matcher(g), place, path, scope, project, name, self.home, root)
-            row = {**row, **_why(h, row, self.home, project, root, hook_purpose.Reader(), about), **extra}
-            command = str(h.get("command", "")) if row["type"] == "command" else ""
-            scripts = [s for _, s in hook_risks.script_paths(command, self.home, project, root)] if command else []
-            return {"row": row, "hook": h, "scripts": [s for s in scripts if s.is_file()], "plugin_root": root}
+            return self._entry(h, event, g, place, (path, scope, project, name, root, about, extra), reader)
         raise ApiError("That hook is no longer there. Refresh the list.")
+
+    def entries(self, states: bool = False):
+        """Every hook as source() gives it, read in one pass over the settings files and plugins."""
+        reader = hook_purpose.Reader()
+        for where in self._sources(states):
+            events = where[1].get(SECTION)
+            for event, groups in events.items() if isinstance(events, dict) else []:
+                for gi, g in enumerate(groups if isinstance(groups, list) else []):
+                    hooks = g.get("hooks") if isinstance(g, dict) else None
+                    for hi, h in enumerate(hooks if isinstance(hooks, list) else []):
+                        if isinstance(h, dict):
+                            yield self._entry(h, event, g, (gi, hi), (where[0], *where[2:]), reader)
+
+    def _entry(self, h: dict, event: str, g: dict, place: tuple[int, int], where: tuple,
+               reader: hook_purpose.Reader) -> dict:
+        path, scope, project, name, root, about, extra = where
+        row = _row(h, event, _matcher(g), place, path, scope, project, name, self.home, root)
+        row = {**row, **_why(h, row, self.home, project, root, reader, about), **extra}
+        command = str(h.get("command", "")) if row["type"] == "command" else ""
+        scripts = [s for _, s in hook_risks.script_paths(command, self.home, project, root)] if command else []
+        return {"row": row, "hook": h, "scripts": [s for s in scripts if s.is_file()], "plugin_root": root}
 
     def _sources(self, states: bool = True):
         """Each hooks section skillcheck reads: (file, its data, scope, project, project name, plugin folder or None,

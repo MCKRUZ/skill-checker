@@ -28,13 +28,16 @@ DEFAULTS: dict[str, Any] = {
     "setup_off": [],              # Your setup page items not to show
     "grading": False,             # grade past sessions with Claude when asked (sends a short summary to Anthropic)
     "grading_limit_usd": 1.0,     # spending cap per grading run
+    "hook_explain_auto": True,    # explain each hook with Claude once, and when it changes (sends it to Anthropic)
+    "hook_explain_limit_usd": 10.0,  # spending cap per automatic explain run
     "five_hour_budget_usd": 0.0,  # a spend budget for each 5-hour window, at API prices; 0 = none
     "retired_tools": [],          # names of tools and servers you no longer have, looked for in skills
 }
 
-BOOLS = {"llm", "live", "upload", "second_look_auto", "auto_improve", "auto_install", "grading"}
+BOOLS = {"llm", "live", "upload", "second_look_auto", "auto_improve", "auto_install", "grading", "hook_explain_auto"}
 INTS = {"workers": (1, 16), "timeout": (30, 3600), "max_improve_attempts": (0, 5), "maker_timeout": (60, 7200)}
 FLOATS = {"maker_budget_usd": (0.05, 25.0), "box_limit_usd": (0.5, 25.0), "grading_limit_usd": (0.25, 25.0),
+          "hook_explain_limit_usd": (0.25, 25.0),
           "five_hour_budget_usd": (0.0, 10_000.0)}
 
 

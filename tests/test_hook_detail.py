@@ -28,11 +28,11 @@ GUARD = (f'"""Stops force pushes.\n\nReads the command Claude is about to run. K
 class FakeClaude:
     def __init__(self, answer: str = "It stops force pushes.", stopped: bool = False) -> None:
         self.sent: list[str] = []
-        self.answer, self.stopped = answer, stopped
+        self.answer, self.stopped, self.cost = answer, stopped, 0.04
 
     def __call__(self, text: str, cancel: threading.Event | None = None) -> Reply:
         self.sent.append(text)
-        return Reply(self.answer, 0.04, self.stopped)
+        return Reply(self.answer, self.cost, self.stopped)
 
 
 class HookDetailTest(unittest.TestCase):
@@ -137,6 +137,39 @@ class HookDetailTest(unittest.TestCase):
         detail = self.service.handlers()["hooks.detail"]({"id": self.guard})
         self.assertEqual(detail["id"], self.guard)
         self.assertIn("hooks.explain", self.service.handlers())
+
+    def test_what_skillcheck_found_on_this_pc_is_shown_and_sent(self):
+        self.script.write_text(GUARD + "NOTES = os.path.expanduser('~/.claude/gone-notes')\n", encoding="utf-8")
+        found = self.service.hook_detail.detail(self.guard)["found"]
+        self.assertEqual([f["code"] for f in found], ["missing_path"])
+        self.service.hook_detail.explain_now(self.guard)
+        [sent] = self.claude.sent
+        self.assertIn("<found>", sent)
+        self.assertIn("~/.claude/gone-notes", sent.split("<found>")[1])
+
+    def test_an_answer_is_asked_again_when_what_was_found_changes(self):
+        self.script.write_text(GUARD + "NOTES = os.path.expanduser('~/.claude/notes')\n", encoding="utf-8")
+        self.service.hook_detail.explain_now(self.guard)
+        self.assertIsNotNone(self.service.hook_detail.detail(self.guard)["explanation"])
+        (self.fake.home / ".claude" / "notes").mkdir()
+        self.assertIsNone(self.service.hook_detail.detail(self.guard)["explanation"], "the folder is there now")
+
+    def test_how_often_it_ran_is_never_sent_so_answers_are_not_bought_again_each_day(self):
+        self.service.hook_detail.explain_now(self.guard)
+        with self.service.store.transaction() as db:
+            db.execute("INSERT INTO log_facts (key, session, at, kind, name, a, b, c) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                       ("moment:PreToolUse:t1", "s1", "2026-12-21T10:00:00", "hook_moment", "PreToolUse:Bash\t",
+                        900, 0, 0))
+        self.assertIsNotNone(self.service.hook_detail.detail(self.guard)["explanation"])
+
+    def test_the_verdict_is_read_from_the_answer_and_kept(self):
+        for answer, verdict in (("It blocks pushes.\nVerdict: keep, it guards main.", "keep"),
+                                ("Loads notes.\nVerdict: review - it loads an empty folder.", "review"),
+                                ("Old.\nVERDICT: Probably not needed, nothing calls it.", "not_needed"),
+                                ("No verdict line here.", "")):
+            self.claude.answer = answer
+            self.assertEqual(self.service.hook_detail.explain_now(self.guard)["verdict"], verdict, answer)
+            self.assertEqual(self.service.hook_detail.detail(self.guard)["explanation"]["verdict"], verdict)
 
 
 if __name__ == "__main__":
