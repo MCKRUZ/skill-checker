@@ -102,6 +102,17 @@ class ReaderTest(unittest.TestCase):
         self.assertEqual(r.tokens, Tokens(input=10, output=100, cache_read=1000, cache_5m=5, cache_1h=7))
         self.assertNotIn("secret", repr(r))
 
+    def test_the_total_written_to_the_cache_wins_over_a_split_that_falls_short(self) -> None:
+        # A real reply (2026-12-16): 3,735 tokens written, but the split names only 851 of them, all for an hour.
+        # The part the split leaves out is kept at the dearer one-hour rate, as the box's relay does.
+        line = json.loads(reply("m1", "2026-12-01T10:00:00Z", inp=4, read=777_483, hour=851))
+        line["message"]["usage"]["cache_creation_input_tokens"] = 3_735
+        r = token_logs.in_line(json.dumps(line).encode())[0]
+        self.assertEqual((r.tokens.cache_5m, r.tokens.cache_1h), (0, 3_735))
+        self.assertEqual(r.tokens.prompt, 4 + 777_483 + 3_735)
+        line["message"]["usage"]["cache_creation"] = {"ephemeral_5m_input_tokens": 500, "ephemeral_1h_input_tokens": 0}
+        self.assertEqual(token_logs.in_line(json.dumps(line).encode())[0].tokens.cache_5m, 500)
+
     def test_placeholder_replies_errors_and_other_lines_are_not_replies(self) -> None:
         lines = [reply("m1", "2026-12-01T10:00:00Z", model="<synthetic>"),
                  reply("m2", "2026-12-01T10:00:00Z", isApiErrorMessage=True),
@@ -141,6 +152,19 @@ class TokenStoreTest(unittest.TestCase):
         self.scan()
         total = self.tokens.overview(30)["total"]
         self.assertEqual((total["replies"], total["input"], total["output"], total["cache_read"]), (2, 11, 102, 1003))
+
+    def test_a_new_way_of_reading_reads_every_log_again_and_corrects_what_was_kept(self) -> None:
+        line = json.loads(reply("m1", ago(1), hour=851))
+        line["message"]["usage"]["cache_creation_input_tokens"] = 3_735
+        self.write(self.alpha / "s1.jsonl", json.dumps(line))
+        self.scan()
+        # As an older reader left it: the short split kept, and the log marked as read to its end.
+        self.service.store._db.execute("UPDATE token_replies SET cache_1h = 851")
+        self.service.store.set_setting("tokens.reader", token_logs.READER - 1)
+        self.scan()
+        self.assertEqual(self.tokens.overview(30)["total"]["replies"], 1)
+        self.assertEqual(self.service.store.one("SELECT cache_1h FROM token_replies")["cache_1h"], 3_735)
+        self.assertEqual(self.service.store.get_setting("tokens.reader"), token_logs.READER)
 
     def test_a_helper_agents_tokens_count_for_the_session_that_started_it(self) -> None:
         at = ago(1)

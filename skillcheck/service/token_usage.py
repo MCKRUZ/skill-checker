@@ -77,6 +77,7 @@ class TokenUsage:
 
     def _scan(self, job) -> dict:
         files = session_logs.log_files(self.root)
+        self._new_reader()
         known = {r["path"]: r for r in self.store.all("SELECT * FROM token_files")}
         replies = read = unreadable = 0
         job.step(f"Reading {len(files)} session logs for tokens")
@@ -100,6 +101,16 @@ class TokenUsage:
         job.step(f"Read {replies} replies in {read} changed log(s)"
                  + (f"; {unreadable} log(s) could not be read" if unreadable else ""))
         return {"files": len(files), "read": read, "replies": replies, "unreadable": unreadable}
+
+    def _new_reader(self) -> None:
+        """When the logs are read a new way, read every one again from the start. A reply already kept keeps the larger
+        of each number, so nothing counts twice. Forgetting is done once, so a stopped re-read carries on next time."""
+        if self.store.get_setting("tokens.reader") == token_logs.READER:
+            return
+        with self.store.transaction() as db:
+            db.execute("DELETE FROM token_files")
+            db.execute("INSERT INTO settings (key, value_json) VALUES ('tokens.reader', ?) "
+                       "ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json", (str(token_logs.READER),))
 
     def _read(self, path: Path, known: dict | None) -> int | None:
         """Read what is new in one log; None when nothing changed since last time."""

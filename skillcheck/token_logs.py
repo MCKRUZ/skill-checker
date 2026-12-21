@@ -15,6 +15,7 @@ USAGE_MARK = b'"usage"'
 TITLE_MARK = b'-title"'
 TITLE_KINDS = {"custom-title": ("custom", "customTitle"), "ai-title": ("ai", "aiTitle")}
 NOT_A_MODEL = "<synthetic>"      # Claude Code's own placeholder replies, which no model wrote
+READER = 2                       # raised when the reading changes, so every log is read again (2: cache-write total)
 
 
 @dataclass(frozen=True)
@@ -46,11 +47,16 @@ def _count(value: object) -> int:
 
 
 def _tokens(usage: dict) -> Tokens:
-    split = usage.get("cache_creation")
-    if isinstance(split, dict):
-        five, hour = _count(split.get("ephemeral_5m_input_tokens")), _count(split.get("ephemeral_1h_input_tokens"))
+    """The total written to the cache counts in full. About 1 reply in 100 has a split by lifetime that names fewer
+    tokens than that total; the part it leaves out counts at the dearer one-hour rate, as the box's relay does."""
+    written, split = _count(usage.get("cache_creation_input_tokens")), usage.get("cache_creation")
+    if not isinstance(split, dict):
+        five, hour = written, 0
     else:
-        five, hour = _count(usage.get("cache_creation_input_tokens")), 0
+        five, hour = _count(split.get("ephemeral_5m_input_tokens")), _count(split.get("ephemeral_1h_input_tokens"))
+        if written:
+            five = min(five, written)
+            hour = written - five
     return Tokens(input=_count(usage.get("input_tokens")), output=_count(usage.get("output_tokens")),
                   cache_read=_count(usage.get("cache_read_input_tokens")), cache_5m=five, cache_1h=hour)
 
