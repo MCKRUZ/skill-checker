@@ -1,13 +1,16 @@
 <section class="card">
   <h2>Does this skill help?</h2>
   <p class="intro">
-    waza gives an AI the same tasks with and without the skill and compares the answers. SkillOpt
-    adds rules to the skill and keeps them only if the answers get better. Both work on a copy in a
-    sealed box that can't reach your files. The results never change the skill's verdict.
+    waza and Claude Code each do the same tasks with and without the skill and compare the answers.
+    SkillOpt adds rules to the skill and keeps them only if the answers get better. Both work on a
+    copy in a sealed box that can't reach your files. The results never change the skill's verdict.
   </p>
   <sc-box-status />
   <div class="actions">
     <button class="btn primary" (click)="score()" [disabled]="!!noTest()">Test with waza</button>
+    <button class="btn" (click)="scoreWithClaude()" [disabled]="!!noTest()">
+      Test with Claude Code
+    </button>
     <button class="btn" (click)="improve()" [disabled]="!!noTest()">Improve with SkillOpt</button>
     @if (noTest(); as why) {
       <span class="muted">{{ why }}</span>
@@ -19,7 +22,7 @@
 
 @if (trials(); as t) {
   <section class="card">
-    <h2>waza results</h2>
+    <h2>Test results</h2>
     @for (r of recent(); track r.id) {
       <sc-trial-run class="run" [run]="r" [versions]="skill().versions" [tasks]="t.tasks" />
     } @empty {
@@ -34,8 +37,8 @@
       </details>
     }
     <p class="faint small">
-      Treat the score as a hint. waza tests GitHub Copilot's agent with the skill's text added, not
-      Claude Code.
+      Treat a score as a hint. waza tests GitHub Copilot's agent with the skill's text added. The
+      Claude Code test runs Claude Code itself, with the skill installed as a plugin.
     </p>
   </section>
 

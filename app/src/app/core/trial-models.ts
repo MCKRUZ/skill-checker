@@ -1,4 +1,4 @@
-/** What the Test tab reads from the engine: test tasks, waza runs, and the sealed box they run in. */
+/** What the Test tab reads from the engine: test tasks, runs by waza or Claude Code, and the sealed box they run in. */
 
 /** Who sees a task: SkillOpt learns on some, picks a winner on others, and never receives the exam or the task the
  * skill should stay out of (''). */
@@ -46,6 +46,8 @@ export interface TaskResult {
   readonly checks: readonly string[];
   readonly with: TaskAnswer;
   readonly without: TaskAnswer;
+  /** Whether Claude used the skill in the half that had it. Only Claude Code's own test can tell; null when unknown. */
+  readonly used_skill?: boolean | null;
 }
 
 export interface TrialResult {
@@ -80,6 +82,8 @@ export interface TrialRun {
   readonly id: string;
   readonly version_id: string;
   readonly version_number: number;
+  /** Who scored it: waza, or Claude Code's own plugin eval. */
+  readonly tool: 'waza' | 'claude';
   readonly status: 'running' | 'done' | 'error' | 'cancelled';
   readonly result: TrialResult | null;
   readonly error: string;

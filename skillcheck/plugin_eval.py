@@ -96,7 +96,7 @@ def _read(result: box.BoxResult, tasks: SkillTasks) -> dict:
                 raise result.error("The judge's marks didn't come through")
             return {}
         rows = [{"id": t.id, "prompt": t.prompt, "should_use": t.should_use, "checks": list(t.checks),
-                 "with": _answer(w, t), "without": _answer(o, t), "picked": _picked(w)}
+                 "with": _answer(w, t), "without": _answer(o, t), "used_skill": _used(w, t)}
                 for t, w, o in zip(tasks.tasks, *halves, strict=True)]
     except (KeyError, ValueError, TypeError, AttributeError, IndexError) as e:
         raise result.error(f"claude plugin eval's results couldn't be read: {e}") from e
@@ -120,8 +120,9 @@ def _answer(run: dict[str, Any], task: SkillTask) -> dict:
     return {"answer": str(first.get("evidence") or "")[:KEEP], "error": broke[:KEEP], "marks": marks}
 
 
-def _picked(run: dict[str, Any]) -> bool | None:
-    """Whether Claude did as it should with the skill: picked it for a task that needs it, left it for one that
-    doesn't."""
+def _used(run: dict[str, Any], task: SkillTask) -> bool | None:
+    """Whether Claude used the skill in the half that had it. The grader passes when Claude did as it should, which
+    for a task the skill should stay out of means not using it."""
     grade = _grades(run).get("picked-skill")
-    return grade["passed"] if grade and isinstance(grade.get("passed"), bool) else None
+    passed = grade.get("passed") if grade else None
+    return None if not isinstance(passed, bool) else passed if task.should_use else not passed

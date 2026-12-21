@@ -9,7 +9,9 @@ import {
   misses,
   notes,
   passedCheck,
+  pickedLine,
   tally,
+  toolName,
   worthLine,
 } from './trial-words';
 
@@ -46,6 +48,7 @@ function run(over: Partial<TrialRun> = {}): TrialRun {
     id: 't1',
     version_id: 'v1',
     version_number: 1,
+    tool: 'waza',
     status: 'done',
     result: result(),
     error: '',
@@ -204,5 +207,31 @@ describe('worthLine', () => {
   it('says nothing for an older run that did not split the cost, or one that cannot be tested fairly', () => {
     expect(worthLine(result())).toBeNull();
     expect(worthLine({ ...worth('better_on_both', -0.25), unfair: 'no tools' })).toBeNull();
+  });
+});
+
+describe('which tool scored a run', () => {
+  it('names Claude Code, and waza for runs kept before there was a choice', () => {
+    expect(toolName(run({ tool: 'claude' }))).toBe('Claude Code');
+    expect(toolName(run({ tool: 'waza' }))).toBe('waza');
+  });
+});
+
+describe('pickedLine', () => {
+  const task = (should_use: boolean, used_skill?: boolean | null) =>
+    ({ should_use, used_skill }) as unknown as TrialResult['tasks'][number];
+
+  it('says how often Claude used the skill where it should, and stayed out where it should', () => {
+    const r = result({
+      tasks: [task(true, true), task(true, false), task(true, true), task(false, false)],
+    });
+    expect(pickedLine(r)).toBe(
+      'Claude used the skill on 2 of 3 tasks that need it, and stayed out of 1 of 1 it should leave alone.',
+    );
+  });
+
+  it('says nothing for a waza run, which cannot tell', () => {
+    expect(pickedLine(result({ tasks: [task(true, null)] }))).toBeNull();
+    expect(pickedLine(result({ tasks: [task(true)] }))).toBeNull();
   });
 });

@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 import os
 import shutil
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -11,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from skillcheck import skillopt, waza
+from skillcheck import plugin_eval, skillopt, waza
 from skillcheck.adapters import ALL_ADAPTERS
 from skillcheck.sandbox import box
 from skillcheck.service import serve, trials
@@ -19,6 +20,7 @@ from skillcheck.service.api import Service
 from skillcheck.service.jobs import Job
 from skillcheck.service.protocol import ApiError, Channel
 from skillcheck.service.recovery import recover
+from skillcheck.service.store import Store
 from skillcheck.skill_tasks import SkillTask, SkillTasks, TasksNotWritten
 
 from tests.test_make_improve import FAST_TOOLS, GOOD_SKILL_MD, ScriptedMaker, Sink, touch_only
@@ -136,6 +138,22 @@ class TrialsTest(unittest.TestCase):
         self.assertEqual(self.service.workspace.skill(self.skill)["stage"], before)
         self.assertEqual(len(self.service.checks.for_version(self.version())), 1)
 
+    def test_claude_code_can_do_the_test_instead_of_waza_and_the_run_says_which(self):
+        self.ready()
+        claude = self.fake(plugin_eval, "score", lambda *a, **k: self.paid.append("claude") or SCORE)
+        self.done(self.api["trials.score"]({"version_id": self.version()}))
+        self.done(self.api["trials.score"]({"version_id": self.version(), "tool": "claude"}))
+        self.assertEqual(self.paid[-2:], ["waza", "claude"])
+        self.assertEqual([r["tool"] for r in self.look()["runs"]], ["claude", "waza"])
+        self.assertEqual(claude.call_args.kwargs["limit_usd"], self.service.settings.get("box_limit_usd"))
+
+    def test_an_unknown_tool_is_refused_before_anything_runs(self):
+        self.ready()
+        self.paid.clear()
+        with self.assertRaisesRegex(ApiError, "tool"):
+            self.api["trials.score"]({"version_id": self.version(), "tool": "harbor"})
+        self.assertEqual(self.paid, [])
+
     def test_the_spending_limit_in_settings_is_the_one_used(self):
         self.ready()
         self.service.settings.update({"box_limit_usd": 0.75})
@@ -242,6 +260,20 @@ class TrialsTest(unittest.TestCase):
                                              "started_at": "2026-12-18T10:00:00-05:00"})
         recover(self.service.store, self.service.workspace)
         self.assertEqual(self.look()["runs"][0]["status"], "error")
+
+    def test_runs_kept_before_there_was_a_choice_of_tool_were_waza(self):
+        path = self.tmp / "old" / "app.db"
+        path.parent.mkdir()
+        old = sqlite3.connect(str(path))
+        old.execute("CREATE TABLE trials (id TEXT PRIMARY KEY, version_id TEXT NOT NULL, status TEXT NOT NULL, "
+                    "result_json TEXT, error TEXT NOT NULL DEFAULT '', cost_usd REAL, started_at TEXT NOT NULL, "
+                    "finished_at TEXT)")
+        old.execute("INSERT INTO trials (id, version_id, status, started_at) VALUES ('tr1', 'v1', 'done', 'then')")
+        old.commit()
+        old.close()
+        store = Store(path)
+        self.addCleanup(store.close)
+        self.assertEqual("waza", store.one("SELECT tool FROM trials WHERE id = 'tr1'")["tool"])
 
     def test_removing_the_skill_removes_its_tasks_and_scores(self):
         self.ready()

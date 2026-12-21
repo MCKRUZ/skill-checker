@@ -88,6 +88,28 @@ export function worthLine(r: TrialResult): WorthLine | null {
   };
 }
 
+const TOOLS: Record<TrialRun['tool'], string> = { waza: 'waza', claude: 'Claude Code' };
+
+/** The tool that scored a run, as the page names it. */
+export function toolName(run: TrialRun): string {
+  return TOOLS[run.tool];
+}
+
+/** How well Claude chose when to use the skill, or null when the run can't tell (waza's can't). */
+export function pickedLine(r: TrialResult): string | null {
+  const known = r.tasks.filter((t) => typeof t.used_skill === 'boolean');
+  if (!known.length) return null;
+  const need = known.filter((t) => t.should_use);
+  const stay = known.filter((t) => !t.should_use);
+  const used = need.filter((t) => t.used_skill).length;
+  const out = stay.filter((t) => !t.used_skill).length;
+  const parts = [
+    need.length ? `used the skill on ${used} of ${need.length} tasks that need it` : '',
+    stay.length ? `stayed out of ${out} of ${stay.length} it should leave alone` : '',
+  ].filter(Boolean);
+  return `Claude ${parts.join(', and ')}.`;
+}
+
 export interface Miss {
   readonly task: number;
   readonly check: string;

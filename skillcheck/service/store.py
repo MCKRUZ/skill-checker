@@ -177,7 +177,9 @@ class Store:
                                     # a tool-server switch: the list it changed, and the one switch it belongs to
                                     ("switch_changes", "keys_json", "TEXT"), ("switch_changes", "batch", "TEXT"),
                                     # which removed pack skills Claude Code loaded, so put back restores just those
-                                    ("pack_changes", "claude_json", "TEXT")):
+                                    ("pack_changes", "claude_json", "TEXT"),
+                                    # which tool scored a test run: waza, or Claude Code's own plugin eval
+                                    ("trials", "tool", "TEXT NOT NULL DEFAULT 'waza'")):
             cols = {r[1] for r in self._db.execute(f"PRAGMA table_info({table})")}
             if column not in cols:
                 self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")

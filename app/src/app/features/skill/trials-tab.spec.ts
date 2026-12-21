@@ -23,6 +23,7 @@ const RUN: TrialRun = {
   id: 't1',
   version_id: 'v1',
   version_number: 1,
+  tool: 'waza',
   status: 'done',
   error: '',
   cost_usd: 1.1,
@@ -134,6 +135,28 @@ describe('TrialsTab', () => {
     expect(engine.params('trials.score')).toEqual([{ version_id: 'v1' }]);
   });
 
+  it('starts the Claude Code test only after a yes, and names Claude Code', async () => {
+    const { engine, button, settle } = await setup();
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    button('Test with Claude Code').click();
+    await settle();
+    expect(ask.mock.calls[0][0]).toContain('Claude Code');
+    expect(ask.mock.calls[0][0]).toContain('$1.50');
+    expect(engine.params('trials.score')).toEqual([]);
+    ask.mockReturnValue(true);
+    button('Test with Claude Code').click();
+    await settle();
+    expect(engine.params('trials.score')).toEqual([{ version_id: 'v1', tool: 'claude' }]);
+  });
+
+  it('labels each run with the tool that scored it, and how Claude chose to use the skill', async () => {
+    const tasks = RUN.result!.tasks.map((t) => ({ ...t, used_skill: true }));
+    const claude = { ...RUN, id: 't3', tool: 'claude' as const, result: { ...RUN.result!, tasks } };
+    const { el } = await setup({ trials: { tasks: TASKS, runs: [claude] } });
+    expect(el.querySelector('sc-trial-run .meta')!.textContent).toContain('Claude Code');
+    expect(el.textContent).toContain('Claude used the skill on 1 of 1 tasks that need it');
+  });
+
   it('starts SkillOpt only after a yes too', async () => {
     const { engine, button, settle } = await setup();
     const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
@@ -180,6 +203,7 @@ describe('TrialsTab', () => {
   it('locks every paid button for a version that did not pass, and says why', async () => {
     const { el, button } = await setup({}, skill('REVIEW'));
     expect(button('Test with waza').disabled).toBe(true);
+    expect(button('Test with Claude Code').disabled).toBe(true);
     expect(button('Improve with SkillOpt').disabled).toBe(true);
     expect(button('Write new tasks').disabled).toBe(true);
     expect(el.textContent).toContain('Only a version that passed its check can be tested');

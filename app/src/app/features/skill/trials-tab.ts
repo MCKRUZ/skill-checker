@@ -21,7 +21,8 @@ import { dollars } from '../usage/usage-words';
 import { TrialRunView } from './trial-run';
 import { GROUP_WORDS, cannotTest, cannotWrite } from './trial-words';
 
-/** Does the skill help (waza), and can it be made better (SkillOpt)? Every paid step asks first. */
+/** Does the skill help (waza, or Claude Code's own test), and can it be made better (SkillOpt)? Every paid step asks
+ * first. */
 @Component({
   selector: 'sc-trials-tab',
   imports: [BoxStatusView, TrialRunView, AgoPipe],
@@ -107,6 +108,16 @@ export class TrialsTab {
         this.unfair(),
     );
     if (ok) await this.start('trials.score', { version_id: this.version().id });
+  }
+
+  protected async scoreWithClaude(): Promise<void> {
+    const ok = window.confirm(
+      `Test ${this.name()} with Claude Code?\n\nClaude Code does every task twice, with the skill ` +
+        `installed and without it, and a second Claude model judges each answer. ` +
+        this.price() +
+        this.unfair(),
+    );
+    if (ok) await this.start('trials.score', { version_id: this.version().id, tool: 'claude' });
   }
 
   protected async improve(): Promise<void> {

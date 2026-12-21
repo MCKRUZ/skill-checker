@@ -87,7 +87,8 @@ class PluginEvalTest(ToolTest):
         self.assertEqual([m["met"] for m in first["without"]["marks"]], [True, False])
         self.assertEqual(first["without"]["marks"][1]["why"], "judge votes: FAIL FAIL PASS")
         self.assertEqual("the answer", first["with"]["answer"])
-        self.assertEqual([True, True], [t["picked"] for t in out["tasks"]])
+        # The second task's grader passed because Claude stayed out of it, as it should.
+        self.assertEqual([True, False], [t["used_skill"] for t in out["tasks"]])
 
     def test_a_run_that_broke_is_unmarked_and_keeps_its_error(self):
         answer = plugin_eval._answer(run("", error="timed out after 600s"), TASKS.tasks[0])

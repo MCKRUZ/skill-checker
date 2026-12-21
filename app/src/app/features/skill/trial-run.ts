@@ -3,9 +3,18 @@ import { Version } from '../../core/models';
 import { TestTasks, TrialRun } from '../../core/trial-models';
 import { AgoPipe } from '../../shared/format';
 import { dollars } from '../usage/usage-words';
-import { headline, leftOut, misses, notes, tally, worthLine } from './trial-words';
+import {
+  headline,
+  leftOut,
+  misses,
+  notes,
+  pickedLine,
+  tally,
+  toolName,
+  worthLine,
+} from './trial-words';
 
-/** One waza run: the two scores, why they may mislead, what each half missed, and both answers to every task. */
+/** One run, by waza or Claude Code: the two scores, why they may mislead, what each half missed, and both answers to every task. */
 @Component({
   selector: 'sc-trial-run',
   imports: [AgoPipe],
@@ -13,7 +22,7 @@ import { headline, leftOut, misses, notes, tally, worthLine } from './trial-word
   template: `
     @let r = run();
     <p class="meta faint">
-      Version {{ r.version_number }} · {{ r.started_at | ago }}
+      {{ tool() }} · Version {{ r.version_number }} · {{ r.started_at | ago }}
       @if (r.cost_usd !== null) {
         · cost {{ cost(r.cost_usd) }}
       }
@@ -25,6 +34,9 @@ import { headline, leftOut, misses, notes, tally, worthLine } from './trial-word
         <p class="worth">
           <strong [attr.data-tone]="w.tone">{{ w.title }}.</strong> {{ w.detail }}
         </p>
+      }
+      @if (picked(); as p) {
+        <p class="note">{{ p }}</p>
       }
       @if (ungraded(); as n) {
         <p class="note">
@@ -101,6 +113,11 @@ export class TrialRunView {
     return this.run().status === 'done' && result ? worthLine(result) : null;
   });
   protected readonly notes = computed(() => notes(this.run(), this.versions(), this.tasks()));
+  protected readonly tool = computed(() => toolName(this.run()));
+  protected readonly picked = computed(() => {
+    const result = this.run().result;
+    return result && !result.unfair ? pickedLine(result) : null;
+  });
   protected readonly ungraded = computed(() => {
     const result = this.run().result;
     return result ? leftOut(result) : 0;

@@ -1,13 +1,13 @@
-"""The Test tab: test tasks for a skill, waza's score for a version, and SkillOpt's improvements.
+"""The Test tab: test tasks for a skill, a score for a version from waza or Claude Code, and SkillOpt's improvements.
 
-Every command here is started by a person. waza is not a checker and SkillOpt is not in the list of makers, so no
-check, setting or workflow can start a paid run."""
+Every command here is started by a person. Neither scorer is a checker and SkillOpt is not in the list of makers, so
+no check, setting or workflow can start a paid run."""
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Any, Callable
 
-from .. import skillopt, waza
+from .. import plugin_eval, skillopt, waza
 from ..ai_keys import anthropic_key
 from ..sandbox import box
 from ..skill_tasks import SkillTasks, TasksNotWritten, write_tasks
@@ -18,6 +18,10 @@ from .protocol import ApiError
 from .settings import Settings
 from .store import Store, new_id, now
 from .workspace import Workspace
+
+
+# Who can score a version: its name on a run, and what it is called on screen.
+SCORERS = {"waza": "waza", "claude": "Claude Code"}
 
 
 class SkillOptMaker(Maker):
@@ -50,7 +54,7 @@ class Trials:
     def handlers(self) -> dict[str, Callable[[dict], Any]]:
         return {"trials.get": lambda p: self.get(_need(p, "skill_id")),
                 "trials.write_tasks": lambda p: self.write(_need(p, "skill_id")),
-                "trials.score": lambda p: self.score(_need(p, "version_id")),
+                "trials.score": lambda p: self.score(_need(p, "version_id"), p.get("tool") or "waza"),
                 "trials.improve": lambda p: self.improve(_need(p, "version_id")),
                 "box.status": lambda p: self.box_status(),
                 "box.build": lambda p: self.build()}
@@ -120,18 +124,21 @@ class Trials:
         return self.jobs.start("write-tasks", f"Write test tasks for {skill['name']}", skill_id, work,
                                claims=[skill_id]).view()
 
-    def score(self, version_id: str) -> dict:
+    def score(self, version_id: str, tool: str = "waza") -> dict:
+        if tool not in SCORERS:
+            raise ApiError(f"There is no tool called {tool!r} to test with")
         skill, tasks, key = self._ready(version_id)
+        scorer = plugin_eval.score if tool == "claude" else waza.score
         version = self.workspace.version(version_id)
 
         def work(job: Job) -> dict:
             run_id = new_id("tr")
             self.store.insert("trials", {"id": run_id, "version_id": version_id, "status": "running",
-                                         "started_at": now()})
+                                         "tool": tool, "started_at": now()})
             job.emit("skill.changed", {"skill_id": skill["id"]})
             ended: dict[str, Any] = {"status": "error", "error": "It stopped unexpectedly"}
             try:
-                result = waza.score(Path(self.workspace.version_dir(version)), skill["name"], tasks, key=key,
+                result = scorer(Path(self.workspace.version_dir(version)), skill["name"], tasks, key=key,
                                     limit_usd=self.settings.get("box_limit_usd"), cancel=job.cancel, step=job.step)
                 ended = {"status": "done", "error": "", "result": result, "cost_usd": result["cost_usd"]}
                 return {"trial": run_id}
@@ -143,8 +150,8 @@ class Trials:
                 self.store.update("trials", run_id, {**ended, "finished_at": now()})
                 job.emit("skill.changed", {"skill_id": skill["id"]})
 
-        return self.jobs.start("score", f"Test {skill['name']} v{version['number']} with waza", skill["id"], work,
-                               claims=[skill["id"]]).view()
+        title = f"Test {skill['name']} v{version['number']} with {SCORERS[tool]}"
+        return self.jobs.start("score", title, skill["id"], work, claims=[skill["id"]]).view()
 
     def improve(self, version_id: str) -> dict:
         _skill, tasks, key = self._ready(version_id)
