@@ -308,3 +308,5 @@ The free pieces, the trigger-word guard and the five labels, need no new tool.
       at 0.0625 against the 0.05 bar. With 10, the skill must win about 9 of them.
     - Not covered: the box gives Claude only Read, Glob, Grep and Skill, so the skill's last step (a fresh helper
       re-reads the result as the reader would) cannot run there. The worker is Sonnet 5.5.
+  * **Decision (2026-12-21):** Matt kept executive-eye version 1. The rewritten description stays a scratch copy and
+    is not installed, because it would make Claude use a skill that costs more with no measured gain.
