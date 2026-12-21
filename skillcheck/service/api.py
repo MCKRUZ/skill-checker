@@ -42,6 +42,7 @@ from .table_export import save_csv
 from .toolsetup import install as install_tool, installable
 from .connector_switch import ConnectorSwitch
 from .session_facts import SessionFacts
+from .session_grades import SessionGrades
 from .setup_api import SetupApi
 from .setup_view import SetupView
 from .token_usage import TokenUsage
@@ -125,11 +126,13 @@ class Service:
         self.hooks = Hooks(self.store, user_home, self.switches.plugins.state, self.switches.log)
         self.permissions = Permissions(self.store, user_home, self.switches.log)
         self.connectors = ConnectorSwitch(self.switches.log, user_home)
+        self.grading = SessionGrades(self.store, user_home, self.settings, self.jobs,
+                                     lambda: self.insights.sessions()["judged"])
         view = SetupView(self.store, self.facts, self.connectors, user_home, sources={
             "inventory": lambda: self.inventory.list(), "memory": self.memory.list, "hooks": self.hooks.list,
             "totals": self.tokens.session_totals, "cost_since": self.tokens.cost_since,
             "budget": lambda: self.settings.get("five_hour_budget_usd"),
-            "outcomes": lambda: {s: f.get("outcome", "") for s, f in self.insights.sessions()["judged"].items()}})
+            "outcomes": self.grading.outcomes, "grading": self.grading.estimate})
         self.setup = SetupApi(view, self.connectors, self.settings, self.hooks, self.servers, self.switches)
         self.profiles = Profiles(self.store, self.jobs, self.switches.log, self.switches.skills, self.switches.plugins,
                                  self.servers.switch, user_home, self._skill_rows)
@@ -192,7 +195,7 @@ class Service:
             "insights.reports": lambda p: self.insights.reports(),
             "insights.report": lambda p: self.insights.report(need(p, "file")),
             "insights.outcomes": lambda p: self.insights.outcomes(),
-            **self.setup.handlers(),
+            **self.setup.handlers(), **self.grading.handlers(),
             "files.save_csv": lambda p: save_csv(need(p, "path"), need(p, "text")),
             "reorg.projects": lambda p: self.reorg.projects(),
             "reorg.check": lambda p: self.reorg.can(need(p, "skill_id")),

@@ -2,6 +2,7 @@
 tool servers, connectors and plugins never earned their place. Nothing here reads files."""
 from __future__ import annotations
 
+from .insights import OUTCOMES, WORKED
 from .setup_checks import BAD, GOOD, UNKNOWN, WARN, item
 
 COMPACTIONS = 3
@@ -12,6 +13,7 @@ TOOL_ERRORS = 20
 BLOCKED = 5
 AGENT_SHARE, AGENT_MIN_COST = 0.5, 5.0
 UNUSED_DAYS = 90
+DONE_SHARE = (0.8, 0.6)     # share of graded sessions fully or mostly done: good at or above, then fair
 
 
 def flags(s: dict) -> list[str]:
@@ -56,6 +58,27 @@ def sessions(rows: list[dict], days: int) -> dict:
                 "Open the costliest one and look at its reasons first.", link="/usage",
                 rows=[{k: r.get(k) for k in ("session", "title", "project", "at", "cost", "peak", "compactions",
                                              "tool_errors", "blocked", "outcome", "flags")} for r in shown])
+
+
+def done(rows: list[dict], days: int, grading: dict | None) -> dict:
+    """`rows`: recent sessions with their grade, if any. `grading`: what a press of Grade would do (None: unknown)."""
+    graded = [r for r in rows if r.get("outcome") in OUTCOMES]
+    missed = [r for r in graded if r["outcome"] not in WORKED]
+    share = 1 - len(missed) / len(graded) if graded else None
+    state = UNKNOWN if share is None else GOOD if share >= DONE_SHARE[0] else WARN if share >= DONE_SHARE[1] else BAD
+    value = (f"{len(graded) - len(missed)} of {len(graded)} graded sessions got the job done"
+             f"{f', {len(rows) - len(graded)} not graded' if len(rows) > len(graded) else ''}"
+             if graded else f"None of {len(rows)} sessions in {days} days graded yet")
+    lost = sum(r.get("cost") or 0 for r in missed)
+    result = item("done", "done", "Did the job get done", state, value,
+                  "Grades come free from /insights in Claude Code; sessions it hasn't judged can be graded here, by "
+                  "Claude, when grading is switched on in Settings." + (f" Sessions that fell short cost ${lost:,.2f}."
+                                                                        if missed else ""),
+                  "Open the sessions that fell short: the friction says what got in the way most.",
+                  basis="graded", link="/usage",
+                  rows=[{k: r.get(k) for k in ("session", "title", "at", "cost", "outcome", "friction", "graded_by")}
+                        for r in sorted(missed, key=lambda r: -(r.get("cost") or 0))[:12]])
+    return {**result, "grading": grading}
 
 
 def unused(key: str, title: str, parts: list[dict], why: str, todo: str, link: str) -> dict:

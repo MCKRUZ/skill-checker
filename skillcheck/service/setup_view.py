@@ -42,7 +42,7 @@ class SetupView:
     def view(self, off: list[str]) -> dict:
         """Every item, minus the ones switched off in Settings (listed, so the page can offer them back)."""
         self._inventory: dict | None = None
-        items = [self.start_size(), *self.fixed_costs(), self.slow_hooks(), self.sessions(), *self.unused(),
+        items = [self.start_size(), *self.fixed_costs(), self.slow_hooks(), *self.sessions(), *self.unused(),
                  *self.spend(), *self.sources.get("extra", lambda: [])()]
         return {"groups": [{"id": g, "title": t} for g, t in GROUPS],
                 "items": [i for i in items if i["id"] not in off],
@@ -102,7 +102,7 @@ class SetupView:
         facts = self.facts.per_session(3650)
         costs = self.sources["totals"](list(tokens))
         titles = {r["session"]: r for r in self.store.all("SELECT * FROM token_sessions")}
-        outcomes = self.sources.get("outcomes", lambda: {})()
+        outcomes: dict[str, dict] = self.sources.get("outcomes", lambda: {})()
         rows = []
         for session, t in tokens.items():
             f, title = facts.get(session, {}), titles.get(session, {})
@@ -110,11 +110,16 @@ class SetupView:
                          "cache_share": t["cache_read"] / t["context"] if t["context"] else None,
                          "agent_share": t["agent_tokens"] / t["tokens"] if t["tokens"] else None,
                          "cost": costs.get(session, {}).get("cost"), "project": title.get("project", ""),
-                         "title": title.get("custom") or title.get("ai") or "", "outcome": outcomes.get(session, "")})
+                         "title": title.get("custom") or title.get("ai") or "",
+                         "outcome": outcomes.get(session, {}).get("outcome", ""),
+                         "friction": outcomes.get(session, {}).get("friction", ""),
+                         "graded_by": outcomes.get(session, {}).get("by", "")})
         return rows
 
-    def sessions(self) -> dict:
-        return waste.sessions(self.session_rows(WINDOW_DAYS), WINDOW_DAYS)
+    def sessions(self) -> list[dict]:
+        rows = self.session_rows(WINDOW_DAYS)
+        grading = self.sources.get("grading", lambda: None)()
+        return [waste.sessions(rows, WINDOW_DAYS), waste.done(rows, WINDOW_DAYS, grading)]
 
     # ------------------------------------------------------------------ unused parts
     def unused(self) -> list[dict]:
