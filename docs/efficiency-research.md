@@ -275,9 +275,21 @@ The free pieces, the trigger-word guard and the five labels, need no new tool.
     unclear. Cost $1.20 over 325 calls in 17 minutes ($0.61 with, $0.48 without), labelled "costs more, with no
     clear gain".
     - Claude used the skill on only 5 of the 9 tasks that need it, and stayed out of the 1 task that doesn't.
-    - On the 5 tasks where it used the skill, it met 24 of 25 checks, against 20 of 25 without. Five tasks is too
+    - On the 5 tasks where it used the skill, it met 23 of 25 checks, against 20 of 25 without. Five tasks is too
       few for the chance test, so this is a lead, not a finding.
     - On the 4 tasks where it didn't use the skill, both halves were plain Claude. They differed by up to 3 checks
       on one task (t09), which shows how much a single run per task varies.
     - So the headline score mixes two things: whether Claude reaches for the skill, and whether the skill helps
       once it does. For executive-eye the first looks like the bottleneck, which is the skill's description.
+  * **Second run (2026-12-21), a rewritten description, same 10 tasks, same setup.** The new description (573
+    characters, all 9 old trigger phrases kept) names summaries for a named reader, skim-friendly versions, email
+    threads and must-not-miss lists, and rules out proofreading only. Only the description changed.
+    - Claude used the skill on all 9 tasks that need it (up from 5), and still stayed out of the proofreading task.
+    - Checks met: 44 of 50 with the skill, 45 of 50 without. Unclear again. Cost $1.25 over 330 calls in 18 minutes
+      ($0.66 with, $0.48 without).
+    - So the description now does its job, but the skill's answers score no better than plain Claude's. Plain
+      Claude already meets 90% of these checks, which leaves little room to show a gain: the tasks are too easy
+      to tell the two apart.
+    - Caveat: the description was written after reading these tasks, so 9 of 9 on the same tasks likely flatters
+      it. Unseen tasks would test it fairly.
+    - Noise: between the two runs, plain Claude's half of the same task moved by 1 check on 4 of 10 tasks (t03-t06).
