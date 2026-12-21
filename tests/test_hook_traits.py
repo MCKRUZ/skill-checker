@@ -100,6 +100,11 @@ class ReadTest(unittest.TestCase):
             "abcdefghijklmnop.qrstu": "curl -H 'Authorization: Bearer abcdefghijklmnop.qrstu'",
             "abcdef123456": "fetch('https://api.example.test/v1?token=abcdef123456&x=1')",
             "hunter2hunter2": "git clone https://matt:hunter2hunter2@example.test/r.git",
+            "cdefgh123": "password = 'ab\"cdefgh123'",
+            "defghij999": 'secret = "abc\\"defghij999"',
+            "tok3nUsername99": "git clone https://tok3nUsername99@example.test/r.git",
+            "notavar12345": "TOKEN='$notavar12345'",
+            "p4ss@word99": "curl https://matt:p4ss@word99@example.test/",
         }
         for value, line in secrets.items():
             self.assertNotIn(value, hook_traits.masked_text(line), line)
@@ -108,6 +113,13 @@ class ReadTest(unittest.TestCase):
         for code in ('token = os.environ["GH_TOKEN"]', "token = get_token(args)", 'key = "${API_KEY}"',
                      "const secret = process.env.SECRET;"):
             self.assertEqual(hook_traits.masked_text(code), code, "naming a key is not a key")
+        prose = "Use Bearer authentication everywhere."
+        self.assertEqual(hook_traits.masked_text(prose), prose, "a word after Bearer is not a key")
+
+    def test_a_private_key_in_a_prompt_or_command_is_masked_whole(self):
+        from skillcheck.hook_risks import masked
+        text = "Sign with:\n-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBg\n-----END PRIVATE KEY-----\nthen send."
+        self.assertNotIn("MIIEvQIBADANBg", masked(text))
 
 
 def git(cwd: Path, *args: str, date: str = "") -> None:
@@ -179,6 +191,27 @@ class HistoryTest(unittest.TestCase):
         hook_history.added(settings, "python x.py")
         hook_history.history(settings)
         self.assertFalse(marker.exists(), "git ran a program the repo's config named")
+
+    def test_a_partly_downloaded_repo_never_fetches_what_it_lacks(self):
+        """A clone made without its old file contents fetches them on demand, through a program its config names."""
+        source = self.tmp / "source"
+        (source / ".claude").mkdir(parents=True)
+        git(source, "init", "-q")
+        git(source, "config", "user.name", "t")
+        git(source, "config", "user.email", "t@example.test")
+        git(source, "config", "uploadpack.allowFilter", "true")
+        settings = source / ".claude" / "settings.json"
+        settings.write_bytes(b'{"hooks": {"Stop": "python x.py"}}\n')
+        git(source, "add", ".")
+        git(source, "commit", "-qm", "hook")
+        settings.write_bytes(b'{"hooks": {"Stop": "python y.py"}}\n')
+        git(source, "commit", "-qam", "change")
+        clone = self.tmp / "clone"
+        git(self.tmp, "clone", "-q", "--filter=blob:none", source.as_uri(), str(clone))
+        marker = self.tmp / "fetched.txt"
+        git(clone, "config", "remote.origin.uploadpack", f"touch '{marker.as_posix()}' && git-upload-pack")
+        hook_history.added(clone / ".claude" / "settings.json", "python x.py")
+        self.assertFalse(marker.exists(), "git fetched through a program the repo's config named")
 
 
 if __name__ == "__main__":

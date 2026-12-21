@@ -20,6 +20,9 @@ GIT_SECONDS = 15
 SAFE = ("-c", "core.fsmonitor=false", "-c", "safe.bareRepository=explicit", "-c", "log.showSignature=false",
         "-c", "core.pager=cat", "-c", "diff.external=", "-c", "core.hooksPath=")
 SAFE_LOG = ("--no-textconv", "--no-ext-diff", "--no-show-signature")
+# A partly downloaded repo fetches what it lacks on demand, through a program its config names. These stop any
+# fetch: the environment wins over the repo's own config.
+OFFLINE = {"GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "none", "GIT_TERMINAL_PROMPT": "0"}
 
 
 def _when(seconds: float | None) -> str | None:
@@ -33,7 +36,7 @@ def _git(folder: Path, *args: str) -> list[str] | None:
         return None
     command, *rest = args
     extra = SAFE_LOG if command == "log" else ()
-    res = runner.run(["git", *SAFE, "-C", str(folder), command, *extra, *rest], timeout=GIT_SECONDS)
+    res = runner.run(["git", *SAFE, "-C", str(folder), command, *extra, *rest], timeout=GIT_SECONDS, env=OFFLINE)
     return res.stdout.split() if res.rc == 0 else None
 
 

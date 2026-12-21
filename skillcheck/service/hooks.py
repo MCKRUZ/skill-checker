@@ -149,9 +149,9 @@ class Hooks:
         field = EDITABLE_TYPES.get(str(hook.get("type", "command")))
         if not field:
             raise ApiError("Only command and prompt hooks are edited here.")
-        if hook_risks.has_secret(str(hook.get("command", ""))):
-            raise ApiError("This hook's command holds a key or password, so it isn't edited here. Move the key "
-                           "into an environment variable first.")
+        if hook_risks.has_secret(str(hook.get(field, ""))):
+            raise ApiError(f"This hook's {field} holds a key or password, shown masked, so it isn't edited here. "
+                           "Move the key into an environment variable first.")
         updated = _edited(hook, field, changes)
         new = [{**g, "hooks": [updated if hi == index else h for hi, h in enumerate(g["hooks"])]}
                if gi == group else g for gi, g in enumerate(groups)]
@@ -216,7 +216,9 @@ def _row(h: dict, event: str, matcher: str, place: tuple[int, int], file: Path, 
     else:
         detail = ""
     notes = hook_risks.notes(event, matcher, command, home, project, plugin_root) if command else []
-    secret = any(n["code"] == "secret_in_command" for n in notes)
+    field = EDITABLE_TYPES.get(kind)
+    # The editor starts from the masked text, so a hook whose edited field masking changes is never editable.
+    secret = bool(field) and hook_risks.has_secret(str(h.get(field, "")))
     timeout = h.get("timeout")
     return {
         "id": f"{file}#{event}#{place[0]}#{place[1]}", "event": event, "matcher": matcher, "type": kind,

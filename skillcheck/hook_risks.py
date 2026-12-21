@@ -27,12 +27,16 @@ _BASH_DRIVE = re.compile(r"^/([A-Za-z])/")      # Git Bash's /c/Users/... for C:
 # Values given to a name that says it holds a key (API_KEY=..., "client_secret": "...", password = '...'). A value that
 # only names where a key is kept ($TOKEN, os.environ[...], process.env.X, get_token(...)) is code, not a key.
 _SECRET_NAME = r"\w*(?:api[_-]?key|access[_-]?key|auth[_-]?key|token|secret|password|passwd|pwd|credential)[\w-]*"
-_QUOTED = re.compile(rf"""(\b{_SECRET_NAME}["']?\s*[:=]\s*)(["'])([^"'\n]{{4,}}?)\2""", re.I)
+# Each quote style is matched by its own closing quote, so a value holding the other quote is still masked whole.
+_QUOTED = re.compile(rf"""(\b{_SECRET_NAME}["']?\s*[:=]\s*)(?:"((?:\\.|[^"\\\n])*)"|'([^'\n]*)')""", re.I)
 _BARE = re.compile(rf"""(\b{_SECRET_NAME}\s*[:=]\s*)([^\s"'`,;)\]}}]{{8,}})""", re.I)
-_REFERENCE = re.compile(r"^(?:\$|%|os\.|process\.|env\b|getenv|sys\.|args?\.|self\.|this\.|options?\.|config\.)|\(",
-                        re.I)
-_BEARER = re.compile(r"\b((?:Bearer|Basic|Token)\s+)[A-Za-z0-9._~+/=-]{8,}", re.I)
-_USERINFO = re.compile(r"(\b[a-z][\w+.-]*://[^/\s:@'\"]+:)[^/\s@'\"]+@", re.I)
+# A bare value that is code: a variable, an environment lookup or a call.
+_CODE = re.compile(r"(?:\$|%|(?:os|process|sys|args?|self|this|options?|config)\.|env\b|getenv\b|[A-Za-z_][\w.]*\()",
+                   re.I)
+_DOUBLE_QUOTED_VARIABLE = re.compile(r"\$\{?\w+\}?|%\w+%")     # in single quotes, $X is literal text
+_BEARER = re.compile(r"\b((?:Bearer|Basic|Token)\s+)([A-Za-z0-9._~+/=-]{8,})", re.I)
+_USERINFO = re.compile(r"(\b[a-z][\w+.-]*://)[^/\s'\"]+@", re.I)   # up to the last @ before the host
+PEM = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|\Z)", re.S)
 _QUERY = re.compile(r"([?&][\w-]*(?:key|token|secret|password|sig|signature|auth)[\w-]*=)[^&\s#'\"]+", re.I)
 
 
@@ -51,6 +55,7 @@ def has_secret(command: str) -> bool:
 
 def masked(command: str) -> str:
     """The command with every key or password spotted in it masked."""
+    command = PEM.sub(MASK, command)
     words = _words(command)
     for i in _secret_args(words):
         option = _OPTION.match(words[i])
@@ -60,13 +65,22 @@ def masked(command: str) -> str:
         if len(value) >= 4:
             command = command.replace(value, MASK)
     command = _KNOWN.sub(MASK, command)
-    command = _QUOTED.sub(lambda m: m.group(0) if _REFERENCE.match(m.group(3)) else
-                          f"{m.group(1)}{m.group(2)}{MASK}{m.group(2)}", command)
-    command = _BARE.sub(lambda m: m.group(0) if _REFERENCE.search(m.group(2)) or m.group(2).isdigit()
+    command = _QUOTED.sub(_quoted, command)
+    command = _BARE.sub(lambda m: m.group(0) if _CODE.match(m.group(2)) or m.group(2).isdigit()
                         or m.group(2) == MASK else m.group(1) + MASK, command)
-    command = _BEARER.sub(lambda m: m.group(1) + MASK, command)
+    command = _BEARER.sub(lambda m: m.group(0) if m.group(2).isalpha() and m.group(2).islower()   # a plain word
+                          else m.group(1) + MASK, command)
     command = _USERINFO.sub(lambda m: m.group(1) + MASK + "@", command)
     return _QUERY.sub(lambda m: m.group(1) + MASK, command)
+
+
+def _quoted(m: re.Match) -> str:
+    double, single = m.group(2), m.group(3)
+    value = double if double is not None else single
+    if len(value) < 4 or (double is not None and _DOUBLE_QUOTED_VARIABLE.fullmatch(double)):
+        return m.group(0)
+    quote = '"' if double is not None else "'"
+    return f"{m.group(1)}{quote}{MASK}{quote}"
 
 
 def _expand(word: str, home: Path, project: Path | None, plugin_root: Path | None) -> str:

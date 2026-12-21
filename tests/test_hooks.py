@@ -162,6 +162,19 @@ class HooksTest(unittest.TestCase):
                 self.call[name]({**self.ref(first), **extra})
         self.assertEqual(self.user_hooks(), hooks)
 
+    def test_a_prompt_shown_masked_is_never_offered_for_editing(self):
+        """The editor starts from the masked text, so saving it would write the mask over the real words."""
+        settings = json.loads(self.user.read_text(encoding="utf-8"))
+        secret = "Authorization: Bearer abc123def456ghi"
+        settings["hooks"]["UserPromptSubmit"] = [{"hooks": [{"type": "prompt", "prompt": f"Check deploys. {secret}"}]}]
+        write_json(self.user, settings)
+        found = self.hook("Check deploys")
+        self.assertNotIn("abc123def456ghi", found["detail"])
+        self.assertFalse(found["editable"])
+        with self.assertRaises(ApiError):
+            self.call["hooks.edit"]({**self.ref(found), "changes": {"prompt": found["detail"]}})
+        self.assertIn(secret, json.dumps(self.user_hooks()))
+
     def test_edit_changes_the_command_and_timeout_and_checks_them(self):
         second = self.hook("echo second")
         self.call["hooks.edit"]({**self.ref(second), "changes": {"command": "echo 2nd", "timeout": 30}})

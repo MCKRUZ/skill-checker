@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from .hook_risks import masked
+from .hook_risks import PEM, masked
 from .mcp_risks import MASK
 
 SCAN_BYTES = 256 * 1024
@@ -40,7 +40,6 @@ _PRINTS = re.compile(r"\b(?:print|echo|console\.log|Write-Output|sys\.stdout\.wr
 _REDIRECT = re.compile(r"""(?<![<>=!-])>>?\s*(?!&|/dev/null|\$null|nul\b)["']?[\w$~./\\{}%-]""", re.I)
 _SCRIPT_NAME = re.compile(r"(?<![\w/\\.-])((?:\.{1,2}[/\\])?[\w./\\-]*\w\.(?:py|js|mjs|cjs|ts|sh|bash|ps1|psm1|cmd|"
                           r"bat|rb))\b", re.I)
-_PEM = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|\Z)", re.S)
 
 
 def read(script: Path) -> tuple[str, bool]:
@@ -90,4 +89,4 @@ def hand_offs(text: str, own_name: str) -> list[str]:
 
 def masked_text(text: str) -> str:
     """The text with every key spotted in it masked: a private key block whole, then each line as a command is."""
-    return "\n".join(masked(line) for line in _PEM.sub(MASK, text).split("\n"))
+    return "\n".join(masked(line) for line in PEM.sub(MASK, text).split("\n"))
