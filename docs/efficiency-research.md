@@ -253,3 +253,18 @@ The free pieces, the trigger-word guard and the five labels, need no new tool.
   weaker, or worse on both. Two differences from AWS: the cost is in dollars, not tokens, and a gap skillcheck's chance
   test calls unclear counts as no change. The relay now keeps the cost of each half; the judge's calls count in
   neither. Runs from before this change have no label.
+* **`claude plugin eval` as a second scorer** (`skillcheck/plugin_eval.py`), on the Test tab as "Test with Claude
+  Code". The skill is wrapped as a one-skill plugin, `skillcheck-<name>`, with one eval case per test task and one
+  judged check (`type: llm`) per line of the task's checklist, plus a `tool: Skill` grader that says whether Claude
+  used the skill. The run uses `--ablation with-without`, `--no-publish`, `-j 1`, `--runs 1`, `--threshold 0`,
+  `--disallow-tools Agent`, Sonnet 5.5 for the tasks and Haiku 5.5 as the judge. `--max-cost-usd` is set to 80% of
+  the box limit, and the relay holds the hard limit. A free rehearsal in practice mode runs first; the paid run starts
+  only when every scripted mark came through.
+  * The results file's shape was read from a free local run through the practice relay (2.1.329), because the docs
+    don't name every field. The relay tells the halves apart by the `plugin:skill` line that appears in the system
+    prompt only when the plugin is loaded, and the judge by its model.
+  * The score follows waza's rules: checks counted per task, the same chance test, the same 85%-graded floor, and the
+    same five labels. A broken run (`error` set) leaves its checks unmarked.
+  * Two-arm runs leave `tool: Skill` graders out of the score (`scored: false`), so whether Claude used the skill is
+    shown as a note, never mixed into the score.
+  * **Not yet run for real.** `claude plugin eval` needs git 2.31 or newer, and the box image has no git.
