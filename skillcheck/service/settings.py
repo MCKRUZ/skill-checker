@@ -25,11 +25,16 @@ DEFAULTS: dict[str, Any] = {
     "maker_budget_usd": 1.0,      # spending cap per maker run (claude --max-budget-usd)
     "box_limit_usd": 2.0,         # spending cap per waza or SkillOpt run
     "github_names": [],           # your GitHub accounts, for "made by you"; empty = git's user.name
+    "setup_off": [],              # Your setup page items not to show
+    "grading": False,             # grade past sessions with Claude when asked (sends a short summary to Anthropic)
+    "grading_limit_usd": 1.0,     # spending cap per grading run
+    "five_hour_budget_usd": 0.0,  # a spend budget for each 5-hour window, at API prices; 0 = none
 }
 
-BOOLS = {"llm", "live", "upload", "second_look_auto", "auto_improve", "auto_install"}
+BOOLS = {"llm", "live", "upload", "second_look_auto", "auto_improve", "auto_install", "grading"}
 INTS = {"workers": (1, 16), "timeout": (30, 3600), "max_improve_attempts": (0, 5), "maker_timeout": (60, 7200)}
-FLOATS = {"maker_budget_usd": (0.05, 25.0), "box_limit_usd": (0.5, 25.0)}
+FLOATS = {"maker_budget_usd": (0.05, 25.0), "box_limit_usd": (0.5, 25.0), "grading_limit_usd": (0.25, 25.0),
+          "five_hour_budget_usd": (0.0, 10_000.0)}
 
 
 class Settings:
@@ -70,6 +75,10 @@ class Settings:
             if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
                 raise ApiError("skip must be a list of tool ids")
             return value
+        if key == "setup_off":
+            if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+                raise ApiError("setup_off must be a list of item ids")
+            return sorted({v for v in value if v})[:50]
         if key == "github_names":
             if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
                 raise ApiError("github_names must be a list of GitHub account names")

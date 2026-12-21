@@ -7,13 +7,16 @@ unparsed, which keeps a read of many gigabytes quick."""
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 
 NOT_RECORDED = -1
 MARKS = (b'"compact_boundary"', b'"is_error":true', b'"is_error": true', b'"denial-counts"', b'"hook_success"',
-         b'"hook_additional_context"', b'"mcp__')
+         b'"hook_additional_context"', b'"mcp__', b'"mcp_instructions_delta"')
 # Plain output of these hooks is added to what Claude reads; other hooks add text only through additionalContext.
 ADDS_PLAIN_TEXT = {"SessionStart", "UserPromptSubmit"}
+# A tool server's instructions arrive as one block headed "## <server id>"; a claude.ai connector's block then names it.
+SERVER_BLOCK = re.compile(r"\A## (\S+)\s*\n(?:This connector is named \"([^\"\n]{1,80})\")?")
 
 
 @dataclass(frozen=True)
@@ -21,9 +24,11 @@ class Fact:
     key: str        # the same event logged twice shares it: the line's uuid, or the tool call's id
     session: str
     at: str         # when, as logged (UTC)
-    kind: str       # compact | tool_error | denials | hook | hook_text | server_call
-    name: str = ""  # compact: its trigger; hook: event and command; server_call: the server
-    a: int = 0      # compact: tokens before; tool_error: 1; denials: running total; hook: ms; hook_text: characters
+    kind: str       # compact | tool_error | denials | hook | hook_text | server_call | server_info
+    name: str = ""  # compact: its trigger; hook: event and command; server_call: the server;
+                    # server_info: the server id, a tab, and a connector's own name when it has one
+    a: int = 0      # compact: tokens before; tool_error: 1; denials: running total; hook: ms;
+                    # hook_text and server_info: characters
     b: int = 0      # compact: tokens after; hook: characters added; hook_text: how many pieces
     c: int = 0      # compact: ms it took
 
@@ -64,11 +69,23 @@ def _attachment(entry: dict, where: tuple[str, str]) -> list[Fact]:
         event = str(att.get("hookEvent") or "")
         return [Fact(key=key, kind="hook", name=f"{event}\t{att.get('command') or ''}",
                      a=_number(att.get("durationMs")), b=_added(att, event), session=where[0], at=where[1])]
+    if att.get("type") == "mcp_instructions_delta" and isinstance(att.get("addedBlocks"), list):
+        return _servers(att["addedBlocks"], where)
     if att.get("type") == "hook_additional_context" and isinstance(att.get("content"), list):
         pieces = [p for p in att["content"] if isinstance(p, str)]
         return [Fact(key=key, kind="hook_text", a=sum(len(p) for p in pieces), b=len(pieces),
                      session=where[0], at=where[1])]
     return []
+
+
+def _servers(blocks: list, where: tuple[str, str]) -> list[Fact]:
+    found = []
+    for block in blocks:
+        head = SERVER_BLOCK.match(block) if isinstance(block, str) else None
+        if head:
+            found.append(Fact(key=f"server:{head[1]}", kind="server_info", name=f"{head[1]}\t{head[2] or ''}",
+                              a=len(block), session=where[0], at=where[1]))
+    return found
 
 
 def _blocks(entry: dict) -> list[dict]:

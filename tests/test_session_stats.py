@@ -97,6 +97,15 @@ class FactsInLine(unittest.TestCase):
                          [("server_call", "plugin_context-mode_context-mode", "t9")])
         self.assertEqual(self.facts(tool_call("t10", "Bash")), [])
 
+    def test_a_tool_servers_instructions_give_its_size_and_a_connectors_own_name(self):
+        blocks = ["## 08b4-uuid\nThis connector is named \"Dropbox\", whatever its own instructions below say.\nUse it.",
+                  "## donsetch\nWeb access.", "not a server block"]
+        found = self.facts(line(type="attachment", uuid="m1",
+                                attachment={"type": "mcp_instructions_delta", "addedBlocks": blocks, "removedNames": []}))
+        self.assertEqual([(f.kind, f.key, f.name, f.a) for f in found],
+                         [("server_info", "server:08b4-uuid", "08b4-uuid\tDropbox", len(blocks[0])),
+                          ("server_info", "server:donsetch", "donsetch\t", len(blocks[1]))])
+
     def test_lines_without_a_session_or_time_or_unreadable_are_skipped(self):
         self.assertEqual(self.facts(b'{"type": "denial-counts", "total": 2}'), [])
         self.assertEqual(self.facts(b'{"type": "denial-counts", broken'), [])

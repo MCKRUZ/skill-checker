@@ -103,13 +103,21 @@ def write_path(path: Path, keys: Sequence[str], value, expect, backup_dir: Path,
 
 
 Membership = tuple[Sequence[str], str, bool, bool]   # (list's key path, name, put in?, was it in?)
+# Lists whose entries are objects rather than names: the entry a name stands for.
+OBJECT_LISTS = {("deniedMcpServers",): "serverName"}
+
+
+def list_entry(keys: Sequence[str], name: str) -> object:
+    field = OBJECT_LISTS.get(tuple(keys))
+    return {field: name} if field else name
 
 
 def set_members(path: Path, edits: Sequence[Membership], backup_dir: Path) -> None:
     """Put names into lists, or take them out, in one write of the file, leaving the lists' other names alone
-    (Claude Code may have changed those meanwhile). Each edit says whether the caller saw the name in its list;
+    (Claude Code may have changed those meanwhile). In an OBJECT_LISTS list a name stands for its object entry.
+    Each edit says whether the caller saw the name in its list;
     if any is no longer so, someone changed it meanwhile and nothing at all is written."""
-    edits = [(tuple(keys), item, member, expect) for keys, item, member, expect in edits]
+    edits = [(tuple(keys), list_entry(keys, item), member, expect) for keys, item, member, expect in edits]
 
     def change(data: dict) -> dict:
         for keys, item, member, expect in edits:
