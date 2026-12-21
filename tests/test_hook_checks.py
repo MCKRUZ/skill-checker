@@ -4,6 +4,8 @@ they hold."""
 from __future__ import annotations
 
 import sys
+import time
+import unittest.mock
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -65,6 +67,31 @@ class HookChecksTest(unittest.TestCase):
         for line in ('$p = "$env:USERPROFILE\\.claude\\$name"', 'ls ~/.claude/skills/*/SKILL.md',
                      'p="$HOME/.claude/${DIR}/x"', 'p = Path.home() / ".claude" / name'):
             self.assertEqual(self.found(line + "\n"), [], line)
+
+    def test_a_path_that_leaves_its_folder_is_never_touched(self):
+        """A network path would make Windows offer the user's sign-in to that machine just to check it exists."""
+        touched: list[str] = []
+        real_exists = Path.exists
+
+        def watch(p: Path, *a, **k) -> bool:
+            touched.append(str(p))
+            return real_exists(p, *a, **k)
+
+        lines = ['p = Path.home() / "//evil-host/share" / "x"', 'p = Path.home() / "C:/Windows" / "x"',
+                 "p = path.join(os.homedir(), '\\\\\\\\evil-host\\\\share', 'x')", 'p="$HOME/../../evil"',
+                 'p = Path.home() / ".." / "other"']
+        with unittest.mock.patch.object(Path, "exists", watch):
+            for line in lines:
+                self.assertEqual(self.found(line + "\n"), [], line)
+        self.assertFalse([t for t in touched if "evil" in t or "Windows" in t or "other" in t], touched)
+
+    def test_a_long_crafted_line_is_read_quickly(self):
+        lines = ["x = os.homedir(), " + "'a', " * 5000 + "!", "p = Path.home()" + ' / "a"' * 5000 + " / x",
+                 "$HOME" + "/a" * 20000 + "$"]
+        for line in lines:
+            started = time.perf_counter()
+            self.found(line + "\n")
+            self.assertLess(time.perf_counter() - started, 1.0, line[:40])
 
     def test_paths_in_comments_are_not_judged(self):
         self.assertEqual(self.found("# old notes lived in ~/.claude/gone\n// see ~/.claude/gone2\n"), [])

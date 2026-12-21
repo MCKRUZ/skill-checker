@@ -22,9 +22,12 @@ _ROOT = "|".join(rf"\$\{{{n}\}}|\${n}\b|\$env:{n}|%{n}%" for n in _ROOTS)
 _PIECE = r"[\w.@+-]+"
 # A start, then separator-led pieces. What follows decides: a variable, wildcard or brace means it is built at run time.
 _WRITTEN = re.compile(rf"(?<![\w$%~])({_HOME}|{_ROOT})((?:[/\\]{_PIECE})+)[/\\]?(?![\w$%*{{(/\\])", re.I)
-_PATH_HOME = re.compile(r"""Path\.home\(\)((?:\s*/\s*(["'])[^"'\n]+\2)+)(?!\s*/)""")
-_HOMEDIR = re.compile(r"""homedir\(\)\s*,((?:\s*(["'])[^"'\n]+\2\s*,?)+)\s*\)""")
-_QUOTED = re.compile(r"""(["'])([^"'\n]+)\1""")
+_PATH_HOME = re.compile(r"Path\.home\(\)")
+_HOMEDIR = re.compile(r"homedir\(\)\s*,")
+_JOINED = re.compile(r"""\s*/\s*(["'])([^"'\n]+)\1""")         # one ` / "piece"` after Path.home()
+_ARG = re.compile(r"""\s*(["'])([^"'\n]+)\1\s*(,|\))""")      # one `'piece',` or `'piece')` after homedir(),
+_SAFE_PART = re.compile(r"[\w.@+ -]+")
+MAX_LINE = 2000
 _ANCHORED = re.compile(r"^(?:PSScriptRoot|SCRIPT_DIR)[/\\](.+)$", re.I)
 
 
@@ -32,7 +35,7 @@ def findings(text: str, script: Path | None, home: Path, project: Path | None, p
              known: tool_names.KnownTools | None, everywhere: bool) -> list[dict]:
     """[{code, text}] in the order they were found. `known` is None until the session logs have been read whole:
     from part of them a tool used this week can look gone, so tools aren't judged until then."""
-    lines = "\n".join(line for line in _code_lines(text))
+    lines = "\n".join(line for line in _code_lines(text) if len(line) <= MAX_LINE)
     out = _paths(lines, home, project, plugin_root)
     if known is not None:
         out += _tools(lines, known, everywhere)
@@ -56,16 +59,29 @@ def _written(lines: str, home: Path, project: Path | None, plugin_root: Path | N
         if base is not None:
             yield base, [p for p in re.split(r"[/\\]", m.group(2)) if p]
     for m in _PATH_HOME.finditer(lines):
-        yield home, [q[1] for q in _QUOTED.findall(m.group(1))]
+        parts, at = [], m.end()
+        while (piece := _JOINED.match(lines, at)) is not None:      # one piece at a time: linear in the line
+            parts.append(piece.group(2))
+            at = piece.end()
+        if parts and not re.match(r"\s*/", lines[at:at + 40]):     # a variable joined on: built at run time
+            yield home, parts
     for m in _HOMEDIR.finditer(lines):
-        yield home, [q[1] for q in _QUOTED.findall(m.group(1))]
+        parts, at, closed = [], m.end(), False
+        while not closed and (arg := _ARG.match(lines, at)) is not None:
+            parts.append(arg.group(2))
+            at, closed = arg.end(), arg.group(3) == ")"
+        if closed:
+            yield home, parts
 
 
 def _paths(lines: str, home: Path, project: Path | None, plugin_root: Path | None) -> list[dict]:
     out, seen = [], set()
     for base, parts in _written(lines, home, project, plugin_root):
-        if not parts:
-            continue
+        if any(part[:1] in "/\\" or ":" in part for part in parts):
+            continue        # in a join, a piece that starts at a root or a drive replaces everything before it
+        parts = [s for part in parts for s in re.split(r"[/\\]", part) if s and s != "."]
+        if not parts or not all(_SAFE_PART.fullmatch(s) and s != ".." for s in parts) or _network(base):
+            continue        # a drive, a network share or a step up would leave the folder it starts from
         path = base.joinpath(*parts)
         folder = path.parent if Path(parts[-1]).suffix else path      # a file may be made later: judge its folder
         if folder in seen or folder == home or len(out) == MAX_PATHS:
@@ -77,6 +93,11 @@ def _paths(lines: str, home: Path, project: Path | None, plugin_root: Path | Non
         elif folder.is_dir() and not any(folder.iterdir()):
             out.append({"code": "empty_folder", "text": f"It names the folder {shown}, which is empty."})
     return out
+
+
+def _network(path: Path) -> bool:
+    """A UNC path: Windows would offer the user's sign-in to that machine just to look."""
+    return str(path).startswith(("\\\\", "//"))
 
 
 def _shown(path: Path, home: Path) -> str:
@@ -100,7 +121,9 @@ def _hand_offs(lines: str, script: Path) -> list[dict]:
     out = []
     for name in hook_traits.hand_offs(lines, script.name):
         m = _ANCHORED.match(name)
-        if m and not (script.parent / m.group(1).replace("\\", "/")).resolve().exists():
+        if m is None or _network(script.parent) or ":" in m.group(1) or m.group(1)[:1] in "/\\":
+            continue
+        if not (script.parent / m.group(1).replace("\\", "/")).resolve().exists():
             shown = re.split(r"[/\\]", m.group(1))[-1]
             out.append({"code": "missing_hand_off", "text": f"It hands work to {shown}, which isn't there."})
     return out
