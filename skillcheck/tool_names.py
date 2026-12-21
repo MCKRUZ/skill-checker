@@ -16,6 +16,7 @@ from datetime import datetime, timedelta
 from typing import Iterable, Mapping
 
 RECENT_DAYS = 14
+MAX_PROBLEMS = 50      # per skill: past this the skill needs a rewrite, not a longer list
 MIN_NAME = 6                # characters a bare name needs, once squeezed, before it is judged at all
 FULL_RE = re.compile(r"mcp__([A-Za-z0-9_.-]+?)__([A-Za-z0-9_*-]*)")
 TICKED_RE = re.compile(r"`([A-Za-z][A-Za-z0-9_-]{2,79})`")
@@ -112,9 +113,10 @@ class _Judge:
         k, s = self.k, squeeze(server)
         if written in k.recent or s in k.recent_servers:
             return self._projects(written, {s})
-        moved = sorted(n for n in k.recent if squeeze(_parts(n)[1]) == squeeze(tool)) if tool not in ("", "*") else []
-        if (written in k.older or s in k.older_servers) and moved:
-            return "tool-renamed", f"`{written}` is now `{moved[0]}`: its tool server was renamed."
+        moved = self._moved(s, tool)
+        if moved:
+            return "tool-renamed", (f"`{written}` is now `{moved}`: every tool its server had is now on one other "
+                                    "server, so the server was renamed.")
         if written in k.older or s in k.older_servers:
             last = k.older.get(written) or k.older_servers.get(s, "")
             return "tool-gone", _gone(written, "a tool", last)
@@ -122,6 +124,20 @@ class _Judge:
             return self._projects(written, {s})
         return ("tool-no-server", f"`{written}` comes from the {server} tool server, which isn't set up on this "
                                   "computer and never appeared in your sessions.")
+
+    def _moved(self, server: str, tool: str) -> str | None:
+        """The tool's new full name when every tool its old server had now sits on one other server: the server was
+        renamed, as claude.ai connectors are. One shared tool name proves nothing, so it takes two."""
+        had = {squeeze(_parts(n)[1]) for n in self.k.older if squeeze(_parts(n)[0]) == server}
+        if len(had) < 2 or squeeze(tool) not in had:
+            return None
+        now: dict[str, dict[str, str]] = {}
+        for n in self.k.recent:
+            srv, t = _parts(n)
+            if srv:
+                now.setdefault(srv, {})[squeeze(t)] = n
+        hits = [tools[squeeze(tool)] for tools in now.values() if had <= tools.keys()]
+        return hits[0] if len(hits) == 1 else None
 
     def bare(self, written: str) -> tuple[str, str] | None:
         k, n = self.k, squeeze(written)
@@ -188,12 +204,15 @@ def problems(files: Mapping[str, str], known: KnownTools, everywhere: bool) -> l
             if said:
                 title, todo = TEXT[said[0]]
                 out.append(Problem(said[0], written, title, said[1], todo, file, _line(text, written)))
+                if len(out) == MAX_PROBLEMS:
+                    return out
     skill_md = files.get("SKILL.md", "")
     for name in known.retired:
         m = re.search(rf"(?<![A-Za-z0-9]){re.escape(name)}(?![A-Za-z0-9])", skill_md, re.I)
         if m:
             title, todo = TEXT["retired-name"]
             out.append(Problem("retired-name", name, title,
-                               f"The instructions mention {m[0]}, which you listed as retired in skillcheck's Settings.",
+                               f"The instructions mention {m[0]}, which you listed as retired in skillcheck's "
+                               "Settings.",
                                todo, "SKILL.md", skill_md.count("\n", 0, m.start()) + 1))
     return out

@@ -13,7 +13,7 @@ from skillcheck.adapters.tools import BuiltinTools
 from skillcheck.models import SkillResult
 from skillcheck.scoring import score
 from skillcheck.targets import load_skill
-from skillcheck.tool_names import KnownTools, ServerDef, problems
+from skillcheck.tool_names import MAX_PROBLEMS, KnownTools, ServerDef, problems
 
 FIXTURES = Path(__file__).parent / "fixtures"
 NOW = datetime(2026, 12, 21, 12, tzinfo=timezone.utc)
@@ -31,7 +31,9 @@ SEEN = {
     "mcp__context7__query-docs": RECENT,
     "mcp__sequential-thinking__sequentialthinking": OLD,
     "mcp__claude_ai_Gmail__search_threads": OLD,
+    "mcp__claude_ai_Gmail__get_thread": OLD,
     f"mcp__{GMAIL_NOW}__search_threads": RECENT,
+    f"mcp__{GMAIL_NOW}__get_thread": RECENT,
     "mcp__gitnexus__query": OLD,
     "TodoWrite": OLD,
     "CronCreate": RECENT,
@@ -92,6 +94,20 @@ class Names(unittest.TestCase):
         found = problems({"SKILL.md": "Use mcp__claude_ai_Gmail__search_threads."}, known(), everywhere=True)
         self.assertEqual([("tool-renamed", "mcp__claude_ai_Gmail__search_threads")], rules(found))
         self.assertIn(f"mcp__{GMAIL_NOW}__search_threads", found[0].message)
+
+    def test_a_gone_tool_that_shares_only_its_name_with_another_server_is_gone_not_renamed(self):
+        seen = {**SEEN, "mcp__oldsearch__search": OLD, "mcp__oldsearch__fetch_page": OLD,
+                "mcp__webtools__search": RECENT, "mcp__docs__fetch_page": RECENT,
+                "mcp__lonely__lookup": OLD, "mcp__other__lookup": RECENT}
+        found = self.check("Use `mcp__oldsearch__search`, then `mcp__lonely__lookup`.", seen=seen)
+        self.assertEqual([("tool-gone", "mcp__lonely__lookup"), ("tool-gone", "mcp__oldsearch__search")], found,
+                         "its tools split across two servers, or one shared name, is no proof of a rename")
+
+    def test_a_skill_full_of_names_is_judged_only_up_to_a_limit(self):
+        text = "\n".join(f"Use `mcp__gone{i}__tool`." for i in range(5000))
+        found = problems({"SKILL.md": text}, known(), everywhere=True)
+        self.assertEqual(len(found), MAX_PROBLEMS)
+        self.assertEqual(found[-1].line, MAX_PROBLEMS)
 
     def test_a_server_never_seen_and_not_set_up_here_is_reported(self):
         self.assertEqual([("tool-no-server", "mcp__ElevenLabs__text_to_sound_effects")],

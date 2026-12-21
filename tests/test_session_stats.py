@@ -10,6 +10,7 @@ from pathlib import Path
 
 from skillcheck import session_stats
 from skillcheck.runner import remove_tree
+from skillcheck.service.protocol import ApiError
 from skillcheck.service.session_facts import SessionFacts
 from skillcheck.service.store import Store
 from skillcheck.session_stats import NOT_RECORDED, Fact
@@ -179,6 +180,11 @@ class FakeJob:
         return False
 
 
+class StoppedJob(FakeJob):
+    def cancelled(self) -> bool:
+        return True
+
+
 class StoredFacts(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp(prefix="skillcheck-facts-"))
@@ -240,12 +246,31 @@ class StoredFacts(unittest.TestCase):
         self.assertEqual(self.facts.per_session(30)["s1"]["server_calls"], 1, "a sighting is not a call")
 
     def test_a_new_reader_reads_every_log_again_once(self):
-        self.write(recent(tool_result("t1", True)))
+        self.write(recent(tool_result("t1", True)), recent(compact("c1")),
+                   recent(tool_call("t2", "mcp__donsetch__web_fetch")))
         self.facts.scan(FakeJob())
         self.store.set_setting("facts.reader", "0")
         self.assertEqual(self.facts.scan(FakeJob())["read"], 1, "logs read the old way are read again")
         self.assertEqual(self.facts.scan(FakeJob())["read"], 0, "and only once")
-        self.assertEqual(self.facts.per_session(30)["s1"]["tool_errors"], 1, "nothing counted twice")
+        got = self.facts.per_session(30)["s1"]
+        self.assertEqual((got["tool_errors"], got["compactions"], got["server_calls"]), (1, 1, 1),
+                         "nothing counted twice")
+        self.assertEqual(self.facts.servers()["donsetch"]["calls"], 1)
+
+    def test_the_logs_count_as_read_only_once_a_whole_read_has_finished(self):
+        self.write(recent(tool_call("t1", "mcp__donsetch__web_fetch")))
+        self.assertFalse(self.facts.caught_up(), "nothing read yet")
+        with self.assertRaises(ApiError):
+            self.facts.scan(StoppedJob())
+        self.assertFalse(self.facts.caught_up(), "a stopped read is not a whole read")
+        self.facts.scan(FakeJob())
+        self.assertTrue(self.facts.caught_up())
+        self.store.set_setting("facts.reader", "0")
+        with self.assertRaises(ApiError):
+            self.facts.scan(StoppedJob())
+        self.assertFalse(self.facts.caught_up(), "a new reader starts over, so a half-done re-read is not caught up")
+        self.facts.scan(FakeJob())
+        self.assertTrue(self.facts.caught_up())
 
     def test_old_sessions_fall_out_of_the_window_but_servers_keep_their_last_use(self):
         self.write(recent(tool_call("t1", "mcp__donsetch__web_fetch"), days=100),

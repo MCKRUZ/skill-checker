@@ -15,8 +15,8 @@ from .setup_checks import GOOD, UNKNOWN, WARN, item
 
 
 def known_tools(facts: SessionFacts, user_home: Path, settings: Settings) -> KnownTools | None:
-    """None until the logs have been read: with nothing seen, every tool would look gone."""
-    seen = facts.tools_seen()
+    """None until a whole read of the logs has finished: from part of them, a tool used this week can look gone."""
+    seen = facts.tools_seen() if facts.caught_up() else {}
     if not seen:
         return None
     defs = [ServerDef(s.name, claude_code.project_label(s.project) if s.project else "")
@@ -31,7 +31,8 @@ def setup_item(known: KnownTools | None, skills: list[dict]) -> dict:
     why = (f"A skill that tells Claude to use a tool it doesn't have sends Claude looking for it, then working "
            f"around it. 'Don't have' means no session in the last {RECENT_DAYS} days had it.")
     if known is None:
-        return item("missing_tools", "skills", title, UNKNOWN, "Not read yet", why, link="/skills")
+        return item("missing_tools", "skills", title, UNKNOWN, "Your session logs aren't fully read yet", why,
+                    link="/skills")
     rows = []
     for s in skills:
         if s.get("via") == "claude_ai" or not s.get("path"):

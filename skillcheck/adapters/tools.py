@@ -19,7 +19,8 @@ class BuiltinTools(Adapter):
 
     def available(self, ctx: Context) -> tuple[bool, str]:
         if ctx.known_tools is None:
-            return False, "Needs the tool lists in your session logs, which only the app reads"
+            return False, ("Needs a whole read of the tool lists in your session logs, which the app does in the "
+                           "background")
         if ctx.origin.get("via") == "claude_ai":
             return False, "Synced from claude.ai: written for many setups, and not yours to change"
         return super().available(ctx)

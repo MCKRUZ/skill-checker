@@ -14,6 +14,7 @@ from .store import Store
 from .token_usage import _since
 from .usage import PROGRESS_EVERY, background_priority
 
+READ_ALL = "facts.read_all"   # the reader version of the last whole read
 _KEEP = ("INSERT INTO log_facts (key, session, at, kind, name, a, b, c) VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
          "ON CONFLICT(key) DO UPDATE SET a = max(a, excluded.a), at = max(at, excluded.at)")
 _RECORDED = f"CASE WHEN {{0}} = {NOT_RECORDED} THEN NULL ELSE {{0}} END"
@@ -64,6 +65,7 @@ class SessionFacts:
             read += 1
             if self.pause:
                 time.sleep(self.pause)
+        self.store.set_setting(READ_ALL, str(session_stats.READER))
         return {"read": read, "facts": facts}
 
     def _new_reader(self) -> None:
@@ -73,6 +75,7 @@ class SessionFacts:
             return
         with self.store.transaction() as db:
             db.execute("DELETE FROM fact_files")
+            db.execute("DELETE FROM settings WHERE key = ?", (READ_ALL,))
             db.execute("INSERT INTO settings (key, value_json) VALUES ('facts.reader', ?) "
                        "ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json",
                        (json.dumps(str(session_stats.READER)),))
@@ -130,6 +133,11 @@ class SessionFacts:
         rows = self.store.all("SELECT name, COUNT(*) AS calls, MAX(at) AS last_at FROM log_facts "
                               "WHERE kind = 'server_call' GROUP BY name")
         return {r["name"]: {"calls": r["calls"], "last_at": r["last_at"]} for r in rows}
+
+    def caught_up(self) -> bool:
+        """Whether a whole read has finished since the reader last changed. Until then the facts hold only the logs
+        read so far, and a tool used this week can look gone."""
+        return self.store.get_setting(READ_ALL) == str(session_stats.READER)
 
     def tools_seen(self) -> dict[str, str]:
         """Each tool a session was given or called, by full name, and when it was last seen (UTC, as logged)."""

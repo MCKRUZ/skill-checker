@@ -188,6 +188,20 @@ class SetupPage(unittest.TestCase):
         self.assertEqual(item["state"], "warn")
         self.assertEqual([(r["name"], r["tools"]) for r in item["rows"]], [("old-helper", ["mcp__gitnexus__query"])])
 
+    def test_no_tool_is_called_gone_while_the_logs_are_still_being_read_again(self):
+        self.sighting(60, "old", ["mcp__gitnexus__query"])
+        self.own_skill("old-helper", "Call `mcp__gitnexus__query` first.")
+        self.service.store.set_setting("facts.reader", "0")
+
+        class Stopped(FakeJob):
+            def cancelled(self) -> bool:
+                return True
+
+        with self.assertRaises(ApiError):
+            self.service.facts.scan(Stopped())
+        item = self.items()["missing_tools"]
+        self.assertEqual((item["state"], item.get("rows") or []), ("unknown", []))
+
     def test_names_you_retire_in_settings_are_looked_for(self):
         self.own_skill("gateway-helper", "Use the Bifrost tools.")
         self.assertEqual(self.items()["missing_tools"]["rows"], [])

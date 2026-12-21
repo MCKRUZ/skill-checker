@@ -73,6 +73,14 @@ class InventoryTest(unittest.TestCase):
     def state(self, name: str, scope: str, project: Path) -> str | None:
         return self.inv.state(self.server(name, scope), project)
 
+    def test_a_server_list_that_is_not_a_list_of_servers_is_left_out_not_fatal(self) -> None:
+        home, repo = self.tmp / "broken-home", self.tmp / "broken-repo"
+        repo.mkdir()
+        write_json(home / ".claude.json", {"mcpServers": ["userA"], "projects": {
+            repo.as_posix(): {"hasTrustDialogAccepted": True, "mcpServers": "localC"}}})
+        write_json(repo / ".mcp.json", {"mcpServers": [{"name": "projA"}]})
+        self.assertEqual([s.name for s in m.inventory(home).servers], [])
+
     def test_every_scope_is_found_and_named_as_claude_code_names_it(self) -> None:
         names = {(s.scope, s.name) for s in self.inv.servers}
         self.assertIn(("user", "userA"), names)

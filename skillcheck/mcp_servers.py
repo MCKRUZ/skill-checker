@@ -168,14 +168,19 @@ def _entries(data: dict) -> tuple[dict[str, dict], dict[str, str]]:
     return merged, raw
 
 
+def _listed(config: object) -> dict:
+    """A config's mcpServers, or nothing when the file holds something other than a table of servers."""
+    servers = config.get("mcpServers") if isinstance(config, dict) else None
+    return servers if isinstance(servers, dict) else {}
+
+
 def _defined(home: Path, data: dict, projects: list[Path], entries: dict[str, dict]) -> list[Server]:
     config = home / ".claude.json"
-    out = [Server(n, "user", _frozen(s), config) for n, s in (data.get("mcpServers") or {}).items()
-           if isinstance(s, dict)]
+    out = [Server(n, "user", _frozen(s), config) for n, s in _listed(data).items() if isinstance(s, dict)]
     for p in projects:
-        local = entries.get(project_key(p), {}).get("mcpServers") or {}
+        local = _listed(entries.get(project_key(p), {}))
         out += [Server(n, "local", _frozen(s), config, p) for n, s in local.items() if isinstance(s, dict)]
-        shared = _read_json(p / ".mcp.json").get("mcpServers") or {}
+        shared = _listed(_read_json(p / ".mcp.json"))
         out += [Server(n, "project", _frozen(s), p / ".mcp.json", p) for n, s in shared.items() if isinstance(s, dict)]
     return out
 
