@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from . import hook_risks
 
 NOT_RECORDED = -1
-READER = 3          # raise it when the reader learns a new fact, so every log is read again once
+READER = 4          # raise it when the reader learns a new fact, so every log is read again once
 MARKS = (b'"compact_boundary"', b'"is_error":true', b'"is_error": true', b'"denial-counts"', b'"hook_success"',
          b'"hook_additional_context"', b'"mcp__', b'"mcp_instructions_delta"', b'"deferred_tools_delta"',
          b'"stop_hook_summary"', b'"type":"tool_use"', b'"type": "tool_use"')
@@ -149,7 +149,7 @@ def _calls(entry: dict, where: tuple[str, str], cwd: str) -> list[Fact]:
         name = c.get("name")
         if c.get("type") != "tool_use" or not c.get("id") or not isinstance(name, str) or not name:
             continue
-        # Keyed apart from the call's id, which a failed call's tool_error and a server_call already use.
+        # Keyed apart from the call's bare id, which its server_call uses.
         found.append(Fact(key=f"call:{c['id']}", kind="tool_call", name=f"{name}\t{cwd}", session=where[0],
                           at=where[1]))
         if name.startswith("mcp__"):
@@ -174,7 +174,8 @@ def _stop(entry: dict, where: tuple[str, str], cwd: str) -> list[Fact]:
 
 
 def _errors(entry: dict, where: tuple[str, str]) -> list[Fact]:
-    return [Fact(key=str(c["tool_use_id"]), kind="tool_error", a=1, session=where[0], at=where[1])
+    # Keyed apart from the call's bare id, which a server_call of the same call uses.
+    return [Fact(key=f"error:{c['tool_use_id']}", kind="tool_error", a=1, session=where[0], at=where[1])
             for c in _blocks(entry)
             if c.get("type") == "tool_result" and c.get("is_error") is True and c.get("tool_use_id")]
 

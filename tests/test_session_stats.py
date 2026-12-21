@@ -91,7 +91,7 @@ class FactsInLine(unittest.TestCase):
     def test_only_failed_tool_calls_count_and_their_output_is_not_kept(self):
         self.assertEqual(self.facts(tool_result("t1", error=False)), [])
         [f] = self.facts(tool_result("t2", error=True))
-        self.assertEqual((f.kind, f.key, f.a), ("tool_error", "t2", 1))
+        self.assertEqual((f.kind, f.key, f.a), ("tool_error", "error:t2", 1))
         self.assertNotIn("secret", repr(f))
 
     def test_blocked_calls_keep_the_running_total(self):
@@ -257,6 +257,26 @@ class StoredFacts(unittest.TestCase):
         self.assertEqual((got["tool_errors"], got["compactions"], got["server_calls"]), (1, 1, 1),
                          "nothing counted twice")
         self.assertEqual(self.facts.servers()["donsetch"]["calls"], 1)
+
+    def test_a_failed_tool_server_call_counts_as_both_a_call_and_a_failure(self):
+        self.write(recent(tool_call("t1", "mcp__donsetch__web_fetch")), recent(tool_result("t1", True)),
+                   recent(tool_call("t2", "Bash")), recent(tool_result("t2", True)))
+        self.facts.scan(FakeJob())
+        got = self.facts.per_session(30)["s1"]
+        self.assertEqual((got["tool_errors"], got["server_calls"]), (2, 1))
+
+    def test_a_reread_mends_failures_kept_the_old_way_without_counting_any_twice(self):
+        # Kept the old way: a failure under its call's bare id, and a failed server call kept only as a call.
+        with self.store.transaction() as db:
+            for key, kind, name in (("t1", "server_call", "donsetch"), ("t2", "tool_error", "")):
+                db.execute("INSERT INTO log_facts (key, session, at, kind, name, a, b, c) "
+                           "VALUES (?, 's1', ?, ?, ?, 1, 0, 0)", (key, ago(1), kind, name))
+        self.write(recent(tool_call("t1", "mcp__donsetch__web_fetch")), recent(tool_result("t1", True)),
+                   recent(tool_call("t2", "Bash")), recent(tool_result("t2", True)))
+        self.store.set_setting("facts.reader", "0")
+        self.facts.scan(FakeJob())
+        got = self.facts.per_session(30)["s1"]
+        self.assertEqual((got["tool_errors"], got["server_calls"]), (2, 1))
 
     def test_the_logs_count_as_read_only_once_a_whole_read_has_finished(self):
         self.write(recent(tool_call("t1", "mcp__donsetch__web_fetch")))

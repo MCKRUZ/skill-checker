@@ -81,6 +81,10 @@ class SessionFacts:
             return
         with self.store.transaction() as db:
             db.execute("DELETE FROM fact_files")
+            # Failures were once kept under their call's bare id, which a failed server call's own record took first.
+            # Relabel the ones kept, so the re-read matches them and adds only those that were lost.
+            db.execute("UPDATE log_facts SET key = 'error:' || key "
+                       "WHERE kind = 'tool_error' AND key NOT LIKE 'error:%'")
             db.execute("DELETE FROM settings WHERE key = ?", (READ_ALL,))
             db.execute("INSERT INTO settings (key, value_json) VALUES ('facts.reader', ?) "
                        "ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json",
