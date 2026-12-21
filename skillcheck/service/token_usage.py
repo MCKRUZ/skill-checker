@@ -217,6 +217,10 @@ class TokenUsage:
                 "project": project, "name": names.get(str(Path(project)), "") if project else "",
                 "first": span["first"], "last": span["last"]}
 
+    def cost_since(self, since: str) -> float:
+        """Dollars at API prices for every reply at or after `since` (the log's UTC form)."""
+        return _fold(self._rows("", since), lambda _r: "all").get("all", _empty())["cost"]
+
     def session_totals(self, sessions: list[str]) -> dict[str, dict]:
         if not sessions:
             return {}

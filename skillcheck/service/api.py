@@ -127,7 +127,8 @@ class Service:
         self.connectors = ConnectorSwitch(self.switches.log, user_home)
         view = SetupView(self.store, self.facts, self.connectors, user_home, sources={
             "inventory": lambda: self.inventory.list(), "memory": self.memory.list, "hooks": self.hooks.list,
-            "totals": self.tokens.session_totals,
+            "totals": self.tokens.session_totals, "cost_since": self.tokens.cost_since,
+            "budget": lambda: self.settings.get("five_hour_budget_usd"),
             "outcomes": lambda: {s: f.get("outcome", "") for s, f in self.insights.sessions()["judged"].items()}})
         self.setup = SetupApi(view, self.connectors, self.settings, self.hooks, self.servers, self.switches)
         self.profiles = Profiles(self.store, self.jobs, self.switches.log, self.switches.skills, self.switches.plugins,

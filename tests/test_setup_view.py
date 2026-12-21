@@ -30,6 +30,16 @@ def event(at: str, **entry) -> str:
     return json.dumps({"timestamp": at, "sessionId": "s1", "cwd": "C:\\work", **entry})
 
 
+GMAIL = "59667cfb-278e-4ebc-bbd7-f71528b49421"
+FLOOT = "a5f76dc3-70f0-44e9-9a46-6c081de398bd"
+TOKEN = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
+SECRET_HOOK = f"node notify.js --token {TOKEN}"
+
+
+def named(server: str, name: str) -> str:
+    return f"## {server}\nThis connector is named \"{name}\", whatever its own instructions below say.\n"
+
+
 class Sink:
     def write(self, text: str) -> None:
         pass
@@ -64,10 +74,11 @@ class SetupPage(unittest.TestCase):
                                          "durationMs": 60_000}) for i in range(4)]
         lines.append(event(at, type="attachment", uuid="srv", attachment={
             "type": "mcp_instructions_delta", "addedBlocks": [
-                "## uuid-gmail\nThis connector is named \"Gmail\", whatever.\n" + "g" * 400,
-                "## uuid-floot\nThis connector is named \"Floot\", whatever.\n" + "f" * 4 * 30_000]}))
+                named(GMAIL, "Gmail") + "g" * 400, named(FLOOT, "Floot") + "f" * 4 * 30_000]}))
         lines.append(event(at, type="assistant", uuid="call", message={"content": [
-            {"type": "tool_use", "id": "t1", "name": "mcp__uuid-gmail__search", "input": {}}]}))
+            {"type": "tool_use", "id": "t1", "name": f"mcp__{GMAIL}__search", "input": {}}]}))
+        lines.append(event(at, type="attachment", uuid="hook", attachment={
+            "type": "hook_success", "hookEvent": "PostToolUse", "command": SECRET_HOOK, "durationMs": 2500}))
         log = claude / "projects" / "C--work" / "s1.jsonl"
         log.parent.mkdir(parents=True)
         log.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -108,6 +119,44 @@ class SetupPage(unittest.TestCase):
         self.service.switches.log.undo(done["undo"]["change_id"])
         self.assertEqual(json.loads(settings.read_text(encoding="utf-8")).get("deniedMcpServers"), [],
                          "Floot is back on; the emptied list is kept, as every list switch keeps it")
+
+    def test_a_slow_hook_is_shown_with_any_key_in_its_command_masked(self):
+        [row] = self.items()["slow_hooks"]["rows"]
+        self.assertEqual(row["average_ms"], 2500)
+        self.assertNotIn(TOKEN, json.dumps(self.call["setup.view"]({})))
+        self.assertNotIn(TOKEN, json.dumps(self.service.store.all("SELECT name FROM log_facts")))
+
+    def test_a_name_two_servers_claim_names_neither_and_each_keeps_its_id(self):
+        other = "0123abcd-0000-4000-8000-0123456789ab"
+        log = self.home / ".claude" / "projects" / "C--work" / "s1.jsonl"
+        with log.open("a", encoding="utf-8") as f:
+            f.write(event(ago(0.5), type="attachment", uuid="srv2", attachment={
+                "type": "mcp_instructions_delta", "addedBlocks": [named(other, "Floot") + "x" * 40]}) + "\n")
+        self.service._read_logs(FakeJob())
+        rows = self.items()["server_text"]["rows"]
+        self.assertEqual({r["id"] for r in rows}, {GMAIL, FLOOT, other})
+        self.assertEqual([r["name"] for r in rows if r["id"] == FLOOT], [FLOOT], "Floot is claimed twice")
+        settings = self.home / ".claude" / "settings.json"
+        settings.write_text(json.dumps({"deniedMcpServers": [{"serverName": "claude.ai Floot"}]}), encoding="utf-8")
+        self.assertEqual({r["id"] for r in self.items()["server_text"]["rows"]}, {GMAIL, FLOOT, other},
+                         "turning a name off never hides a server whose name is in doubt")
+
+    def test_spend_shows_the_governor_and_the_open_5_hour_window_against_its_limit(self):
+        items = self.items()
+        self.assertEqual((items["governor"]["state"], items["five_hours"]["value"]), ("unknown", "No window open now"),
+                         "no governor installed, and the last reply was 21 hours ago")
+        guard = self.home / ".claude" / "hooks" / "spend-guard"
+        guard.mkdir(parents=True)
+        (guard / "config.json").write_text(json.dumps({"five_hour_limit_usd": 0.0001, "weekly_limit_usd": 1000,
+                                                       "week_reset_weekday": 3, "week_reset_hour": 14}))
+        log = self.home / ".claude" / "projects" / "C--work" / "s1.jsonl"
+        with log.open("a", encoding="utf-8") as f:
+            f.write(reply("m3", ago(0.05), read=50_000) + "\n")
+        self.service._read_logs(FakeJob())
+        items = self.items()
+        self.assertEqual(items["governor"]["state"], "warn", "installed, but its hooks aren't in settings.json")
+        self.assertEqual(items["five_hours"]["state"], "bad", "the reply an hour ago costs more than the limit")
+        self.assertEqual(items["week"]["state"], "good")
 
     def test_an_unknown_fix_is_refused(self):
         with self.assertRaises(ApiError):

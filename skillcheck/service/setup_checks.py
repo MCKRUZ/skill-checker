@@ -39,7 +39,8 @@ def start_size(sizes: list[int]) -> dict:
     """`sizes`: the context on the first reply of each recent session, in tokens."""
     mid = median(sizes) if sizes else None
     return item("start", "start", "What every session loads before you type", _state(mid, START_TOKENS),
-                f"{_k(mid)} tokens (typical of {len(sizes)} recent sessions)" if mid is not None else "Not recorded yet",
+                f"{_k(mid)} tokens (typical of {len(sizes)} recent sessions)" if mid is not None
+                else "Not recorded yet",
                 "Claude re-reads all of this on every reply. Most of it comes from cache at a tenth of the price, but "
                 "it still fills the context and slows each reply.",
                 "Look at the biggest parts below: the skill list, tool servers, rules files and hook text.")
@@ -84,9 +85,11 @@ def hook_text(chars: int | None, turns: int | None) -> dict:
 
 
 def server_text(info: dict[str, dict], denied: set[str]) -> dict:
-    """`info`: each tool server's instruction size and, for a connector, its name, from the logs."""
-    rows = sorted(({"name": v.get("label") or k, "tokens": round(v["chars"] / CHARS_PER_TOKEN)}
-                   for k, v in info.items() if (v.get("label") or k) not in denied), key=lambda r: -r["tokens"])
+    """`info`: each tool server's instruction size and, for a connector, its name, from the logs. Only a server with
+    a name of its own is matched against `denied`: one without a name stays listed by its id."""
+    rows = sorted(({"name": v.get("label") or k, "id": k, "tokens": round(v["chars"] / CHARS_PER_TOKEN)}
+                   for k, v in info.items() if not v.get("label") or v["label"] not in denied),
+                  key=lambda r: -r["tokens"])
     total = sum(r["tokens"] for r in rows)
     return item("server_text", "start", "Tool server instructions", _state(total if rows else None, SERVER_TEXT),
                 f"About {_k(total)} tokens from {len(rows)} server(s)" if rows else "Not seen in the logs yet",

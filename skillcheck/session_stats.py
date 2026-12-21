@@ -10,13 +10,20 @@ import json
 import re
 from dataclasses import dataclass
 
+from . import hook_risks
+
 NOT_RECORDED = -1
 MARKS = (b'"compact_boundary"', b'"is_error":true', b'"is_error": true', b'"denial-counts"', b'"hook_success"',
          b'"hook_additional_context"', b'"mcp__', b'"mcp_instructions_delta"')
 # Plain output of these hooks is added to what Claude reads; other hooks add text only through additionalContext.
 ADDS_PLAIN_TEXT = {"SessionStart", "UserPromptSubmit"}
-# A tool server's instructions arrive as one block headed "## <server id>"; a claude.ai connector's block then names it.
-SERVER_BLOCK = re.compile(r"\A## (\S+)\s*\n(?:This connector is named \"([^\"\n]{1,80})\")?")
+# A tool server's instructions arrive as one block headed "## <server id>". For a claude.ai connector (a uuid) Claude
+# Code's next line names it. The server's own text follows that heading too, so the name is believed only from a uuid
+# server and only in Claude Code's exact wording; anything else stays unnamed.
+SERVER_BLOCK = re.compile(r"\A## (\S+)[ \t]*\n")
+CONNECTOR_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+CONNECTOR_NAME = re.compile(r"This connector is named \"([^\"\n]{1,80})\"(?:, whatever its own instructions below "
+                            r"say)?\.(?:\n|\Z)")
 
 
 @dataclass(frozen=True)
@@ -67,7 +74,8 @@ def _attachment(entry: dict, where: tuple[str, str]) -> list[Fact]:
         return []
     if att.get("type") == "hook_success":
         event = str(att.get("hookEvent") or "")
-        return [Fact(key=key, kind="hook", name=f"{event}\t{att.get('command') or ''}",
+        command = hook_risks.masked(str(att.get("command") or ""))
+        return [Fact(key=key, kind="hook", name=f"{event}\t{command}",
                      a=_number(att.get("durationMs")), b=_added(att, event), session=where[0], at=where[1])]
     if att.get("type") == "mcp_instructions_delta" and isinstance(att.get("addedBlocks"), list):
         return _servers(att["addedBlocks"], where)
@@ -83,8 +91,10 @@ def _servers(blocks: list, where: tuple[str, str]) -> list[Fact]:
     for block in blocks:
         head = SERVER_BLOCK.match(block) if isinstance(block, str) else None
         if head:
-            found.append(Fact(key=f"server:{head[1]}", kind="server_info", name=f"{head[1]}\t{head[2] or ''}",
-                              a=len(block), session=where[0], at=where[1]))
+            named = CONNECTOR_NAME.match(block, head.end()) if CONNECTOR_ID.fullmatch(head[1]) else None
+            found.append(Fact(key=f"server:{head[1]}", kind="server_info",
+                              name=f"{head[1]}\t{named[1] if named else ''}", a=len(block), session=where[0],
+                              at=where[1]))
     return found
 
 

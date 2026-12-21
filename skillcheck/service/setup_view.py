@@ -3,12 +3,14 @@ skillcheck already reads (session logs, settings, the Memory, Hooks, Servers and
 rules in setup_checks and setup_waste. Reading only: fixes go through the existing switches, each with Undo."""
 from __future__ import annotations
 
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
-from .. import mcp_servers
+from .. import mcp_servers, spend_governor
 from . import setup_checks as checks
+from . import setup_spend as spend
 from . import setup_waste as waste
 from .connector_switch import PREFIX, ConnectorSwitch
 from .session_facts import SessionFacts
@@ -23,11 +25,8 @@ GROUPS = [("start", "Before you type"), ("hooks", "Hooks"), ("sessions", "Sessio
 
 
 def _days_ago(at: str) -> float | None:
-    try:
-        when = datetime.fromisoformat(at.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return (datetime.now(timezone.utc) - (when if when.tzinfo else when.replace(tzinfo=timezone.utc))).days
+    when = _parse(at)
+    return None if when is None else (datetime.now(timezone.utc) - when).days
 
 
 class SetupView:
@@ -44,7 +43,7 @@ class SetupView:
         """Every item, minus the ones switched off in Settings (listed, so the page can offer them back)."""
         self._inventory: dict | None = None
         items = [self.start_size(), *self.fixed_costs(), self.slow_hooks(), self.sessions(), *self.unused(),
-                 *self.sources.get("extra", lambda: [])()]
+                 *self.spend(), *self.sources.get("extra", lambda: [])()]
         return {"groups": [{"id": g, "title": t} for g, t in GROUPS],
                 "items": [i for i in items if i["id"] not in off],
                 "switched_off": [{"id": i["id"], "title": i["title"]} for i in items if i["id"] in off],
@@ -80,7 +79,8 @@ class SetupView:
         for r in rows:
             server, _, label = r["name"].partition("\t")
             out[server] = {"chars": r["a"], "label": PREFIX + label if label else ""}
-        return out
+        claims = Counter(v["label"] for v in out.values() if v["label"])
+        return {k: {**v, "label": v["label"] if claims[v["label"]] == 1 else ""} for k, v in out.items()}
 
     # ------------------------------------------------------------------ hooks
     def slow_hooks(self) -> dict:
@@ -182,3 +182,36 @@ class SetupView:
                             ("A plugin's skills sit in Claude's skill list in every session. " + why).strip(),
                             "Turn off plugins whose skills you never use.", "/plugins")
 
+    # ------------------------------------------------------------------ spend limits
+    def spend(self, now: datetime | None = None) -> list[dict]:
+        now = now or datetime.now(timezone.utc)
+        found = spend_governor.read(self.home)
+        guard = found["guard"]
+        times = [_parse(r["at"]) for r in self.store.all("SELECT DISTINCT at FROM token_replies WHERE at >= ?",
+                                                         _since(1))]
+        window = spend_governor.current_window([t for t in times if t], now)
+        cost_since = self.sources["cost_since"]
+        spent = cost_since(_log_time(window[0])) if window else 0.0
+        limit, source = guard.get("five_hour_limit_usd"), "governor's estimate"
+        if not limit:
+            limit, source = self.sources["budget"]() or None, "budget"
+        week_spent = since = None
+        if guard.get("weekly_limit_usd") and "week_reset_weekday" in guard and "week_reset_hour" in guard:
+            since = spend_governor.last_week_reset(now.astimezone(), int(guard["week_reset_weekday"]),
+                                                   int(guard["week_reset_hour"]))
+            week_spent = cost_since(_log_time(since))
+        return [spend.governor(found), spend.five_hours(window, spent, limit, source),
+                spend.week(week_spent, since, guard.get("weekly_limit_usd"), guard.get("weekly_brake_fraction"))]
+
+
+def _parse(at: str) -> datetime | None:
+    try:
+        when = datetime.fromisoformat(at.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return when if when.tzinfo else when.replace(tzinfo=timezone.utc)
+
+
+def _log_time(when: datetime) -> str:
+    """A moment in the logs' own UTC form, so it compares as text with what they record."""
+    return when.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")

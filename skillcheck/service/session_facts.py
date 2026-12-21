@@ -6,7 +6,7 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from .. import session_logs, session_stats
+from .. import hook_risks, session_logs, session_stats
 from ..session_stats import NOT_RECORDED
 from .protocol import ApiError
 from .store import Store
@@ -93,7 +93,7 @@ class SessionFacts:
         out = []
         for r in rows:
             event, _, command = r["name"].partition("\t")
-            out.append({"event": event, "command": command, "runs": r["runs"], "timed": r["timed"],
+            out.append({"event": event, "command": hook_risks.masked(command), "runs": r["runs"], "timed": r["timed"],
                         "total_ms": r["total_ms"], "max_ms": r["max_ms"] if r["timed"] else None,
                         "added_chars": r["added_chars"] or 0})
         return out
