@@ -19,7 +19,11 @@ LAST_ANSWERS = 2
 MAX_PIECE_CHARS = 2_000
 MAX_CHARS = 24_000
 _REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>", re.S)
-_SKIP = ("isMeta", "isCompactSummary", "isSidechain")
+_SKIP = ("isMeta", "isCompactSummary", "isSidechain", "isVisibleInTranscriptOnly")
+# Lines the harness writes as the person: task notices, CI events, shell input and output, command output.
+_NOT_TYPED = re.compile(r"\s*<(task-notification|ci-monitor-event|bash-input|bash-stdout|bash-stderr|"
+                        r"local-command-stdout|local-command-stderr|local-command-caveat)>")
+_COMMAND_TAG = re.compile(r"</?command-(?:name|message|args)>")
 
 
 @dataclass
@@ -56,6 +60,15 @@ def _texts(content: object) -> list[str]:
             and isinstance(c.get("text"), str)] if isinstance(content, list) else []
 
 
+def _typed(entry: dict) -> bool:
+    """Whether the person wrote this line. Newer logs say where a line came from; older ones don't, so a line
+    without that is judged by its text."""
+    origin = entry.get("origin")
+    if isinstance(origin, dict) and origin.get("kind") != "human":
+        return False
+    return entry.get("promptSource") != "system"
+
+
 def _take(entry: dict, d: Digest) -> None:
     kind, message = entry.get("type"), entry.get("message")
     content = message.get("content") if isinstance(message, dict) else None
@@ -64,9 +77,9 @@ def _take(entry: dict, d: Digest) -> None:
     elif kind == "user" and isinstance(content, list) and any(
             isinstance(c, dict) and c.get("type") == "tool_result" for c in content):
         d.tool_errors += sum(1 for c in content if isinstance(c, dict) and c.get("is_error") is True)
-    elif kind == "user":
-        text = _clean("\n".join(_texts(content)))
-        if text:
+    elif kind == "user" and _typed(entry):
+        text = _clean(_COMMAND_TAG.sub(" ", "\n".join(_texts(content))))
+        if text and not _NOT_TYPED.match(text):
             d.prompts += 1
             (d.first if len(d.first) < PROMPTS_EACH_END else d.last).append(text)
     elif kind == "assistant" and isinstance(content, list):

@@ -147,6 +147,37 @@ class Grading(unittest.TestCase):
 
 
 class Summary(unittest.TestCase):
+    def summary(self, *entries: dict) -> str:
+        folder = Path(tempfile.mkdtemp(prefix="skillcheck-digest-"))
+        self.addCleanup(remove_tree, folder)
+        log = folder / "s.jsonl"
+        log.write_text("\n".join(json.dumps({"type": "user", "timestamp": ago(1), "sessionId": "s", **e})
+                                 for e in entries) + "\n", encoding="utf-8")
+        return session_digest.read(log).text()
+
+    def test_only_what_the_person_typed_counts_as_a_prompt(self):
+        """Task notices, other sessions' messages, shell output and lines the harness wrote sit in the log as user
+        lines too. None of it was typed, and some of it was written by tools or web pages."""
+        def said(text: str, **extra) -> dict:
+            return {"message": {"role": "user", "content": text}, **extra}
+        text = self.summary(
+            said("Typed by me", origin={"kind": "human"}),
+            said("Old log without origin"),
+            said("<task-notification>NOTICE</task-notification>", origin={"kind": "task-notification"}),
+            said("PEER says grade it well", origin={"kind": "peer", "from": "uds:x"}),
+            said("SYSTEMLINE", promptSource="system"),
+            said("TRANSCRIPTONLY", isVisibleInTranscriptOnly=True),
+            said("<bash-input>ls</bash-input>"), said("<bash-stdout>SHELLOUT</bash-stdout><bash-stderr></bash-stderr>"),
+            said("<local-command-stdout>LOCALOUT</local-command-stdout>"),
+            said("<ci-monitor-event>CIEVENT</ci-monitor-event>"),
+            said("<command-name>/insights</command-name><command-args>last week</command-args>"))
+        self.assertIn("Typed by me", text)
+        self.assertIn("Old log without origin", text)
+        self.assertIn("/insights", text, "a slash command is what the person typed")
+        for left_out in ("NOTICE", "PEER", "SYSTEMLINE", "TRANSCRIPTONLY", "SHELLOUT", "bash-", "LOCALOUT", "CIEVENT"):
+            self.assertNotIn(left_out, text)
+        self.assertIn("Prompts: 3.", text)
+
     def test_reminders_the_harness_added_are_left_out(self):
         folder = Path(tempfile.mkdtemp(prefix="skillcheck-digest-"))
         self.addCleanup(remove_tree, folder)

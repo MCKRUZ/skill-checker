@@ -22,6 +22,14 @@ WINDOW_DAYS = 30
 CONTEXT = "(input + cache_read + cache_5m + cache_1h)"
 GROUPS = [("start", "Before you type"), ("hooks", "Hooks"), ("sessions", "Sessions"), ("done", "Did the job get done"),
           ("unused", "Parts that don't earn their place"), ("spend", "Spend limits")]
+# Every item the page can show, for the switches in Settings (reading the whole page to list them would be slow).
+CHECKS = [("start", "What every session loads before you type"), ("skill_list", "Claude's skill list"),
+          ("always_loaded", "Instructions every session reads"), ("hook_text", "Text hooks add to your messages"),
+          ("server_text", "Tool server instructions"), ("slow_hooks", "Hooks that slow every step"),
+          ("sessions", "Sessions that wasted the most"), ("done", "Did the job get done"),
+          ("unused_connectors", "claude.ai connectors"), ("unused_servers", "Tool servers"),
+          ("unused_plugins", "Plugins"), ("governor", "Spend governor"), ("five_hours", "This 5-hour window"),
+          ("week", "This week")]
 
 
 def _days_ago(at: str) -> float | None:

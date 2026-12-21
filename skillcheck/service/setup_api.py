@@ -7,7 +7,7 @@ from typing import Any, Callable
 
 from .connector_switch import ConnectorSwitch
 from .protocol import ApiError
-from .setup_view import SetupView
+from .setup_view import CHECKS, SetupView
 from .skill_switch import EVERYWHERE
 
 FIX_KINDS = ("hook_off", "connector_off", "server_off", "plugin_off")
@@ -32,6 +32,7 @@ class SetupApi:
     def handlers(self) -> dict[str, Callable[[dict], Any]]:
         return {
             "setup.view": lambda p: self.view.view(list(self.settings.get("setup_off"))),
+            "setup.checks": lambda p: [{"id": k, "title": t} for k, t in CHECKS],
             "setup.preview": self.preview,
             "setup.fix": self.fix,
             "connectors.preview": lambda p: self.connectors.preview(_text(p, "name"), _text(p, "action")),

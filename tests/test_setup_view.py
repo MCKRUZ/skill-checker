@@ -100,6 +100,10 @@ class SetupPage(unittest.TestCase):
         idle = [r["name"] for r in items["unused_connectors"]["rows"]]
         self.assertEqual(idle, ["claude.ai Floot"], "Gmail was used, Floot never")
 
+    def test_settings_can_switch_every_item_the_page_shows(self):
+        checks = {c["id"]: c["title"] for c in self.call["setup.checks"]({})}
+        self.assertEqual({i["id"]: i["title"] for i in self.items().values()}, checks)
+
     def test_items_switched_off_in_settings_are_left_out_but_listed(self):
         self.call["settings.update"]({"changes": {"setup_off": ["sessions", "start"]}})
         page = self.call["setup.view"]({})
