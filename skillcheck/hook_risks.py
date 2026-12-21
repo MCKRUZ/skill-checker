@@ -68,8 +68,7 @@ def masked(command: str) -> str:
     command = _QUOTED.sub(_quoted, command)
     command = _BARE.sub(lambda m: m.group(0) if _CODE.match(m.group(2)) or m.group(2).isdigit()
                         or m.group(2) == MASK else m.group(1) + MASK, command)
-    command = _BEARER.sub(lambda m: m.group(0) if m.group(2).isalpha() and m.group(2).islower()   # a plain word
-                          else m.group(1) + MASK, command)
+    command = _BEARER.sub(lambda m: m.group(1) + MASK, command)    # even a plain word: it may be a password
     command = _USERINFO.sub(lambda m: m.group(1) + MASK + "@", command)
     return _QUERY.sub(lambda m: m.group(1) + MASK, command)
 

@@ -113,8 +113,16 @@ class ReadTest(unittest.TestCase):
         for code in ('token = os.environ["GH_TOKEN"]', "token = get_token(args)", 'key = "${API_KEY}"',
                      "const secret = process.env.SECRET;"):
             self.assertEqual(hook_traits.masked_text(code), code, "naming a key is not a key")
-        prose = "Use Bearer authentication everywhere."
-        self.assertEqual(hook_traits.masked_text(prose), prose, "a word after Bearer is not a key")
+        prose = "Bearer tokens stay out of the logs."
+        self.assertEqual(hook_traits.masked_text(prose), prose, "a short word after Bearer is too short to be a key")
+        headers = {  # in a header, even a plain lowercase word is a password
+            "secretword": "curl -H 'Authorization: Bearer secretword' https://example.test",
+            "opensesame": 'fetch(u, {headers: {Authorization: "Basic opensesame"}})',
+            "sekritpass": "curl --header 'Token sekritpass' https://example.test",
+            "lettersonly": "wget --header='Bearer lettersonly' https://example.test",
+        }
+        for value, line in headers.items():
+            self.assertNotIn(value, hook_traits.masked_text(line), line)
 
     def test_a_private_key_in_a_prompt_or_command_is_masked_whole(self):
         from skillcheck.hook_risks import masked
