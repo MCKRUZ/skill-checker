@@ -1,8 +1,11 @@
 """Explain with Claude, run automatically (setting `hook_explain_auto`): every hook once, then only one whose text,
 script or findings changed. An answer is kept per exact text sent, so an unchanged hook is never asked again.
 
-A run asks about hooks with findings first, then the owner's own, then a project's, then a plugin's, and stops before
-an answer would take it past `hook_explain_limit_usd`. It starts on its own (maybe_start) only:
+A run asks about hooks with findings first, then the owner's own, then a project's, then a plugin's. It stops before an
+answer could take the day's spend past `hook_explain_limit_usd`: each ask may cost up to its own limit, so that is what
+is counted before it. An answer that was cut off is paid for and remembered, and isn't asked again on its own until
+the hook's text changes. Only a script inside the hook's own folder (home, project or plugin) is sent on its own: a
+project's settings could name any file on the PC. It starts on its own (maybe_start) only:
   * when the setting is on;
   * once the session logs are read whole: before that a tool used this week can look gone, the findings differ, and
     every answer would be bought twice;
@@ -13,9 +16,9 @@ from __future__ import annotations
 
 import os
 import threading
+from pathlib import Path
 
-from . import second_look as sl
-from .hook_detail import HookDetail
+from .hook_detail import BUDGET_USD, HookDetail
 from .protocol import ApiError
 from .session_grades import estimate_usd
 
@@ -67,9 +70,11 @@ class HookExplainer:
         known = self.detail.known()
         rows = []
         for src in self.detail.hooks.entries():
+            if not self._own(src):
+                continue
             found = self.detail.found(src, known)
             payload, why_not = self.detail.payload(src, known)
-            if why_not or self.detail.kept(payload):
+            if why_not or self.detail.kept(payload) or self.detail.failed(payload):
                 continue
             order = (0 if found else 1, YOURS_FIRST.get(src["row"]["scope"], 2), src["row"]["id"])
             rows.append((order, src["row"]["id"], payload))
@@ -78,12 +83,13 @@ class HookExplainer:
     def run(self, job) -> dict:
         limit = float(self.settings.get("hook_explain_limit_usd"))
         todo = self.waiting()
+        today = self.detail.spent_today()
         spent, explained, failed, full = 0.0, 0, 0, False
         for n, (_, payload) in enumerate(todo, 1):
             if job.cancelled():
                 break
             guess = estimate_usd(payload)
-            if spent + guess > limit:
+            if today + spent + BUDGET_USD > limit:
                 full = True
                 break
             job.step(f"Explaining hook {n} of {len(todo)}", spent_usd=round(spent, 4), done=n - 1, total=len(todo))
@@ -91,14 +97,26 @@ class HookExplainer:
                 kept = self.detail.ask_about(payload, job.cancel)
             except ApiError as e:
                 failed += 1
-                spent += guess          # asked and maybe paid for, even with no answer kept
-                if isinstance(e.__cause__, sl.LookError) or "couldn't explain" in str(e):
-                    break               # Claude couldn't be reached: the next hook wouldn't fare better
+                cut = self.detail.failed(payload)
+                if cut is None:         # Claude couldn't be reached: the next hook wouldn't fare better
+                    break
+                spent += cut["cost_usd"] or guess
                 continue
             spent += kept["cost_usd"] if kept["cost_usd"] is not None else guess
             explained += 1
         return {"explained": explained, "failed": failed, "spent_usd": round(spent, 4), "stopped_at_limit": full,
                 "waiting": len(todo) - explained}
+
+    def _own(self, src: dict) -> bool:
+        script = src["scripts"][0] if src["scripts"] else None
+        if script is None:
+            return True
+        row = src["row"]
+        base = src["plugin_root"] or (Path(row["project"]) if row["project"] else self.detail.hooks.home)
+        try:
+            return script.resolve().is_relative_to(Path(base).resolve())
+        except OSError:
+            return False
 
     def _running(self) -> dict | None:
         return next((j for j in self.jobs.list() if j["kind"] == KIND and j["status"] == "running"), None)

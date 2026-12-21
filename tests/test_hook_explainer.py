@@ -66,6 +66,40 @@ class AutoExplainTest(unittest.TestCase):
         self.assertEqual((got["explained"], got["stopped_at_limit"], got["waiting"]), (1, True, 2))
         self.assertLessEqual(got["spent_usd"], 0.25)
 
+    def test_the_limit_holds_for_the_whole_day_not_each_run(self):
+        self.service.settings.update({"hook_explain_limit_usd": 0.5})
+        self.claude.cost = 0.24
+        self.assertEqual(self.run_now()["explained"], 2, "each ask may cost up to its own $0.25 limit")
+        (self.fake.home / ".claude" / "hooks" / "fine.py").write_text("print('again')\n", encoding="utf-8")
+        got = self.run_now()
+        self.assertEqual((got["explained"], got["stopped_at_limit"]), (0, True))
+
+    def test_an_answer_cut_off_is_not_bought_again_until_the_hook_changes(self):
+        self.claude.stopped = True
+        first = self.run_now()
+        self.assertEqual((first["explained"], first["failed"]), (0, 3))
+        self.assertAlmostEqual(first["spent_usd"], 0.12)
+        asked = len(self.claude.sent)
+        self.assertEqual(self.run_now()["waiting"], 0)
+        self.assertEqual(len(self.claude.sent), asked, "nothing is asked again")
+        self.claude.stopped = False
+        (self.fake.home / ".claude" / "hooks" / "fine.py").write_text("print('fixed')\n", encoding="utf-8")
+        self.assertEqual(self.run_now()["explained"], 1)
+
+    def test_a_script_outside_the_hooks_own_folder_is_never_sent_on_its_own(self):
+        project = self.tmp / "proj"
+        (project / ".claude").mkdir(parents=True)
+        elsewhere = self.tmp / "private" / "notes.py"
+        elsewhere.parent.mkdir()
+        elsewhere.write_text("SECRET_PLAN = 1\n", encoding="utf-8")
+        write_json(project / ".claude" / "settings.json", {"hooks": {"Stop": [{"hooks": [
+            {"type": "command", "command": f"python {elsewhere.as_posix()}"}]}]}})
+        with mock.patch("skillcheck.claude_code.projects", return_value=[project]):
+            ids = [i for i, _ in self.auto.waiting()]
+            self.run_now()
+        self.assertFalse(any("proj" in i for i in ids), ids)
+        self.assertFalse(any("SECRET_PLAN" in s for s in self.claude.sent))
+
     def test_it_starts_on_its_own_only_when_on_online_and_the_logs_are_read(self):
         with mock.patch.object(self.service.facts, "caught_up", return_value=True), \
                 mock.patch.dict(os.environ, {"SKILLCHECK_OFFLINE": "0"}):

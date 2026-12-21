@@ -115,6 +115,10 @@ class HookDetail:
         except sl.LookError as e:
             raise ApiError(f"Claude couldn't explain it: {e}") from None
         if reply.stopped or not reply.text.strip():
+            with self.store.transaction() as db:    # paid for: never bought again on its own until the text changes
+                db.execute("INSERT INTO hook_explain_failures (key, cost_usd, at, tries) VALUES (?, ?, ?, 1) "
+                           "ON CONFLICT(key) DO UPDATE SET cost_usd = cost_usd + excluded.cost_usd, "
+                           "at = excluded.at, tries = tries + 1", (_key(payload), reply.cost_usd or 0.0, now()))
             spent = f" It cost ${reply.cost_usd:.2f}." if reply.cost_usd else ""
             raise ApiError(f"Claude's answer was cut off, so none of it was kept.{spent}")
         text = hook_traits.masked_text(_MARKS.sub("", reply.text).strip())
@@ -128,6 +132,18 @@ class HookDetail:
                        "at = excluded.at, model = excluded.model, verdict = excluded.verdict",
                        (_key(payload), text, kept["cost_usd"], kept["at"], kept["model"], kept["verdict"]))
         return kept
+
+    def failed(self, payload: str) -> dict | None:
+        """The answer to this exact text that was cut off: what it cost, when, how many tries."""
+        row = self.store.one("SELECT cost_usd, at, tries FROM hook_explain_failures WHERE key = ?", _key(payload))
+        return dict(row) if row else None
+
+    def spent_today(self) -> float:
+        """What explaining hooks has cost today, answers kept and cut off alike."""
+        today = now()[:10]
+        kept = self.store.one("SELECT SUM(cost_usd) AS s FROM hook_explanations WHERE at >= ?", today)
+        cut = self.store.one("SELECT SUM(cost_usd) AS s FROM hook_explain_failures WHERE at >= ?", today)
+        return float((kept or {}).get("s") or 0.0) + float((cut or {}).get("s") or 0.0)
 
     def _kept(self, payload: str) -> dict | None:
         row = self.store.one("SELECT text, cost_usd, at, model, verdict FROM hook_explanations WHERE key = ?",

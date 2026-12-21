@@ -135,6 +135,9 @@ CREATE TABLE IF NOT EXISTS fact_files (
 CREATE TABLE IF NOT EXISTS session_grades (
     session TEXT PRIMARY KEY, outcome TEXT NOT NULL, friction TEXT NOT NULL, cost REAL NOT NULL, at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS hook_explain_failures (
+    key TEXT PRIMARY KEY, cost_usd REAL NOT NULL, at TEXT NOT NULL, tries INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS hook_reviews (
     hook_id TEXT PRIMARY KEY, version TEXT NOT NULL, script_hash TEXT NOT NULL, reason TEXT NOT NULL, at TEXT NOT NULL
 );

@@ -29,7 +29,7 @@ DEFAULTS: dict[str, Any] = {
     "grading": False,             # grade past sessions with Claude when asked (sends a short summary to Anthropic)
     "grading_limit_usd": 1.0,     # spending cap per grading run
     "hook_explain_auto": True,    # explain each hook with Claude once, and when it changes (sends it to Anthropic)
-    "hook_explain_limit_usd": 10.0,  # spending cap per automatic explain run
+    "hook_explain_limit_usd": 10.0,  # spending cap per day for explaining hooks on its own
     "five_hour_budget_usd": 0.0,  # a spend budget for each 5-hour window, at API prices; 0 = none
     "retired_tools": [],          # names of tools and servers you no longer have, looked for in skills
 }
