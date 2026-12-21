@@ -25,11 +25,13 @@ def is_agent_run(cmd: object) -> bool:
 
 
 def is_claude_run(cmd: object) -> bool:
-    """The installed claude answering a prompt. Tests may start a stand-in of that name, which lives in a temp folder."""
+    """The installed claude answering a prompt or running a plugin's evals. Tests may start a stand-in of that name,
+    which lives in a temp folder."""
     args = [str(a) for a in cmd] if isinstance(cmd, (list, tuple)) else str(cmd).split()
     started = [Path(a) for a in args[:4] if Path(a).stem.lower() == "claude"]
     temp = Path(tempfile.gettempdir()).resolve()
-    return "-p" in args and any(not p.resolve().is_relative_to(temp) for p in started)
+    paid = bool({"-p", "--print"} & set(args)) or ("plugin" in args and "eval" in args)
+    return paid and any(not p.resolve().is_relative_to(temp) for p in started)
 
 
 class _GuardedPopen(_REAL_POPEN):  # type: ignore[misc, valid-type]
@@ -60,6 +62,13 @@ class NoAgentRunsTest(unittest.TestCase):
         with self.assertRaises(AssertionError):
             subprocess.Popen([r"C:\nowhere\claude.exe", "-p", "--model", "x"])
         self.assertFalse(is_claude_run([str(Path(tempfile.gettempdir()) / "t" / "claude.cmd"), "-p"]))
+
+    def test_a_plugin_eval_or_a_long_print_flag_is_refused_too(self):
+        for cmd in ([r"C:\nowhere\claude.exe", "plugin", "eval", "--no-publish", "x"],
+                    ["claude", "--print", "hi"]):
+            with self.subTest(cmd), self.assertRaises(AssertionError):
+                subprocess.Popen(cmd)
+        self.assertFalse(is_claude_run(["claude", "plugin", "list"]))
 
     def test_starting_harbor_fails_the_test_instead_of_running(self):
         with self.assertRaises(AssertionError):
