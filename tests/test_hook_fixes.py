@@ -71,6 +71,14 @@ class HookFixesTest(FixHome):
         self.assertIn("Write(*.cs)", matcher["change"])
         self.assertEqual(matcher["also"], {"tool": "Edit", "rule": "Edit(*.cs)"})
         self.assertIn("15 seconds", out["fixes"][2]["change"])
+        self.assertIn("so it runs after Write", matcher["change"])
+
+    def test_the_matcher_fix_says_the_hook_runs_before_the_tool_when_its_moment_is_before(self):
+        from skillcheck.service.hook_fixes import offered
+        hook = {"type": "prompt", "prompt": "Remind me to review."}
+        before = offered("PreToolUse", "Bash(git push*)", hook, pwsh=False)[0]["change"]
+        self.assertIn("so it runs before Bash", before)
+        self.assertNotIn("after", before)
 
     def test_the_preview_shows_the_hook_before_and_after(self):
         h = self.row("dotnet format")

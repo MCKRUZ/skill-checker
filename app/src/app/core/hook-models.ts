@@ -200,7 +200,7 @@ export interface HookCard {
   readonly aside_id: string;
   /** A set-aside hook's command or prompt. */
   readonly text?: string;
-  /** Whether it has a slip with a free fix, or Claude's verdict says review or probably not needed. */
+  /** Whether it has a slip with a free fix, or Claude's verdict says to review it. */
   readonly fix?: boolean;
 }
 

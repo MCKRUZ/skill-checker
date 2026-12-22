@@ -20,7 +20,7 @@ import {
   happenedText,
   historyLines,
   historyNote,
-  needsLook,
+  foundCodes,
   noTraitsText,
   scanText,
   traitText,
@@ -62,7 +62,7 @@ export class HookDetailPanel {
 
   protected readonly purposeSource = purposeSource;
   protected readonly foundHere = foundHere;
-  protected readonly needsLook = needsLook;
+  protected readonly foundCodes = foundCodes;
   protected readonly noPurposeText = noPurposeText;
   protected readonly traitText = traitText;
   protected readonly scanText = scanText;

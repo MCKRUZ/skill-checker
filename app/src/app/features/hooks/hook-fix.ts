@@ -18,6 +18,7 @@ import {
   HookFixPreview,
   HookInfo,
   HookTrial,
+  HookVerdict,
 } from '../../core/hook-models';
 import { jobResult } from '../../core/job-result';
 import { Notifier } from '../../core/notifier';
@@ -51,8 +52,10 @@ export class HookFixPanel {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly hook = input.required<HookInfo>();
-  /** Whether something was found, or Claude's verdict says to look: only then is Fix with Claude offered. */
-  readonly needsLook = input(false);
+  /** The codes of what was found on this PC beyond the hook's notes. */
+  readonly found = input<readonly string[]>([]);
+  /** Claude's verdict, when it has explained the hook. */
+  readonly verdict = input<HookVerdict>('');
   /** Scroll here once read: the board's Fix button opened the panel. */
   readonly focus = input(false);
   readonly changed = output<HookFixDone>();
@@ -77,7 +80,15 @@ export class HookFixPanel {
     const o = this.offer();
     const c = this.claude();
     if (!o || !c) return false;
-    return o.fixes.length > 0 || !!c.proposal || !!c.refused || this.needsLook();
+    return o.fixes.length > 0 || !!c.proposal || !!c.refused || this.askable();
+  });
+  /**
+   * Whether Claude is worth asking: its verdict says to review the hook, or something was found that no free fix
+   * covers. A hook Claude thinks isn't needed is turned off, not rewritten.
+   */
+  protected readonly askable = computed(() => {
+    const free = new Set<string>((this.offer()?.fixes ?? []).map((f) => f.code));
+    return this.verdict() === 'review' || this.found().some((code) => !free.has(code));
   });
 
   constructor() {

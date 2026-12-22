@@ -101,6 +101,7 @@ class HookReviewTest(unittest.TestCase):
         self.claude.answer = "Sends a queue.\nVerdict: review, its queue folder is empty."
         self.service.hook_detail.explain_now(self.fine)
         self.assertEqual(self.board()[self.fine]["group"], "look")
+        self.assertTrue(self.board()[self.fine]["fix"], "Claude says to review it, so Claude may be asked for a fix")
 
     def test_clearing_a_mark_puts_it_back(self):
         self.service.handlers()["hooks.keep"]({"id": self.fine})
@@ -113,6 +114,7 @@ class HookReviewTest(unittest.TestCase):
         card = self.board()[self.fine]
         self.assertEqual((card["group"], card["verdict"]), ("look", "not_needed"))
         self.assertIn("Verdict: probably not needed, it does nothing useful.", card["verdict_line"])
+        self.assertFalse(card["fix"], "a hook that isn't needed is turned off, not rewritten")
 
     def test_a_hook_whose_moment_never_came_is_worth_a_look_once_the_logs_are_read(self):
         self.fact("call:1", "tool_call", "Bash\t/p")

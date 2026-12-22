@@ -1,7 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Engine } from '../../core/engine';
-import { HookClaudeFixStatus, HookFixDone, HookFixOffer } from '../../core/hook-models';
+import {
+  HookClaudeFixStatus,
+  HookFixDone,
+  HookFixOffer,
+  HookVerdict,
+} from '../../core/hook-models';
 import { EngineEvent } from '../../core/models';
 import { HookFixPanel } from './hook-fix';
 import { claudeOf, offerOf, proposalOf, ruleFix, timeoutFix, trialOf } from './hook-fix-words.spec';
@@ -52,11 +57,20 @@ class FakeEngine {
   }
 }
 
-async function setup(engine: FakeEngine, needsLook = false) {
+/** What the side panel found beyond the hook's notes, and Claude's verdict. */
+interface Look {
+  readonly found?: readonly string[];
+  readonly verdict?: HookVerdict;
+}
+
+const REVIEW: Look = { verdict: 'review' };
+
+async function setup(engine: FakeEngine, look: Look = {}) {
   TestBed.configureTestingModule({ providers: [{ provide: Engine, useValue: engine }] });
   const fixture = TestBed.createComponent(HookFixPanel);
   fixture.componentRef.setInput('hook', hook({ id: 'f#PreToolUse#0#0', version: 'v1' }));
-  fixture.componentRef.setInput('needsLook', needsLook);
+  fixture.componentRef.setInput('found', look.found ?? []);
+  fixture.componentRef.setInput('verdict', look.verdict ?? '');
   const emitted: HookFixDone[] = [];
   fixture.componentInstance.changed.subscribe((d) => emitted.push(d));
   const el = () => fixture.nativeElement as HTMLElement;
@@ -91,7 +105,7 @@ describe('HookFixPanel', () => {
     const { el, text } = await setup(engine);
     expect(text()).toContain('Match Write, and run only when the rule Write(*.cs) fits.');
     expect(text()).toContain('Set its timeout to 60 seconds.');
-    expect(text()).toContain('Also after Edit (Edit(*.cs))');
+    expect(text()).toContain('Also for Edit (Edit(*.cs))');
     const boxes = [...el().querySelectorAll<HTMLInputElement>('input[type=checkbox]')];
     expect(boxes.map((b) => b.checked)).toEqual([true, true, true]);
   });
@@ -165,7 +179,7 @@ describe('HookFixPanel', () => {
     const engine = new FakeEngine();
     engine.claude = claudeOf({ can_ask: true, why_not: '' });
     engine.answered = claudeOf({ proposal: proposalOf() });
-    const { settle, button, called, text } = await setup(engine, true);
+    const { settle, button, called, text } = await setup(engine, REVIEW);
     const ask = button('Fix with Claude (about $0.10)')!;
     vi.spyOn(window, 'confirm').mockReturnValue(false);
     ask.click();
@@ -180,12 +194,28 @@ describe('HookFixPanel', () => {
     expect(text()).toContain('Claude’s fix cost $0.080.');
   });
 
-  it('should not offer Claude for a hook nothing is wrong with', async () => {
+  it('should not offer Claude when the free fixes cover everything found', async () => {
+    const engine = new FakeEngine();
+    engine.offer = offerOf({ fixes: [ruleFix()] });
+    engine.claude = claudeOf({ can_ask: true, why_not: '' });
+    const { button } = await setup(engine, { found: ['matcher_rule'] });
+    expect(button('Apply')).toBeDefined();
+    expect(button('Fix with Claude (about $0.10)')).toBeUndefined();
+  });
+
+  it('should offer Claude for something found that no free fix covers', async () => {
     const engine = new FakeEngine();
     engine.offer = offerOf({ fixes: [timeoutFix()] });
     engine.claude = claudeOf({ can_ask: true, why_not: '' });
-    const { button } = await setup(engine, false);
-    expect(button('Fix with Claude (about $0.10)')).toBeUndefined();
+    const { button } = await setup(engine, { found: ['ms_timeout', 'missing_path'] });
+    expect(button('Fix with Claude (about $0.10)')).toBeDefined();
+  });
+
+  it('should not offer Claude for a hook Claude thinks isn’t needed: that one is turned off', async () => {
+    const engine = new FakeEngine();
+    engine.claude = claudeOf({ can_ask: true, why_not: '' });
+    const { el } = await setup(engine, { verdict: 'not_needed' });
+    expect(el().querySelector('section')).toBeNull();
   });
 
   it('should say why Claude’s last fix was refused', async () => {
@@ -194,7 +224,7 @@ describe('HookFixPanel', () => {
       can_ask: true,
       refused: 'Claude’s fix was refused: it adds a web address.',
     });
-    const { text } = await setup(engine, true);
+    const { text } = await setup(engine, REVIEW);
     expect(text()).toContain('Claude’s fix was refused: it adds a web address.');
   });
 
@@ -207,7 +237,7 @@ describe('HookFixPanel', () => {
         script: { name: 'fmt.ps1', before: 'a', after: 'b', diff: '-a\n+b' },
       }),
     });
-    const { button, text } = await setup(engine, true);
+    const { button, text } = await setup(engine, REVIEW);
     expect(button('Try it')).toBeUndefined();
     expect(text()).toContain('so it isn’t tried before you apply it');
     expect(text()).toContain('Its script, fmt.ps1, line by line');
@@ -216,7 +246,7 @@ describe('HookFixPanel', () => {
   it('should hand both changes of Claude’s fix to the page, so Undo can put both back', async () => {
     const engine = new FakeEngine();
     engine.claude = claudeOf({ proposal: proposalOf() });
-    const { settle, button, called, emitted } = await setup(engine, true);
+    const { settle, button, called, emitted } = await setup(engine, REVIEW);
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     button('Apply Claude’s fix')!.click();
     await settle();
@@ -232,7 +262,7 @@ describe('HookFixPanel', () => {
   it('should try Claude’s fix as Claude proposed it', async () => {
     const engine = new FakeEngine();
     engine.claude = claudeOf({ proposal: proposalOf() });
-    const { settle, button, called } = await setup(engine, true);
+    const { settle, button, called } = await setup(engine, REVIEW);
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     button('Try it')!.click();
     await settle();

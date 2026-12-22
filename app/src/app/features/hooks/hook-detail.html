@@ -105,7 +105,8 @@
 
   <sc-hook-fix
     [hook]="h"
-    [needsLook]="needsLook(d, h)"
+    [found]="foundCodes(d, h)"
+    [verdict]="d.explanation?.verdict ?? ''"
     [focus]="focusFix()"
     (changed)="changed.emit($event)"
   />

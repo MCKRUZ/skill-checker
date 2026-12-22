@@ -148,8 +148,8 @@ export function foundHere(d: HookDetail, h: HookInfo): string[] {
   return d.found.filter((f) => !shown.has(f.code)).map((f) => f.text);
 }
 
-/** Whether the hook needs a look: something found on this PC beyond its notes, or Claude's verdict says so. */
-export function needsLook(d: HookDetail, h: HookInfo): boolean {
-  const verdict = d.explanation?.verdict;
-  return foundHere(d, h).length > 0 || verdict === 'review' || verdict === 'not_needed';
+/** The codes of what foundHere lists, so the Fix section can tell which a free fix covers. */
+export function foundCodes(d: HookDetail, h: HookInfo): string[] {
+  const shown = new Set(h.notes.map((n) => n.code));
+  return d.found.filter((f) => !shown.has(f.code)).map((f) => f.code);
 }

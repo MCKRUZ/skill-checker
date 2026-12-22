@@ -2,7 +2,7 @@
 
 - a timeout written in milliseconds becomes seconds;
 - a matcher written like a permission rule becomes the tool's name, and the rule moves into each hook's `if` field
-  (Claude Code's docs: `if` holds one permission rule, so "also after Edit" is a second handler with its own `if`);
+  (Claude Code's docs: `if` holds one permission rule, so "also for Edit" is a second handler with its own `if`);
 - a command that passes `$CLAUDE_FILE_PATH` (never set) becomes PowerShell that reads the path from the hook's
   input JSON (`tool_input.file_path`) and runs the same command with it. Only plain commands get this; anything
   with pipes, `&&`, quotes or other variables needs Claude.
@@ -25,6 +25,9 @@ from .protocol import ApiError
 
 ORDER = ("matcher_rule", "unset_variable", "ms_timeout")
 PARTNER = {"Write": "Edit", "Edit": "Write"}
+# When a tool event's hook runs, in words: the fix's sentence must not say "after" for a hook that runs before.
+WHEN = {"PreToolUse": "before {tool}", "PostToolUse": "after {tool}", "PostToolUseFailure": "after {tool} fails",
+        "PermissionRequest": "when {tool} asks for permission"}
 _FILE_VAR = re.compile(r"""^"?\$(?:\{CLAUDE_FILE_PATH\}|CLAUDE_FILE_PATH)"?$""")
 _PLAIN_WORD = re.compile(r"^[\w@./\\:=+,-]+$")
 _POWERSHELL = ("$p = ([Console]::In.ReadToEnd() | ConvertFrom-Json).tool_input.file_path; if (-not $p) { exit 0 }; "
@@ -83,8 +86,9 @@ def offered(event: str, matcher: str, hook: dict, pwsh: bool) -> list[dict]:
         code = slip["code"]
         if code == "matcher_rule" and "if" not in hook:
             tool, rule = hook_slips.matcher_rule(event, matcher)
+            when = WHEN[event].format(tool=tool)
             fix = {**slip, "change": f"Match the {tool} tool and move {rule} into the hook's if field, so it runs "
-                                     f"after {tool} on what the rule names."}
+                                     f"{when} on what the rule names."}
             if tool in PARTNER:
                 fix["also"] = {"tool": PARTNER[tool], "rule": PARTNER[tool] + rule[len(tool):]}
             out.append(fix)

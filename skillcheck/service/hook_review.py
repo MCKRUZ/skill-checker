@@ -84,7 +84,7 @@ class HookReview:
                 "verdict_line": _verdict_line(answer["text"]) if answer else "",
                 "kept_reason": mark["reason"] if kept else "", "can_turn_off": row["can_turn_off"],
                 "aside_id": "", "group_index": row["group"],
-                "fix": verdict in ("review", "not_needed") or any(f["code"] in SLIPS for f in found)}
+                "fix": verdict == "review" or any(f["code"] in SLIPS for f in found)}
 
     def _usage(self, row: dict, read: bool, timed: dict) -> list[str]:
         out = []

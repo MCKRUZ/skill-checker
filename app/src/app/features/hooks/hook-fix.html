@@ -38,7 +38,7 @@
                   (change)="setAlso($any($event.target).checked)"
                 />
                 <span>
-                  Also after {{ f.also.tool }} ({{ f.also.rule }}). Claude changes most files with
+                  Also for {{ f.also.tool }} ({{ f.also.rule }}). Claude changes most files with
                   Edit, so a hook for Write alone misses them.
                 </span>
               </label>
@@ -150,7 +150,7 @@
           }
         }
       </div>
-    } @else if (needsLook()) {
+    } @else if (askable()) {
       @if (c.refused) {
         <p class="problem">{{ c.refused }}</p>
       }
