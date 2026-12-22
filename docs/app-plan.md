@@ -609,3 +609,26 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   474 tests; build clean; browser on real data, light 1280 and dark 1024 (Insights report, Activity, Sessions): no
   text under 4.5:1, none under 12 px, no overflow. Not verified: the "Open in browser" button in the desktop app
   (the browser test bridge has no desktop shell); the built app does carry the permission.
+- **2026-12-22, morning: choose where a skill is on.** Matt could not switch executive-eye on in some projects while
+  it was off everywhere: the panel refused ("Switch it on everywhere instead"), because turning on could only remove
+  an "off", never write an "on". Checked live on Claude Code 2.1.329 in two scratch folders: with executive-eye and
+  demo-video off in `~/.claude/settings.json`, a project's `.claude/settings.local.json` with
+  `{"skillOverrides": {"executive-eye": "on"}}` loads executive-eye and leaves demo-video off, so entries merge skill
+  by skill and the most specific file wins. The docs list four values ("on", "off", "name-only",
+  "user-invocable-only") but don't state the merge. Matt chose "Pick where it's on": the skill panel's Turn off /
+  Turn on became one "Choose where it's on…" panel with On everywhere / On everywhere except the projects ticked /
+  On only in the projects ticked / Off everywhere (a project's own skill: on or off there). The project list is
+  sorted by name, shows each project's folder, and can be searched. skillcheck works out every file to write
+  (`SkillSwitch.plan_set`; requests `switch.skill.where`, `switch.skill.set.preview|apply`, replacing
+  `switch.skill.preview|apply`), writes them as one batch, undoes them as one, and puts back what was written if a
+  write fails. A skill switched off by a project's committed `settings.json` can now be switched on with a local
+  "on"; the committed file is still never written. Values other than "on"/"off" are kept when they already do the
+  job. Profiles keep their one-turn switches, with the same rule. Later the same morning, Matt chose to group
+  the folders that aren't projects at the bottom rather than hide them (`claude_code.folder_group`): a drive, a
+  Windows / Program Files / ProgramData / AppData folder, Documents / Downloads and the like (or anything in
+  Downloads), a temp folder, ~/.claude, or a folder that holds other listed projects without a .git or CLAUDE.md
+  of its own. On his 79 folders: 59 projects, 20 others (a "has .git or CLAUDE.md" rule was tried first and
+  rejected: it filed 8 real projects without git as others). The skill panel's list shows both groups under
+  headings; the plugin switch and Move to a project dropdowns use labelled sections. Seen while testing, not
+  caused by this work: the permissions page's "1,250 settings files" test times out at 5 s in the full app run,
+  on the last commit too.

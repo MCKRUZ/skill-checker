@@ -18,6 +18,7 @@ import { ExternalLink } from '../../shared/external-link';
 import { AgoPipe } from '../../shared/format';
 import { undoable } from '../../shared/reorg';
 import { switchSummary } from '../../shared/switches';
+import { projectGroups } from '../../shared/project-groups';
 import { VerdictBadge } from '../../shared/verdict-badge';
 import {
   PluginUsage,
@@ -53,6 +54,7 @@ export class PluginDetail {
   protected readonly scope = signal(EVERYWHERE);
   protected readonly preview = signal<ReorgPreview | null>(null);
   protected readonly projects = signal<readonly ProjectChoice[]>([]);
+  protected readonly groupedProjects = computed(() => projectGroups(this.projects()));
   protected readonly busy = signal(false);
   protected readonly hook = hookLine;
   protected readonly tools = hookTools;

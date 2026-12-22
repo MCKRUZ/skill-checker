@@ -46,6 +46,23 @@ class SwitchLog:
             raise ApiError(str(e)) from e
         return self.record(section, name, file, project, expect, value, texts, batch)
 
+    def write_many(self, section: str, name: str, writes: list[dict], texts: list[str],
+                   batch: str | None) -> list[dict]:
+        """One switch's entries in several files (`file`, `project`, `value`, `expect` each), written in turn. With
+        more than one they need a `batch`; if a later write fails, what was written is put back first."""
+        rows: list[dict] = []
+        try:
+            for w in writes:
+                rows.append(self.write(section, name, w["file"], w["project"], w["value"], w["expect"], texts, batch))
+        except ApiError as failed:
+            if rows:
+                try:
+                    self.undo(rows[0]["id"])
+                except ApiError as stuck:
+                    raise ApiError(f"{failed} The part already written couldn't be put back: {stuck}") from failed
+            raise
+        return rows
+
     def set_members(self, edits: list[dict], batch: str) -> list[dict]:
         """Tool-server switches: each edit puts `name` into the list at `keys` in `file`, or takes it out
         (`member`). Each file is written once; if a later file fails, what was written is put back first."""

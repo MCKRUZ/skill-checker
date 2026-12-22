@@ -9,6 +9,7 @@ import {
   untracked,
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
+import { projectGroups } from '../../shared/project-groups';
 import { Engine } from '../../core/engine';
 import { ProjectChoice, ReorgCheck, ReorgPreview, SkillDetail } from '../../core/models';
 import { Notifier } from '../../core/notifier';
@@ -64,8 +65,12 @@ type Action = 'move' | 'aside';
               aria-label="Project"
             >
               <option value="">Choose a project…</option>
-              @for (p of projects(); track p.path) {
-                <option [value]="p.path">{{ p.name }}</option>
+              @for (g of groupedProjects(); track g.label) {
+                <optgroup [label]="g.label">
+                  @for (p of g.items; track p.path) {
+                    <option [value]="p.path">{{ p.name }}</option>
+                  }
+                </optgroup>
               }
             </select>
             <label
@@ -188,6 +193,7 @@ export class ReorgPanel {
   protected readonly mode = signal<'copy' | 'link'>('copy');
   protected readonly preview = signal<ReorgPreview | null>(null);
   protected readonly projects = signal<readonly ProjectChoice[]>([]);
+  protected readonly groupedProjects = computed(() => projectGroups(this.projects()));
   protected readonly busy = signal(false);
   /** Why each change can't be made for this skill now ('' when it can); null until the engine answers. */
   protected readonly can = signal<ReorgCheck | null>(null);

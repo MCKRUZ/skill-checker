@@ -195,12 +195,18 @@ class SkillSwitchTest(SwitchBase):
         self.switch(self.personal("own-a"), "off", "everywhere")
         self.assertIn("already off", reason(self.personal("own-a"), "everywhere"))
 
-    def test_a_switch_set_in_a_committed_file_is_left_alone(self) -> None:
-        write_json(self.fake.proj_b / ".claude" / switches.SHARED, {switches.SKILLS: {"b1": "off"}})
-        preview = self.sw.skills.preview(self.in_project(self.fake.proj_b, "b1"), "on", str(self.fake.proj_b),
-                                         self.rows())
-        self.assertFalse(preview["allowed"])
-        self.assertIn("git", preview["reason"])
+    def test_a_switch_set_in_a_committed_file_is_beaten_locally_and_left_alone(self) -> None:
+        shared = self.fake.proj_b / ".claude" / switches.SHARED
+        write_json(shared, {switches.SKILLS: {"b1": "off"}})
+        committed = shared.read_text(encoding="utf-8")
+        row = self.in_project(self.fake.proj_b, "b1")
+        preview = self.sw.skills.preview(row, "on", str(self.fake.proj_b), self.rows())
+        self.assertTrue(preview["allowed"], preview["reason"])
+        self.switch(row, "on", self.fake.proj_b)
+        self.assertEqual(json.loads(self.local(self.fake.proj_b).read_text(encoding="utf-8")),
+                         {switches.SKILLS: {"b1": "on"}})
+        self.assertEqual(shared.read_text(encoding="utf-8"), committed, "the committed file is never written")
+        self.assertEqual(self.sw.info(row, self.sw.skills.snapshot())["state"], "on")
 
     def test_undo_refuses_when_the_setting_was_changed_by_hand(self) -> None:
         change = self.switch(self.personal("own-a"), "off", "everywhere")

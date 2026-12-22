@@ -67,8 +67,12 @@
         aria-label="Where"
       >
         <option [value]="everywhere">Everywhere (your own settings)</option>
-        @for (q of projects(); track q.path) {
-          <option [value]="q.path">In {{ q.name }} only</option>
+        @for (g of groupedProjects(); track g.label) {
+          <optgroup [label]="g.label">
+            @for (q of g.items; track q.path) {
+              <option [value]="q.path">In {{ q.name }} only</option>
+            }
+          </optgroup>
         }
       </select>
     }

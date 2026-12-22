@@ -108,6 +108,8 @@ export interface SwitchChange {
   readonly texts: readonly string[] | null;
   readonly at: string;
   readonly undone_at: string | null;
+  /** Shared by every entry one choice wrote; they are undone together. */
+  readonly batch?: string | null;
 }
 
 /** Another skill with the same name, and what Claude Code does with it. */
@@ -154,6 +156,18 @@ export interface ReorgPreview {
 export interface ProjectChoice {
   readonly path: string;
   readonly name: string;
+  /** The folder it sits in, ~ for the home folder; '' for a drive. */
+  readonly parent?: string;
+  /** 'other': a folder Claude Code was opened in that isn't a project (a drive, Downloads, a folder of projects). */
+  readonly group?: 'project' | 'other';
+}
+
+/** Where a skill is on: on or off everywhere (base), the other way round in the projects except_in. */
+export interface SkillWhere {
+  readonly base: 'on' | 'off';
+  readonly except_in: readonly string[];
+  /** The projects to pick from, sorted by name; none for a project's own skill. */
+  readonly projects: readonly ProjectChoice[];
 }
 
 /** How a skill has been used, from Claude Code's session logs. */

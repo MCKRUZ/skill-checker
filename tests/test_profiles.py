@@ -106,9 +106,10 @@ class ProfilesTest(SwitchBase):
         write_json(shared, {switches.SKILLS: {"only-a": "off"}})
         profile = self.capture("A", scope=str(self.fake.proj_a), kinds=["skill"])
         self.set_items(profile, [{**i, "on": True} if i["name"] == "only-a" else i for i in profile["items"]])
+        (self.fake.proj_a / ".claude" / switches.LOCAL).write_text("{not json", encoding="utf-8")
         change = self.call["profiles.preview"]({"profile_id": profile["id"]})["changes"]
         self.assertEqual([(c["label"], c["allowed"]) for c in change], [("only-a", False)])
-        self.assertIn("committed", change[0]["reason"])
+        self.assertIn(switches.LOCAL, change[0]["reason"])
         with self.assertRaises(ApiError, msg="nothing it can change"):
             self.service.profiles.run(FakeJob(), profile["id"])
 

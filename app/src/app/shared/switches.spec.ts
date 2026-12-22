@@ -1,5 +1,5 @@
 import { SameNameCopy, SwitchChange } from '../core/models';
-import { roleLine, switchLine, switchSummary, switchTag } from './switches';
+import { roleLine, switchGroups, switchLine, switchSummary, switchTag } from './switches';
 
 function change(over: Partial<SwitchChange> = {}): SwitchChange {
   return {
@@ -31,6 +31,28 @@ describe('switch words', () => {
     expect(switchSummary(change({ source: 'seen' }))).toBe(
       'Switched off everywhere (outside skillcheck)',
     );
+  });
+
+  it('should show one line per choice, naming where it went on and off', () => {
+    const at = '2026-12-22T10:00:00Z';
+    const batch = [
+      change({ id: 'b3', batch: 'swb1', at, project: 'C:\\R\\proj-b', before: null, after: 'on' }),
+      change({ id: 'b2', batch: 'swb1', at, project: 'C:\\R\\proj-a', before: null, after: 'on' }),
+      change({ id: 'b1', batch: 'swb1', at, project: 'C:\\R\\proj-c', before: 'on', after: null }),
+      change({ id: 'b0', batch: 'swb1', at }),
+    ];
+    const groups = switchGroups([...batch, change({ id: 'old', at: '2026-12-01T10:00:00Z' })]);
+    expect(groups.map((g) => [g.id, g.text])).toEqual([
+      ['b3', 'Switched off everywhere, on in proj-b, proj-a'],
+      ['old', 'Switched off everywhere'],
+    ]);
+  });
+
+  it('should say a project entry removed on its own flipped that project', () => {
+    const removed = change({ project: 'C:\\R\\proj-a', before: 'on', after: null });
+    expect(switchGroups([removed])[0].text).toBe('Switched off in proj-a');
+    const back = change({ project: 'C:\\R\\proj-a', before: 'off', after: null, undone_at: 'x' });
+    expect(switchGroups([back])[0].text).toBe('Switched on in proj-a (undone)');
   });
 
   it('should name the projects where a skill is still on or already off', () => {

@@ -81,6 +81,54 @@ def project_labels(paths) -> dict[Path, str]:
             depth[p] += 1
 
 
+SYSTEM_FOLDERS = frozenset({"windows", "program files", "program files (x86)", "programdata"})
+HOME_FOLDERS = frozenset({"documents", "downloads", "desktop", "pictures", "music", "videos"})
+
+
+def folder_group(p: Path, listed: list[Path], home: Path) -> str:
+    """"project", or "other" for a folder Claude Code was opened in that isn't one: a drive, a system or app folder,
+    one of the home folder's own (Documents, Downloads...) or anything in Downloads, a temp folder, ~/.claude, or a
+    folder that holds other listed projects without being one itself (no .git, no CLAUDE.md)."""
+    if p.parent == p:
+        return "other"
+    names = [n.lower() for n in (p.parts[1:] if p.anchor else p.parts)]
+    if names and names[0] in SYSTEM_FOLDERS:
+        return "other"
+    try:
+        rel = [n.lower() for n in p.relative_to(home).parts]
+    except ValueError:
+        rel = []
+    if rel[:1] == ["onedrive"]:
+        rel = rel[1:]
+    if rel[:1] in (["appdata"], ["downloads"]) or rel == [".claude"] or (len(rel) == 1 and rel[0] in HOME_FOLDERS):
+        return "other"
+    if names and names[-1] in ("temp", "tmp"):
+        return "other"
+    holds = any(p in q.parents for q in listed)
+    if holds and not (p / ".git").exists() and not (p / "CLAUDE.md").is_file():
+        return "other"
+    return "project"
+
+
+def project_choices(home: Path) -> list[dict]:
+    """The projects to pick from, by name (case ignored), each with the folder it sits in (~ for the home folder),
+    then the other folders Claude Code was opened in (folder_group), by name too."""
+    def parent(p: Path) -> str:
+        up = p.parent
+        if up == p:
+            return ""
+        try:
+            return str(Path("~") / up.relative_to(home)) if up != home else "~"
+        except ValueError:
+            return str(up)
+
+    listed = projects(home)
+    labels = project_labels(listed)
+    out = [{"path": str(p), "name": name, "parent": parent(p), "group": folder_group(p, listed, home)}
+           for p, name in labels.items()]
+    return sorted(out, key=lambda c: (c["group"] != "project", c["name"].lower(), c["path"].lower()))
+
+
 def project_key(p: Path) -> str:
     return os.path.normcase(str(Path(p).resolve()))
 
