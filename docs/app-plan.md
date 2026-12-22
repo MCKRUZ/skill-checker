@@ -68,7 +68,8 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
 4. Install approved (install root setting, backups, record).
 5. Tool recipes (SARIF + JSON mapping) and a recipe editor.
 6. Tools screen (install status, install button), settings, library view.
-7. Packaging (engine bundled as a sidecar binary), polish, morning summary.
+7. Packaging (engine bundled as a sidecar binary), polish, morning summary. Until 1.0 (Matt, 2026-12-22): built for this machine only, no installer
+   (`scripts/build-app.ps1`); the engine runs from the repo's `.venv`. The installer and bundled engine come with 1.0.
 
 ## Progress log
 
@@ -632,3 +633,12 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   headings; the plugin switch and Move to a project dropdowns use labelled sections. Seen while testing, not
   caused by this work: the permissions page's "1,250 settings files" test times out at 5 s in the full app run,
   on the last commit too.
+- **2026-12-22, midday: a built app for this machine, until 1.0.** Matt asked why there is no program to start
+  skillcheck. Step 7 (packaging) was never done: on 14 Dec Avast virtualized each new unsigned .exe, and the
+  PyInstaller engine sidecar was never built, so a release build could only fail to find its engine. Matt chose a
+  this-machine-only app until version 1.0. The engine lookup (`engine.rs`, `choose_engine`) is now one rule for
+  every build: `SKILLCHECK_ENGINE_PYTHON`, then a bundled `skillcheck-engine` next to the app (the 1.0 installer),
+  then the repo's own `.venv` python (never sandbox-scanned by Avast; no new engine .exe). `scripts/build-app.ps1`
+  builds `target\release\skillcheck.exe` (no installer) at a third of the cores, refuses while it is open, and
+  `-Shortcut` adds a Start-menu entry. Python changes take effect at the next start; screen changes need a rebuild.
+  Don't run it and `tauri dev` at once: both use `~/.skillcheck`.

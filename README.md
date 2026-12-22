@@ -38,6 +38,14 @@ Run it from source (Rust, Node and the `.venv` set up first):
 cd app; npm install; npx tauri dev
 ```
 
+Or build the app for this machine (`app\src-tauri\target\release\skillcheck.exe`; `-Shortcut` adds it to the Start
+menu). Until version 1.0 there is no installer: the built app runs its engine from this repo's `.venv`, so Python
+changes take effect at the next start, while changes to the screens need a rebuild.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build-app.ps1 -Shortcut
+```
+
 UI-only development against a browser: run `skillcheck serve --http 8765` with `SKILLCHECK_DEV_TOKEN=dev`, then
 `npm start` in `app/` and open http://localhost:4200.
 

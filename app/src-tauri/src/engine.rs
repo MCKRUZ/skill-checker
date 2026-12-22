@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -197,33 +197,75 @@ fn kill_tree(child: &mut Child) {
     let _ = child.kill();
 }
 
-/// Which program runs the engine. `SKILLCHECK_ENGINE_PYTHON` overrides; debug builds use the repo's virtualenv;
-/// release builds use the bundled `skillcheck-engine` sidecar next to the app executable.
+/// Which program runs the engine, for every kind of build: `SKILLCHECK_ENGINE_PYTHON` if set, then the bundled
+/// `skillcheck-engine` next to the app (the installer, from version 1.0), then this repo's own virtualenv. Until 1.0
+/// the app is built for this machine only and runs the engine from the repo, so engine changes need no rebuild.
 fn engine_command() -> Result<(PathBuf, Vec<String>), String> {
-    let serve = || vec!["-m".to_string(), "skillcheck".to_string(), "serve".to_string()];
-    if let Ok(py) = std::env::var("SKILLCHECK_ENGINE_PYTHON") {
-        return Ok((PathBuf::from(py), serve()));
-    }
-    if cfg!(debug_assertions) {
-        let venv = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join(".venv");
-        let py = if cfg!(windows) { venv.join("Scripts").join("python.exe") } else { venv.join("bin").join("python") };
-        if py.is_file() {
-            return Ok((py, serve()));
-        }
-    }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let dir = exe.parent().ok_or("app folder unknown")?;
-    let name = if cfg!(windows) { "skillcheck-engine.exe" } else { "skillcheck-engine" };
-    let sidecar = dir.join(name);
-    if sidecar.is_file() {
-        return Ok((sidecar, vec!["serve".to_string()]));
+    let sidecar = dir.join(if cfg!(windows) { "skillcheck-engine.exe" } else { "skillcheck-engine" });
+    let venv = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join(".venv");
+    let repo_python = if cfg!(windows) { venv.join("Scripts").join("python.exe") } else { venv.join("bin").join("python") };
+    let chosen = std::env::var("SKILLCHECK_ENGINE_PYTHON").ok().map(PathBuf::from);
+    choose_engine(chosen, &sidecar, &repo_python, |p: &Path| p.is_file())
+}
+
+fn choose_engine(
+    chosen: Option<PathBuf>,
+    sidecar: &Path,
+    repo_python: &Path,
+    is_file: impl Fn(&Path) -> bool,
+) -> Result<(PathBuf, Vec<String>), String> {
+    let serve = || vec!["-m".to_string(), "skillcheck".to_string(), "serve".to_string()];
+    if let Some(py) = chosen {
+        return Ok((py, serve()));
     }
-    Err(format!("The skillcheck engine was not found next to {}", exe.display()))
+    if is_file(sidecar) {
+        return Ok((sidecar.to_path_buf(), vec!["serve".to_string()]));
+    }
+    if is_file(repo_python) {
+        return Ok((repo_python.to_path_buf(), serve()));
+    }
+    Err(format!(
+        "The skillcheck engine was not found: neither {} nor {} exists.",
+        sidecar.display(),
+        repo_python.display()
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn found(paths: &[&str]) -> impl Fn(&Path) -> bool {
+        let set: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
+        move |p: &Path| set.iter().any(|q| q == p)
+    }
+
+    #[test]
+    fn a_bundled_engine_next_to_the_app_comes_first() {
+        let pick = choose_engine(None, Path::new("app/skillcheck-engine.exe"), Path::new("repo/python.exe"),
+                                 found(&["app/skillcheck-engine.exe", "repo/python.exe"]));
+        assert_eq!(pick, Ok((PathBuf::from("app/skillcheck-engine.exe"), vec!["serve".to_string()])));
+    }
+
+    #[test]
+    fn without_a_bundled_engine_the_projects_own_python_runs_it() {
+        let pick = choose_engine(None, Path::new("app/skillcheck-engine.exe"), Path::new("repo/python.exe"),
+                                 found(&["repo/python.exe"]));
+        assert_eq!(pick.map(|(py, args)| (py, args.join(" "))),
+                   Ok((PathBuf::from("repo/python.exe"), "-m skillcheck serve".to_string())));
+    }
+
+    #[test]
+    fn the_override_wins_and_nothing_found_names_both_places() {
+        let pick = choose_engine(Some(PathBuf::from("my/python.exe")), Path::new("app/skillcheck-engine.exe"),
+                                 Path::new("repo/python.exe"), found(&["app/skillcheck-engine.exe"]));
+        assert_eq!(pick.unwrap().0, PathBuf::from("my/python.exe"));
+        let none = choose_engine(None, Path::new("app/skillcheck-engine.exe"), Path::new("repo/python.exe"), found(&[]));
+        let message = none.unwrap_err();
+        assert!(message.contains("skillcheck-engine.exe") && message.contains("repo/python.exe"), "{message}");
+    }
 
     #[test]
     fn reply_with_result_is_routed_to_its_request() {
