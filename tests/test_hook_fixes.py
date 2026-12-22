@@ -21,7 +21,9 @@ FORMAT_CS = {"type": "command", "command": "dotnet format --include \"$CLAUDE_FI
              "timeout": 15000}
 
 
-class HookFixesTest(unittest.TestCase):
+class FixHome(unittest.TestCase):
+    """A fake home with the C# format hook in your settings and a plugin hook with a millisecond timeout."""
+
     def setUp(self) -> None:
         os.environ["SKILLCHECK_OFFLINE"] = "1"
         self.tmp = Path(tempfile.mkdtemp(prefix="skillcheck-hook-fixes-"))
@@ -58,6 +60,8 @@ class HookFixesTest(unittest.TestCase):
         return self.call["hooks.fix_apply"]({"id": h["id"], "version": h["version"], "codes": codes,
                                              "options": options})
 
+
+class HookFixesTest(FixHome):
     # ------------------------------------------------------------------ what's offered
     def test_the_csharp_format_hook_is_offered_all_three_fixes_in_order(self):
         out = self.fixes("dotnet format")

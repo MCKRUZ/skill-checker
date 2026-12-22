@@ -17,6 +17,7 @@ from .installs import Installs
 from .file_changes import FileChanges
 from .hook_detail import HookDetail
 from .hook_fixes import HookFixes
+from .hook_try import HookTry
 from .hook_explainer import HookExplainer
 from .hook_review import HookReview
 from .hooks import Hooks
@@ -71,9 +72,10 @@ def _hook_ref(p: dict) -> tuple[str, str, int, int, str]:
     return need(p, "file"), need(p, "event"), need(p, "group", int), need(p, "index", int), need(p, "version")
 
 
-def _fix_ref(p: dict) -> tuple[str, str, list, dict]:
-    """Which hook to fix, the version the page saw, which fixes, and their options."""
-    return need(p, "id"), need(p, "version"), need(p, "codes", list), p.get("options") or {}
+def _fix_ref(p: dict, codes_needed: bool = True) -> tuple[str, str, list, dict]:
+    """Which hook to fix, the version the page saw, which fixes (none: try it as it is), and their options."""
+    codes = need(p, "codes", list) if codes_needed else p.get("codes") or []
+    return need(p, "id"), need(p, "version"), codes, p.get("options") or {}
 
 
 DAY_RANGES = (7, 30, 90, 365, 0)
@@ -140,6 +142,7 @@ class Service:
         self.hook_explainer = HookExplainer(self.hook_detail, self.settings, self.jobs, self.facts)
         self.hook_review = HookReview(self.store, self.hook_detail, self.facts)
         self.hook_fixes = HookFixes(self.hooks)
+        self.hook_try = HookTry(self.hook_fixes)
         self.permissions = Permissions(self.store, user_home, self.switches.log)
         self.connectors = ConnectorSwitch(self.switches.log, user_home)
         self.grading = SessionGrades(self.store, user_home, self.settings, self.jobs,
@@ -192,6 +195,7 @@ class Service:
             "hooks.fixes": lambda p: self.hook_fixes.fixes(need(p, "id")),
             "hooks.fix_preview": lambda p: self.hook_fixes.preview(*_fix_ref(p)),
             "hooks.fix_apply": lambda p: self.hook_fixes.apply(*_fix_ref(p)),
+            "hooks.fix_try": lambda p: self.hook_try.trial(*_fix_ref(p, codes_needed=False)),
             "permissions.list": lambda p: self.permissions.list(),
             "permissions.get": lambda p: self.permissions.get(need(p, "file")),
             "permissions.add": lambda p: self.permissions.add(need(p, "file"), need(p, "list"), need(p, "rule")),
