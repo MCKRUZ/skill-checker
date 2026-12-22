@@ -69,6 +69,19 @@ class HookReviewTest(unittest.TestCase):
         self.assertTrue(any("~/.claude/gone" in r for r in cards[self.lost]["reasons"]))
         self.assertEqual((cards[self.fine]["group"], cards[self.fine]["reasons"]), ("unreviewed", []))
 
+    def test_a_hook_that_never_runs_because_of_its_settings_is_worth_a_look_and_can_be_fixed(self):
+        settings = json.loads(self.user.read_text(encoding="utf-8"))
+        settings["hooks"]["PostToolUse"] = [{"matcher": "Write(*.cs)", "hooks": [
+            {"type": "command", "command": "dotnet format --include \"$CLAUDE_FILE_PATH\"", "timeout": 15000}]}]
+        write_json(self.user, settings)
+        card = self.board()[f"{self.user}#PostToolUse#0#0"]
+        self.assertEqual(card["group"], "look")
+        self.assertEqual(len([r for r in card["reasons"] if "never" in r or "seconds" in r]), 3, card["reasons"])
+        self.assertTrue(card["fix"])
+        self.assertFalse(self.board()[self.fine]["fix"])
+        self.service.hook_detail.explain_now(f"{self.user}#PostToolUse#0#0")
+        self.assertIn("written like a permission rule", self.claude.sent[-1].split("<found>")[-1])
+
     def test_a_kept_mark_holds_only_while_the_hook_and_its_script_are_unchanged(self):
         self.service.handlers()["hooks.keep"]({"id": self.lost, "reason": "it makes the folder itself"})
         card = self.board()[self.lost]

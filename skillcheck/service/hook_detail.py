@@ -14,7 +14,7 @@ import threading
 from pathlib import Path
 from typing import Callable
 
-from .. import hook_checks, hook_history, hook_purpose, hook_risks, hook_traits
+from .. import hook_checks, hook_history, hook_purpose, hook_risks, hook_slips, hook_traits
 from ..tool_names import KnownTools
 from . import hook_moments
 from . import second_look as sl
@@ -92,13 +92,14 @@ class HookDetail:
         return self.ask_about(payload, cancel)
 
     def found(self, src: dict, known: KnownTools | None) -> list[dict]:
-        """What skillcheck checked about the hook on this PC that stays put: notes on its command, then what its script
-        (or, with none, its command) names. How often it ran is left out, so an answer is asked again only when one
-        of these changes."""
+        """What skillcheck checked about the hook on this PC that stays put: notes on its command, slips in its settings
+        that keep it from working, then what its script (or, with none, its command) names. How often it ran is left
+        out, so an answer is asked again only when one of these changes."""
         row, script = src["row"], src["scripts"][0] if src["scripts"] else None
         text = hook_traits.read(script)[0] if script else hook_risks.command_line(src["hook"])
         project = Path(row["project"]) if row["project"] else None
         notes = [{"code": n["code"], "text": n["text"]} for n in row["notes"]]
+        notes += hook_slips.slips(row["event"], row["matcher"], src["hook"])
         return notes + hook_checks.findings(text, script, self.hooks.home, project, src["plugin_root"], known,
                                             everywhere=not row["project"])
 

@@ -22,6 +22,7 @@ DAYS = 30
 # Never a reason to look on its own: true of a whole kind of hook, or (an empty folder) as often a queue that was
 # just emptied as a folder of lessons never written. Claude is still told, and its verdict can make it one.
 QUIET = {"every_tool", "empty_folder"}
+SLIPS = {"matcher_rule", "unset_variable", "ms_timeout"}   # hook_slips: each has a fix
 
 
 class HookReview:
@@ -82,7 +83,8 @@ class HookReview:
                 "version": row["version"], "reasons": reasons, "verdict": verdict,
                 "verdict_line": _verdict_line(answer["text"]) if answer else "",
                 "kept_reason": mark["reason"] if kept else "", "can_turn_off": row["can_turn_off"],
-                "aside_id": "", "group_index": row["group"]}
+                "aside_id": "", "group_index": row["group"],
+                "fix": verdict in ("review", "not_needed") or any(f["code"] in SLIPS for f in found)}
 
     def _usage(self, row: dict, read: bool, timed: dict) -> list[str]:
         out = []
