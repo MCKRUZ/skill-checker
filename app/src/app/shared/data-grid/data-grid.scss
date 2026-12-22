@@ -208,6 +208,14 @@ tbody {
   --tone: var(--ink);
 }
 
+/* Nesting: whatever sits under a heading starts where the heading's name starts, one step in per
+   heading above it, and a faint line drops from each heading's chevron down past what it holds. */
+tr {
+  --level: 0;
+  --step: 16px;
+  --indent: calc(var(--level) * var(--step));
+}
+
 .group-head th {
   padding: 14px 10px 6px 13px;
   background: color-mix(in srgb, var(--bar) 13%, var(--surface-2));
@@ -268,14 +276,14 @@ tbody:first-of-type .group-head th {
 
 .group-head .what {
   display: block;
-  margin: 2px 0 0 20px;
+  margin: 2px 0 0 16px;
   font-weight: 400;
   color: var(--ink-2);
 }
 
 /* A group inside a group, such as one project's skills. */
 .sub-head th {
-  padding: 10px 10px 4px 13px;
+  padding: 10px 10px 4px calc(13px + var(--indent));
   font-size: 12.5px;
   font-weight: 600;
   color: var(--ink);
@@ -299,6 +307,32 @@ td.num {
   font-variant-numeric: tabular-nums;
 }
 
+td.nest {
+  padding-left: calc(13px + var(--indent));
+}
+
+td.nest:not(.lead),
+.sub-head th {
+  position: relative;
+}
+
+/* One 1px line per heading above, each under that heading's chevron. */
+td.nest::before,
+.sub-head th::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  bottom: 0;
+  left: 17px;
+  width: max(0px, calc(var(--indent) - var(--step) + 1px));
+  background: repeating-linear-gradient(
+    to right,
+    var(--axis) 0 1px,
+    transparent 1px var(--step)
+  );
+  pointer-events: none;
+}
+
 tr.selected td {
   background: var(--accent-soft);
   /* Faint text inside the blue tint uses the secondary grey: the faint one is under 4.5:1 on it. */
@@ -306,10 +340,18 @@ tr.selected td {
 }
 
 /* Each group's title stays put when the table scrolls sideways; the row's own column does too (styles.scss). */
+/* Pinned where they sit, so a heading's name and the rows under it share one edge (13px + 16px). */
 .fold,
 .what {
   position: sticky;
-  left: 12px;
+}
+
+.fold {
+  left: calc(9px + var(--indent));
+}
+
+.what {
+  left: calc(29px + var(--indent));
 }
 
 .row {

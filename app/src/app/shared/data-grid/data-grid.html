@@ -125,7 +125,11 @@
           track item.kind === 'group' ? 'g:' + item.path : 'r:' + item.key
         ) {
           @if (item.kind === 'group') {
-            <tr [class.group-head]="item.depth === 0" [class.sub-head]="item.depth > 0">
+            <tr
+              [class.group-head]="item.depth === 0"
+              [class.sub-head]="item.depth > 0"
+              [style.--level]="item.level"
+            >
               <th
                 [attr.colspan]="heads().length"
                 [attr.scope]="item.depth === 0 ? 'rowgroup' : null"
@@ -151,11 +155,16 @@
               class="click"
               [class.selected]="isSelected"
               [class.off]="muted()(item.row)"
+              [style.--level]="item.level"
               (click)="pick.emit(key)"
             >
-              @for (h of heads(); track h.id) {
+              @for (h of heads(); track h.id; let first = $first) {
                 @let tpl = cellFor(h.id);
-                <td [class.num]="h.col.align === 'end'" [class.lead]="h.id === lead()">
+                <td
+                  [class.num]="h.col.align === 'end'"
+                  [class.lead]="h.id === lead()"
+                  [class.nest]="first && item.level > 0"
+                >
                   @if (h.id === lead()) {
                     <button
                       type="button"

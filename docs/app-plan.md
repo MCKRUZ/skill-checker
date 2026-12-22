@@ -642,3 +642,9 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   builds `target\release\skillcheck.exe` (no installer) at a third of the cores, refuses while it is open, and
   `-Shortcut` adds a Start-menu entry. Python changes take effect at the next start; screen changes need a rebuild.
   Don't run it and `tauri dev` at once: both use `~/.skillcheck`.
+- **2026-12-22, afternoon: nested rows indent under their heading.** Matt saw rows under a group heading start left of
+  the heading's name. In the shared grid each item now carries `level` (how many headings it sits under, which is not
+  `depth` when rows with no key skip a heading). The first cell and sub-headings start `13px + 16px × level` in, so a
+  row lines up with its heading's name, and a faint line drops from each heading's arrow past what it holds (Matt
+  picked this over plain indenting or one shared edge). The heading's pinned button and description now rest at
+  their own place; before, the pin pushed the name 3px right of its description.

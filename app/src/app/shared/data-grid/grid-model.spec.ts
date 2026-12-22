@@ -110,6 +110,27 @@ describe('grid groups', () => {
     );
   });
 
+  it('should give each row and heading the number of headings it sits under, so it indents by that', () => {
+    const treesOnly: GridGrouper<Fruit> = {
+      id: 'trees',
+      label: 'Trees',
+      key: (f) => (f.kind === 'tree' ? 'tree' : null),
+    };
+    const items = displayed(FRUIT, [treesOnly, FARMS], new Set(), (f) => f.name);
+    expect(
+      items.map((i) => `${i.level} ${i.kind === 'group' ? `[${i.title}]` : i.row.name}`),
+    ).toEqual([
+      '0 [north]',
+      '1 melon',
+      '0 [tree]',
+      '1 [north]',
+      '2 apple',
+      '2 banana',
+      '1 [south]',
+      '2 cherry',
+    ]);
+  });
+
   it('should show no group rows when nothing groups the table', () => {
     expect(displayed(FRUIT, [], new Set(), (f) => f.name).every((i) => i.kind === 'row')).toBe(
       true,

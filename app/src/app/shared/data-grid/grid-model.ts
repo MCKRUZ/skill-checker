@@ -60,6 +60,8 @@ export type GridItem<T> =
       /** Unique across the table: every grouper above it and its own key. */
       readonly path: string;
       readonly depth: number;
+      /** How many headings it sits under, which is how far it indents. */
+      readonly level: number;
       readonly value: string;
       readonly title: string;
       readonly text: string;
@@ -67,7 +69,7 @@ export type GridItem<T> =
       readonly count: number;
       readonly open: boolean;
     }
-  | { readonly kind: 'row'; readonly key: string; readonly row: T };
+  | { readonly kind: 'row'; readonly key: string; readonly row: T; readonly level: number };
 
 function ordered(keys: Iterable<string>, order: readonly string[] = []): string[] {
   const rank = (k: string) => (order.includes(k) ? order.indexOf(k) : order.length);
@@ -81,13 +83,18 @@ export function displayed<T>(
   closed: ReadonlySet<string>,
   rowKey: (row: T) => string,
 ): GridItem<T>[] {
-  const walk = (here: readonly T[], depth: number, parent: string): GridItem<T>[] => {
+  const walk = (
+    here: readonly T[],
+    depth: number,
+    parent: string,
+    level: number,
+  ): GridItem<T>[] => {
     const g = groupers[depth];
-    if (!g) return here.map((row) => ({ kind: 'row', key: rowKey(row), row }));
+    if (!g) return here.map((row) => ({ kind: 'row', key: rowKey(row), row, level }));
     const loose = here.filter((r) => g.key(r) === null);
     const keyed = here.flatMap((r) => g.key(r) ?? []);
     const keys = ordered(new Set(keyed), g.order);
-    const before = loose.length ? walk(loose, depth + 1, parent) : [];
+    const before = loose.length ? walk(loose, depth + 1, parent, level) : [];
     return before.concat(
       keys.flatMap((value) => {
         const inside = here.filter((r) => g.key(r) === value);
@@ -97,6 +104,7 @@ export function displayed<T>(
           kind: 'group',
           path,
           depth,
+          level,
           value,
           title: g.title?.(value) ?? (value || '(none)'),
           text: g.text?.(value) ?? '',
@@ -104,11 +112,11 @@ export function displayed<T>(
           count: inside.length,
           open,
         };
-        return open ? [head, ...walk(inside, depth + 1, path)] : [head];
+        return open ? [head, ...walk(inside, depth + 1, path, level + 1)] : [head];
       }),
     );
   };
-  return walk(rows, 0, '');
+  return walk(rows, 0, '', 0);
 }
 
 const KEY = (id: string) => `skillcheck.grid.${id}`;

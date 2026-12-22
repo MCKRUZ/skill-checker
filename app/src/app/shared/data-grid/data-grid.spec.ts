@@ -145,6 +145,25 @@ describe('the shared table', () => {
     expect(bodies.map((b) => b.querySelectorAll('button.row').length)).toEqual([2, 2]);
   });
 
+  it('should indent each row’s first cell one step per heading above it, and not at all ungrouped', async () => {
+    const t = await setup();
+    const firsts = () => t.all('tbody tr.click td:first-child');
+    expect(firsts().map((td) => td.classList.contains('nest'))).toEqual([true, true, true, true]);
+    expect(t.all('tbody tr.click').map((tr) => tr.style.getPropertyValue('--level'))).toEqual([
+      '1',
+      '1',
+      '1',
+      '1',
+    ]);
+    expect(t.all('tbody tr.click td.nest').length, 'only the first cell indents').toBe(4);
+    expect(t.all('.group-head').map((tr) => tr.style.getPropertyValue('--level'))).toEqual([
+      '0',
+      '0',
+    ]);
+    await t.choose(t.el().querySelector<HTMLSelectElement>('.group select')!, 'none');
+    expect(firsts().some((td) => td.classList.contains('nest'))).toBe(false);
+  });
+
   it('should let the row’s own column take the room left, counting only its smallest width', async () => {
     const t = await setup();
     const cols = t.all('col');
