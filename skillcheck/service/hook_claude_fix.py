@@ -6,9 +6,13 @@ Its reply is a proposal, checked before it's shown and again before it's applied
 
 - JSON with the hook, its group's matcher, the whole script or null, and why;
 - the same kind of hook, with known fields only, and no masked key copied back;
-- nothing that downloads and runs code, deletes folders or holds a key unless the hook already did;
+- nothing that downloads and runs code, deletes folders or holds a key unless the hook already did, and no more web
+  addresses, network tools, encoded commands or code that builds and runs code than the hook already had;
 - none of the three slips in `hook_slips` left;
-- a script change only to the hook's own script, in your Claude folder or the hook's project.
+- a script change only to the hook's own script, in your Claude folder or the hook's project (any other script
+  isn't even sent), shown line by line.
+
+A proposal is tried before it's applied only if it runs the same program the hook ran.
 
 An answer is kept for the exact text asked about, so an unchanged hook is never asked about twice; a refused one is
 kept too, since it was paid for. Both count toward the same daily limit as Explain. Applying writes the settings
@@ -16,8 +20,10 @@ through the hooks page's change log and the script through the file-change log, 
 """
 from __future__ import annotations
 
+import difflib
 import hashlib
 import json
+import re
 import threading
 from pathlib import Path
 from typing import Callable
@@ -37,6 +43,14 @@ PRICE_USD = 0.10             # what one usually costs (an estimate until measure
 SCRIPT_KIND = "hook_script"
 HOOK_FIELDS = {"type", "command", "args", "timeout", "if", "async", "statusMessage", "once"}
 RISKY = {"runs_downloaded_code", "deletes_files", "secret_in_command"}
+DANGER = (    # (what it is, pattern): a reply may not have more of any than the hook had
+    ("a web address", re.compile(r"\b(?:https?|ftp)://", re.I)),
+    ("a network tool", re.compile(r"\b(?:curl|wget|invoke-webrequest|invoke-restmethod|iwr|irm|nc|ncat|scp|ssh|"
+                                  r"ftp|bitsadmin|certutil)\b", re.I)),
+    ("an encoded command", re.compile(r"(?:^|\s)-e(?:nc|ncodedcommand)?\s|frombase64string|base64\s+-d", re.I)),
+    ("code that builds and runs code", re.compile(r"\b(?:invoke-expression|iex|eval|exec)\b|\bstart-process\b",
+                                                  re.I)),
+)
 FACTS = (
     "Facts about Claude Code hooks:\n"
     "- A hook's input arrives as JSON on stdin: session_id, cwd, hook_event_name; for tool events also tool_name and "
@@ -161,7 +175,7 @@ class HookClaudeFix:
         if not ctx["why_not"]:
             found = self.detail.found(src, self.detail.known()) + hook_slips.slips(row["event"], row["matcher"], hook)
             ctx["payload"], ctx["why_not"] = _payload(ctx, found)
-            ctx["script_text"] = hook_traits.read(script)[0] if script else ""
+            ctx["script_text"] = hook_traits.read(script)[0] if script and ctx["script_editable"] else ""
         ctx["key"] = hashlib.sha256(f"{ASKED_AS}\n{ctx['payload']}".encode("utf-8")).hexdigest()
         return ctx
 
@@ -169,11 +183,10 @@ class HookClaudeFix:
         groups = _event(Path(ctx["row"]["file"]), ctx["row"]["event"])
         new = _fixed_groups(groups, ctx["row"], proposal)
         gi = ctx["row"]["group"]
-        script = None if proposal["script"] is None else {
-            "name": ctx["script"].name, "before": hook_traits.masked_text(ctx["script_text"]),
-            "after": proposal["script"]}
+        script = None if proposal["script"] is None else _script_view(ctx, proposal["script"])
         return {"why": proposal["why"], "before": _shown(groups[gi]), "after": _shown(new[gi]), "script": script,
-                "can_try": script is None, "cost_usd": (answer or {}).get("cost_usd"), "at": (answer or {}).get("at")}
+                **trial_allowed(ctx["hook"], proposal), "cost_usd": (answer or {}).get("cost_usd"),
+                "at": (answer or {}).get("at")}
 
     def _answer(self, key: str) -> dict | None:
         row = self.store.one("SELECT reply, refused, cost_usd, at FROM hook_fix_answers WHERE key = ?", key)
@@ -211,15 +224,30 @@ def check(reply: str, ctx: dict) -> dict:
         raise ApiError("it copied a masked key back")
     if _risks(event, hook_risks.command_line(hook)) - _risks(event, hook_risks.command_line(old)):
         raise ApiError("it adds something that downloads code, deletes folders or holds a key")
+    _no_more_danger(hook_risks.command_line(old), hook_risks.command_line(hook), "its command")
     if script is not None:
         if not isinstance(script, str) or not ctx["script_editable"]:
             raise ApiError("it changes a script skillcheck doesn't change")
         if _risks(event, script) - _risks(event, ctx.get("script_text", "")):
             raise ApiError("its script adds something that downloads code, deletes folders or holds a key")
+        _no_more_danger(ctx.get("script_text", ""), script, "its script")
     left = hook_slips.slips(event, matcher, hook)
     if left:
         raise ApiError(f"it still has a problem: {left[0]['text']}")
     return {"matcher": matcher, "hook": hook, "script": script, "why": hook_traits.masked_text(why.strip())}
+
+
+def _no_more_danger(old: str, new: str, where: str) -> None:
+    for what, pattern in DANGER:
+        if len(pattern.findall(new)) > len(pattern.findall(old)):
+            raise ApiError(f"{where} adds {what}")
+
+
+def program(hook: dict) -> str:
+    """The program a command hook starts, by name: its command when it lists arguments apart, else its first word."""
+    command = str(hook.get("command", "")).strip()
+    first = command if hook_risks.exec_form(hook) else (command.split() or [""])[0]
+    return Path(first.strip("\"'")).name.lower()
 
 
 def _check_shape(hook: dict) -> None:
@@ -234,6 +262,23 @@ def _check_shape(hook: dict) -> None:
         raise ApiError(f"its timeout isn't a whole number of seconds from 1 to {MAX_TIMEOUT}")
     if "if" in hook and not isinstance(hook["if"], str):
         raise ApiError("its if rule isn't text")
+
+
+def _script_view(ctx: dict, after: str) -> dict:
+    before = hook_traits.masked_text(ctx["script_text"])
+    diff = difflib.unified_diff(before.splitlines(), after.splitlines(), "before", "after", lineterm="", n=2)
+    return {"name": ctx["script"].name, "before": before, "after": after, "diff": "\n".join(diff)}
+
+
+def trial_allowed(old: dict, proposal: dict) -> dict:
+    """Whether the proposal may be tried, and why not when it may not."""
+    if proposal["script"] is not None:
+        return {"can_try": False, "try_note": "It changes the script too, and a trial would run the old one."}
+    new = program(proposal["hook"])
+    if new and new not in hook_risks.command_line(old).lower():
+        return {"can_try": False, "try_note": f"It runs {new}, which the hook didn't run before, so it isn't tried "
+                                              "here. Look over the change before you apply it."}
+    return {"can_try": True, "try_note": ""}
 
 
 def _json(reply: str) -> dict:
@@ -261,14 +306,15 @@ def _payload(ctx: dict, found: list[dict]) -> tuple[str, str]:
     row, hook, script = ctx["row"], ctx["hook"], ctx["script"]
     lines = [f"Event: {row['event']}", f"Matcher: {row['matcher'] or '(none)'}",
              "Hook settings:\n" + json.dumps(json.loads(_shown({"hooks": [hook]}))["hooks"][0], indent=2)]
-    if script is not None:
+    if script is not None and not ctx["script_editable"]:
+        lines.append(f"Script {script.name}: it isn't sent, since it's outside your Claude folder and the project.")
+    elif script is not None:
         if script.stat().st_size > EXPLAIN_BYTES:
             return "", f"Its script is bigger than {EXPLAIN_BYTES // 1024} KB, and scripts are never sent in part."
         text = hook_traits.read(script)[0]
         if not text:
             return "", "Its script isn't text, so there's nothing to send."
-        rights = "you may change it" if ctx["script_editable"] else "read only: leave it as it is"
-        lines.append(f"Script {script.name} ({rights}):\n{hook_traits.masked_text(text)}")
+        lines.append(f"Script {script.name} (you may change it):\n{hook_traits.masked_text(text)}")
     checked = "\n".join(f"- {f['text']}" for f in found) or "- Nothing found."
     return "<hook>\n" + "\n".join(lines) + "\n</hook>\n<found>\n" + checked + "\n</found>", ""
 

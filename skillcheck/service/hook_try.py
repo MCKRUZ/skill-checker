@@ -23,6 +23,7 @@ import tempfile
 from pathlib import Path
 
 from .. import claude_code, hook_risks, runner
+from .hook_claude_fix import trial_allowed
 from .hook_fixes import HookFixes
 from .hooks import fingerprint
 from .protocol import ApiError
@@ -82,9 +83,9 @@ class HookTry:
         """The hook's row, the hook as the fixes would leave it, and its group's matcher then."""
         if codes == [CLAUDE] and self.claude is not None:
             ctx, proposal, _, new = self.claude.proposed(hook_id, version)
-            if proposal["script"] is not None:
-                raise ApiError("Claude's fix changes the script too, and a trial would run the old one. Apply it, "
-                               "and use Undo if it misbehaves.")
+            allowed = trial_allowed(ctx["hook"], proposal)
+            if not allowed["can_try"]:
+                raise ApiError(allowed["try_note"])
             group = new[ctx["row"]["group"]]
             return ctx["row"], group["hooks"][ctx["row"]["index"]], str(group.get("matcher") or "")
         if codes:
