@@ -16,6 +16,7 @@ from .improve import Improver
 from .installs import Installs
 from .file_changes import FileChanges
 from .hook_detail import HookDetail
+from .hook_claude_fix import HookClaudeFix
 from .hook_fixes import HookFixes
 from .hook_try import HookTry
 from .hook_explainer import HookExplainer
@@ -133,7 +134,7 @@ class Service:
         self.inventory = SkillInventory(self.store, self.switches, self.usage, self._latest_check, user_home,
                                         self.provenance.label)
         self.projects = Projects(user_home, self.switches.plugins.state)
-        files = FileChanges(self.store, self.home)
+        self.files = files = FileChanges(self.store, self.home)
         self.parts = Parts(user_home, self.switches.plugins.state, files)
         self.memory = Memory(user_home, files)
         self.hooks = Hooks(self.store, user_home, self.switches.plugins.state, self.switches.log)
@@ -142,7 +143,9 @@ class Service:
         self.hook_explainer = HookExplainer(self.hook_detail, self.settings, self.jobs, self.facts)
         self.hook_review = HookReview(self.store, self.hook_detail, self.facts)
         self.hook_fixes = HookFixes(self.hooks)
-        self.hook_try = HookTry(self.hook_fixes)
+        self.hook_claude_fix = HookClaudeFix(self.store, self.hook_fixes, self.hook_detail, files, self.settings,
+                                             self.jobs)
+        self.hook_try = HookTry(self.hook_fixes, self.hook_claude_fix)
         self.permissions = Permissions(self.store, user_home, self.switches.log)
         self.connectors = ConnectorSwitch(self.switches.log, user_home)
         self.grading = SessionGrades(self.store, user_home, self.settings, self.jobs,
@@ -196,6 +199,10 @@ class Service:
             "hooks.fix_preview": lambda p: self.hook_fixes.preview(*_fix_ref(p)),
             "hooks.fix_apply": lambda p: self.hook_fixes.apply(*_fix_ref(p)),
             "hooks.fix_try": lambda p: self.hook_try.trial(*_fix_ref(p, codes_needed=False)),
+            "hooks.fix_claude": lambda p: self.hook_claude_fix.status(need(p, "id")),
+            "hooks.fix_claude_ask": lambda p: self.hook_claude_fix.start(need(p, "id")),
+            "hooks.fix_claude_apply": lambda p: self.hook_claude_fix.apply(need(p, "id"), need(p, "version")),
+            "hooks.script_undo": lambda p: self.hook_claude_fix.undo_script(need(p, "change_id")),
             "permissions.list": lambda p: self.permissions.list(),
             "permissions.get": lambda p: self.permissions.get(need(p, "file")),
             "permissions.add": lambda p: self.permissions.add(need(p, "file"), need(p, "list"), need(p, "rule")),

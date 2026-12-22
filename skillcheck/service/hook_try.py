@@ -44,9 +44,13 @@ _RULE = re.compile(r"^\s*([A-Za-z][\w-]*)\((.*)\)\s*$")
 _EXTENSION = re.compile(r"(\.[A-Za-z0-9]+)$")
 
 
+CLAUDE = "claude"        # the fix to try is Claude's proposal, not the free ones
+
+
 class HookTry:
-    def __init__(self, fixes: HookFixes) -> None:
+    def __init__(self, fixes: HookFixes, claude=None) -> None:
         self.fixes = fixes
+        self.claude = claude    # HookClaudeFix: proposed(id, version)
 
     def trial(self, hook_id: str, version: str, codes: list, options: dict) -> dict:
         row, hook, matcher = self._as_fixed(hook_id, version, codes, options)
@@ -76,6 +80,13 @@ class HookTry:
 
     def _as_fixed(self, hook_id: str, version: str, codes: list, options: dict) -> tuple[dict, dict, str]:
         """The hook's row, the hook as the fixes would leave it, and its group's matcher then."""
+        if codes == [CLAUDE] and self.claude is not None:
+            ctx, proposal, _, new = self.claude.proposed(hook_id, version)
+            if proposal["script"] is not None:
+                raise ApiError("Claude's fix changes the script too, and a trial would run the old one. Apply it, "
+                               "and use Undo if it misbehaves.")
+            group = new[ctx["row"]["group"]]
+            return ctx["row"], group["hooks"][ctx["row"]["index"]], str(group.get("matcher") or "")
         if codes:
             row, _, new = self.fixes._fixed(hook_id, version, codes, options, need_yours=False)
             group = new[row["group"]]

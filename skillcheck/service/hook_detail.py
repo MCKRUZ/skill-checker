@@ -139,11 +139,11 @@ class HookDetail:
         return dict(row) if row else None
 
     def spent_today(self) -> float:
-        """What explaining hooks has cost today, answers kept and cut off alike."""
+        """What asking Claude about hooks has cost today: explanations kept and cut off, and fixes asked for."""
         today = now()[:10]
-        kept = self.store.one("SELECT SUM(cost_usd) AS s FROM hook_explanations WHERE at >= ?", today)
-        cut = self.store.one("SELECT SUM(cost_usd) AS s FROM hook_explain_failures WHERE at >= ?", today)
-        return float((kept or {}).get("s") or 0.0) + float((cut or {}).get("s") or 0.0)
+        return sum(float((self.store.one(f"SELECT SUM(cost_usd) AS s FROM {table} WHERE at >= ?", today) or {})
+                         .get("s") or 0.0)
+                   for table in ("hook_explanations", "hook_explain_failures", "hook_fix_answers"))
 
     def _kept(self, payload: str) -> dict | None:
         row = self.store.one("SELECT text, cost_usd, at, model, verdict FROM hook_explanations WHERE key = ?",

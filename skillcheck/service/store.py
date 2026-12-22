@@ -141,6 +141,9 @@ CREATE TABLE IF NOT EXISTS hook_explain_failures (
 CREATE TABLE IF NOT EXISTS hook_reviews (
     hook_id TEXT PRIMARY KEY, version TEXT NOT NULL, script_hash TEXT NOT NULL, reason TEXT NOT NULL, at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS hook_fix_answers (
+    key TEXT PRIMARY KEY, reply TEXT, refused TEXT NOT NULL, cost_usd REAL, at TEXT NOT NULL, model TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS hook_explanations (
     key TEXT PRIMARY KEY, text TEXT NOT NULL, cost_usd REAL, at TEXT NOT NULL, model TEXT NOT NULL
 );
