@@ -54,7 +54,7 @@
         class="btn small"
         type="button"
         [attr.aria-disabled]="busy() || null"
-        (click)="undo(d.changeId)"
+        (click)="undo(d)"
       >
         Undo
       </button>
@@ -75,6 +75,7 @@
               [stamp]="l"
               [chosen]="selected()?.id ?? null"
               (open)="choose($event)"
+              (fix)="openFix($event)"
               (turnOff)="turnOffCard($event)"
               (putBack)="putBack($event)"
             />
@@ -175,7 +176,12 @@
                 </p>
               }
 
-              <sc-hook-detail [hook]="h" [runs]="runs(h)" />
+              <sc-hook-detail
+                [hook]="h"
+                [runs]="runs(h)"
+                [focusFix]="fixFocus() === h.id"
+                (changed)="fixed($event)"
+              />
 
               <dl class="facts">
                 <dt>{{ typeWords(h.type) }}</dt>

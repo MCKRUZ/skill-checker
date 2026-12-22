@@ -102,4 +102,11 @@
       <p class="quiet">{{ d.why_not }}</p>
     }
   </section>
+
+  <sc-hook-fix
+    [hook]="h"
+    [needsLook]="needsLook(d, h)"
+    [focus]="focusFix()"
+    (changed)="changed.emit($event)"
+  />
 }

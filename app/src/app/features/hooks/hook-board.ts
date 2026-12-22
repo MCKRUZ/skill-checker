@@ -46,6 +46,8 @@ export class HookBoardPanel {
   /** The card shown in the side panel. */
   readonly chosen = input<string | null>(null);
   readonly open = output<string>();
+  /** Open the hook at its Fix section. */
+  readonly fix = output<string>();
   readonly turnOff = output<HookCard>();
   readonly putBack = output<string>();
 

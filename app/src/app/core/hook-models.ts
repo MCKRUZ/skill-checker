@@ -200,6 +200,8 @@ export interface HookCard {
   readonly aside_id: string;
   /** A set-aside hook's command or prompt. */
   readonly text?: string;
+  /** Whether it has a slip with a free fix, or Claude's verdict says review or probably not needed. */
+  readonly fix?: boolean;
 }
 
 export interface HookBoard {
@@ -221,4 +223,82 @@ export interface HookExplainStatus {
     readonly id: string;
     readonly progress: Readonly<Record<string, unknown>>;
   } | null;
+}
+
+/** A slip in a hook's settings that keeps it from working (skillcheck/hook_slips.py). Each has a free fix. */
+export type HookSlipCode = 'matcher_rule' | 'unset_variable' | 'ms_timeout';
+
+/** One free fix: the problem in plain words, and what the fix changes. */
+export interface HookFixOption {
+  readonly code: HookSlipCode;
+  readonly text: string;
+  readonly change: string;
+  /** For a rule on Write or Edit: the other tool, so the hook can run after both. */
+  readonly also?: { readonly tool: string; readonly rule: string };
+}
+
+/** The free fixes on offer for one hook; see skillcheck/service/hook_fixes.py. */
+export interface HookFixOffer {
+  readonly id: string;
+  readonly version: string;
+  /** False for plugin and managed hooks and hooks holding a key: the fixes are shown as advice only. */
+  readonly fixable: boolean;
+  readonly why_not: string;
+  readonly fixes: readonly HookFixOption[];
+}
+
+/** The hook's settings before and after the fixes, keys masked. */
+export interface HookFixPreview {
+  readonly before: string;
+  readonly after: string;
+}
+
+/** One trial run of a hook as a fix would leave it; see skillcheck/service/hook_try.py. */
+export interface HookTrial {
+  readonly exit_code: number;
+  readonly seconds: number;
+  readonly timed_out: boolean;
+  /** Whether the hook changed the made-up file it was handed. */
+  readonly changed: boolean;
+  /** What it printed, cut short, keys masked. */
+  readonly output: string;
+  /** "a made-up sample.cs", or '' when it was handed no file. */
+  readonly sample: string;
+}
+
+export interface HookScriptProposal {
+  readonly name: string;
+  readonly before: string;
+  readonly after: string;
+  /** The change line by line. */
+  readonly diff: string;
+}
+
+/** Claude's proposed fix, checked by the engine; see skillcheck/service/hook_claude_fix.py. */
+export interface HookClaudeProposal {
+  readonly why: string;
+  readonly before: string;
+  readonly after: string;
+  readonly script: HookScriptProposal | null;
+  readonly can_try: boolean;
+  readonly try_note: string;
+  readonly cost_usd: number | null;
+  readonly at: string | null;
+}
+
+export interface HookClaudeFixStatus {
+  readonly can_ask: boolean;
+  readonly why_not: string;
+  /** What one question usually costs. */
+  readonly price_usd: number;
+  readonly proposal: HookClaudeProposal | null;
+  /** Why Claude's last fix for this hook as it is now was refused; '' when it wasn't. */
+  readonly refused: string;
+}
+
+/** A fix applied: its settings change, and for Claude's fix, its script change; each can be undone. */
+export interface HookFixDone {
+  readonly text: string;
+  readonly change_id: string;
+  readonly script_change_id: string | null;
 }

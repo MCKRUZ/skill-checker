@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { Engine } from '../../core/engine';
-import { HookCard, HookChange, HookInfo, HookList } from '../../core/hook-models';
+import { HookCard, HookChange, HookFixDone, HookInfo, HookList } from '../../core/hook-models';
 import { Notifier } from '../../core/notifier';
 import { DataGrid } from '../../shared/data-grid/data-grid';
 import { GridCell } from '../../shared/data-grid/grid-templates';
@@ -42,6 +42,8 @@ interface Draft {
 interface Done {
   readonly text: string;
   readonly changeId: string;
+  /** Claude's fix also changed the hook's script: Undo puts that back first. */
+  readonly scriptChangeId: string | null;
 }
 
 /**
@@ -69,6 +71,8 @@ export class HooksPage {
   protected readonly busy = signal(false);
   protected readonly saveError = signal('');
   protected readonly done = signal<Done | null>(null);
+  /** The hook the board's Fix button opened, so its panel scrolls to the Fix section. */
+  protected readonly fixFocus = signal<string | null>(null);
   /** The rows' ids in the order the table shows them, so the first can be opened. */
   protected readonly order = signal<readonly string[]>([]);
 
@@ -158,7 +162,20 @@ export class HooksPage {
   protected choose(id: string): void {
     if (id === this.selected()?.id || !this.leaveDraft()) return;
     this.draft.set(null);
+    this.fixFocus.set(null);
     this.chosen.set(id);
+  }
+
+  /** Open a hook from its board card, at its Fix section. */
+  protected openFix(id: string): void {
+    this.choose(id);
+    if (this.selected()?.id === id) this.fixFocus.set(id);
+  }
+
+  /** A fix was applied from the side panel: keep it for the Undo bar and read the list again. */
+  protected async fixed(f: HookFixDone): Promise<void> {
+    this.done.set({ text: f.text, changeId: f.change_id, scriptChangeId: f.script_change_id });
+    await this.load();
   }
 
   /** True when there is no unsaved edit, or the person agrees to drop it. */
@@ -229,9 +246,18 @@ export class HooksPage {
     await this.change('hooks.put_back', { aside_id: asideId });
   }
 
-  protected async undo(changeId: string): Promise<void> {
+  protected async undo(d: Done): Promise<void> {
     if (this.busy() || !this.leaveDraft()) return;
-    if (await this.change('hooks.undo', { change_id: changeId })) {
+    if (d.scriptChangeId) {
+      try {
+        await this.engine.call('hooks.script_undo', { change_id: d.scriptChangeId });
+      } catch (e) {
+        this.notify.error('Its script wasn’t put back', e);
+        return;
+      }
+      this.done.set({ ...d, scriptChangeId: null });
+    }
+    if (await this.change('hooks.undo', { change_id: d.changeId })) {
       this.done.set(null);
       this.notify.good('Undone');
     }
@@ -253,7 +279,7 @@ export class HooksPage {
     this.busy.set(true);
     try {
       const got = await this.engine.call<HookChange>(method, params);
-      this.done.set({ text: got.text, changeId: got.change_id });
+      this.done.set({ text: got.text, changeId: got.change_id, scriptChangeId: null });
     } catch (e) {
       if (failed) failed(e);
       else this.notify.error('That didn’t work', e);

@@ -4,11 +4,12 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
   untracked,
 } from '@angular/core';
 import { Engine } from '../../core/engine';
-import { HookDetail, HookExplanation, HookInfo } from '../../core/hook-models';
+import { HookDetail, HookExplanation, HookFixDone, HookInfo } from '../../core/hook-models';
 import { jobResult } from '../../core/job-result';
 import { Notifier } from '../../core/notifier';
 import {
@@ -19,12 +20,14 @@ import {
   happenedText,
   historyLines,
   historyNote,
+  needsLook,
   noTraitsText,
   scanText,
   traitText,
   waitNote,
   waitText,
 } from './hook-detail-words';
+import { HookFixPanel } from './hook-fix';
 import { RunState, noPurposeText, purposeSource } from './hook-words';
 
 /**
@@ -38,6 +41,7 @@ import { RunState, noPurposeText, purposeSource } from './hook-words';
   selector: 'sc-hook-detail',
   templateUrl: './hook-detail.html',
   styleUrl: './hook-detail.scss',
+  imports: [HookFixPanel],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class HookDetailPanel {
@@ -47,6 +51,10 @@ export class HookDetailPanel {
   readonly hook = input.required<HookInfo>();
   /** Whether it runs at its moment, which the page knows from the whole list. */
   readonly runs = input<RunState>('runs');
+  /** Open at the Fix section: the board's Fix button chose this hook. */
+  readonly focusFix = input(false);
+  /** A fix was applied, so the page can offer Undo and read the list again. */
+  readonly changed = output<HookFixDone>();
 
   protected readonly detail = signal<HookDetail | null>(null);
   protected readonly failed = signal('');
@@ -54,6 +62,7 @@ export class HookDetailPanel {
 
   protected readonly purposeSource = purposeSource;
   protected readonly foundHere = foundHere;
+  protected readonly needsLook = needsLook;
   protected readonly noPurposeText = noPurposeText;
   protected readonly traitText = traitText;
   protected readonly scanText = scanText;

@@ -5,6 +5,7 @@ import { EngineEvent } from '../../core/models';
 import { HookDetail, HookInfo } from '../../core/hook-models';
 import { HookDetailPanel } from './hook-detail';
 import { detailOf } from './hook-detail-words.spec';
+import { claudeOf, offerOf } from './hook-fix-words.spec';
 import { hook } from './hook-words.spec';
 
 /** Answers hooks.detail from `details`, and finishes a hooks.explain job the way the engine does. */
@@ -13,6 +14,7 @@ class FakeEngine {
   readonly details = new Map<string, HookDetail>();
   private handlers: ((e: EngineEvent) => void)[] = [];
   hold: Promise<void> | null = null;
+  claude = claudeOf({ can_ask: true, why_not: '' });
   explained: Record<string, unknown> = {
     status: 'done',
     result: {
@@ -45,6 +47,8 @@ class FakeEngine {
       );
       return { id: 'job_1', status: 'running' } as T;
     }
+    if (method === 'hooks.fixes') return offerOf({ id: String(params['id']) }) as T;
+    if (method === 'hooks.fix_claude') return this.claude as T;
     throw new Error(`unexpected ${method}`);
   }
 }
@@ -81,7 +85,12 @@ describe('HookDetailPanel', () => {
     );
     const { text } = await setup(engine, h);
     expect(text('.why .note-text')).toBe('Stops force pushes. It reads the command first.');
-    expect(engine.calls).toEqual([{ method: 'hooks.detail', params: { id: h.id } }]);
+    // Only reads: the details, and the fixes on offer. Nothing asks Claude.
+    expect(engine.calls.map((c) => c.method).sort()).toEqual([
+      'hooks.detail',
+      'hooks.fix_claude',
+      'hooks.fixes',
+    ]);
   });
 
   it('should list what the code suggests with its line, how often its moment came and its history', async () => {
@@ -154,5 +163,20 @@ describe('HookDetailPanel', () => {
     release();
     await settle();
     expect(text('.why .note-text')).toBe('About B.');
+  });
+  it('should offer Claude’s fix only for a hook something was found wrong with', async () => {
+    const engine = new FakeEngine();
+    const fine = hook({ id: 'a' });
+    const slipped = hook({ id: 'b' });
+    engine.details.set('a', detailOf({ id: 'a' }));
+    engine.details.set(
+      'b',
+      detailOf({ id: 'b', found: [{ code: 'matcher_rule', text: 'Its matcher never matches.' }] }),
+    );
+    const first = await setup(engine, fine);
+    expect(first.button('Fix with Claude (about $0.10)')).toBeUndefined();
+    first.fixture.componentRef.setInput('hook', slipped);
+    await first.settle();
+    expect(first.button('Fix with Claude (about $0.10)')).toBeDefined();
   });
 });

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { HookDetail, HookMoment } from '../../core/hook-models';
 import {
   foundHere,
+  needsLook,
   handOffText,
   happenedText,
   historyLines,
@@ -146,5 +147,26 @@ describe('what skillcheck found on this PC', () => {
     });
     expect(foundHere(d, h)).toEqual(['It names the folder ~/.claude/x, which isn’t on this PC.']);
     expect(foundHere(detailOf(), h)).toEqual([]);
+  });
+});
+
+describe('whether a hook needs a look', () => {
+  const explained = (verdict: 'keep' | 'review' | 'not_needed') =>
+    detailOf({
+      explanation: { text: 'x', cost_usd: null, at: '2026-12-21', model: 'm', verdict },
+    });
+
+  it('should say yes when something was found beyond the notes the panel already shows', () => {
+    const slip = { code: 'ms_timeout', text: 'Its timeout is 60000.' };
+    expect(needsLook(detailOf({ found: [slip] }), hook())).toBe(true);
+    const noted = hook({ notes: [{ level: 'review', code: 'ms_timeout', text: 'x' }] });
+    expect(needsLook(detailOf({ found: [slip] }), noted)).toBe(false);
+  });
+
+  it('should follow Claude’s verdict when nothing was found', () => {
+    expect(needsLook(explained('review'), hook())).toBe(true);
+    expect(needsLook(explained('not_needed'), hook())).toBe(true);
+    expect(needsLook(explained('keep'), hook())).toBe(false);
+    expect(needsLook(detailOf(), hook())).toBe(false);
   });
 });

@@ -1,0 +1,176 @@
+@let o = offer();
+@let c = claude();
+
+@if (failed(); as why) {
+  <section aria-labelledby="fix-title">
+    <h3 id="fix-title">Fix it</h3>
+    <p class="quiet">Couldn’t check this hook for fixes: {{ why }}</p>
+  </section>
+} @else if (shown() && o && c) {
+  <section class="fix" aria-labelledby="fix-title">
+    <h3 id="fix-title">Fix it</h3>
+
+    @if (o.fixes.length) {
+      @if (!o.fixable) {
+        <p class="quiet">{{ o.why_not }} What would fix it:</p>
+      }
+      <ul class="fixes">
+        @for (f of o.fixes; track f.code) {
+          <li [attr.data-fix]="f.code">
+            @if (o.fixable) {
+              <label class="pick">
+                <input
+                  type="checkbox"
+                  [checked]="!skipped().has(f.code)"
+                  (change)="toggle(f.code, $any($event.target).checked)"
+                />
+                <span>{{ f.change }}</span>
+              </label>
+            } @else {
+              <p>{{ f.change }}</p>
+            }
+            <p class="source">{{ f.text }}</p>
+            @if (f.also && o.fixable && !skipped().has(f.code)) {
+              <label class="pick also">
+                <input
+                  type="checkbox"
+                  [checked]="also()"
+                  (change)="setAlso($any($event.target).checked)"
+                />
+                <span>
+                  Also after {{ f.also.tool }} ({{ f.also.rule }}). Claude changes most files with
+                  Edit, so a hook for Write alone misses them.
+                </span>
+              </label>
+            }
+          </li>
+        }
+      </ul>
+
+      @if (o.fixable) {
+        <div class="actions">
+          <button
+            type="button"
+            class="btn small"
+            [disabled]="!!busy() || !codes().length"
+            (click)="showChange()"
+          >
+            {{ busy() === 'preview' ? 'Reading…' : 'Show the change' }}
+          </button>
+          <button
+            type="button"
+            class="btn small"
+            [disabled]="!!busy() || !codes().length"
+            (click)="tryIt('free')"
+          >
+            {{ busy() === 'try' ? 'Running…' : 'Try it' }}
+          </button>
+          <button
+            type="button"
+            class="btn small primary"
+            [disabled]="!!busy() || !codes().length"
+            (click)="apply()"
+          >
+            {{ busy() === 'apply' ? 'Applying…' : 'Apply' }}
+          </button>
+        </div>
+      }
+
+      @if (preview(); as p) {
+        <div class="change">
+          <div>
+            <h4>Now</h4>
+            <pre class="code mono">{{ p.before }}</pre>
+          </div>
+          <div>
+            <h4>After the fix</h4>
+            <pre class="code mono">{{ p.after }}</pre>
+          </div>
+        </div>
+      }
+      @if (trial(); as t) {
+        @if (t.of === 'free') {
+          <div class="trial" role="status">
+            <p>{{ trialText(t.result) }}</p>
+            @if (t.result.output) {
+              <pre class="code mono">{{ t.result.output }}</pre>
+            }
+          </div>
+        }
+      }
+    }
+
+    @if (c.proposal; as p) {
+      <div class="claude">
+        <h4>Claude’s fix</h4>
+        <p class="answer">{{ p.why }}</p>
+        <div class="change">
+          <div>
+            <h4>Now</h4>
+            <pre class="code mono">{{ p.before }}</pre>
+          </div>
+          <div>
+            <h4>After the fix</h4>
+            <pre class="code mono">{{ p.after }}</pre>
+          </div>
+        </div>
+        @if (p.script; as s) {
+          <h4>Its script, {{ s.name }}, line by line</h4>
+          <pre class="code mono diff">{{ s.diff }}</pre>
+        }
+        @if (costText(p); as cost) {
+          <p class="source">{{ cost }}</p>
+        }
+        <div class="actions">
+          @if (p.can_try) {
+            <button type="button" class="btn small" [disabled]="!!busy()" (click)="tryIt('claude')">
+              {{ busy() === 'try' ? 'Running…' : 'Try it' }}
+            </button>
+          }
+          <button
+            type="button"
+            class="btn small primary"
+            [disabled]="!!busy()"
+            (click)="applyClaude()"
+          >
+            {{ busy() === 'apply' ? 'Applying…' : 'Apply Claude’s fix' }}
+          </button>
+        </div>
+        @if (p.try_note) {
+          <p class="source">{{ p.try_note }}</p>
+        }
+        @if (trial(); as t) {
+          @if (t.of === 'claude') {
+            <div class="trial" role="status">
+              <p>{{ trialText(t.result) }}</p>
+              @if (t.result.output) {
+                <pre class="code mono">{{ t.result.output }}</pre>
+              }
+            </div>
+          }
+        }
+      </div>
+    } @else if (needsLook()) {
+      @if (c.refused) {
+        <p class="problem">{{ c.refused }}</p>
+      }
+      @if (c.can_ask) {
+        <button
+          type="button"
+          class="btn small"
+          [class.primary]="!o.fixes.length"
+          [disabled]="!!busy()"
+          (click)="askClaude()"
+        >
+          {{ busy() === 'ask' ? 'Asking Claude…' : askLabel(c.price_usd) }}
+        </button>
+        <p class="source">
+          Claude is sent this hook’s settings and, if it’s yours, its script, with keys masked. Its
+          fix is checked before it’s shown, and nothing changes until you apply it.
+        </p>
+      } @else if (c.why_not && !o.fixes.length) {
+        <p class="quiet">{{ c.why_not }}</p>
+      }
+    }
+  </section>
+}

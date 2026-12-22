@@ -47,6 +47,9 @@
               <div class="actions">
                 @if (!c.aside_id) {
                   <button class="btn small" type="button" (click)="open.emit(c.id)">Open</button>
+                  @if (c.fix && c.group !== 'off') {
+                    <button class="btn small" type="button" (click)="fix.emit(c.id)">Fix</button>
+                  }
                 }
                 @if (c.group === 'kept') {
                   <button

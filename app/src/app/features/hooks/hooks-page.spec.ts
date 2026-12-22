@@ -6,6 +6,7 @@ import { HookList } from '../../core/hook-models';
 import { EngineEvent } from '../../core/models';
 import { card } from './hook-board-words.spec';
 import { detailOf } from './hook-detail-words.spec';
+import { claudeOf, offerOf, proposalOf, timeoutFix } from './hook-fix-words.spec';
 import { hook, hookList } from './hook-words.spec';
 import { HooksPage } from './hooks-page';
 
@@ -44,6 +45,9 @@ class FakeEngine {
   readonly calls: { method: string; params: Record<string, unknown> }[] = [];
   fail = '';
   reply: HookList = list();
+  /** Board cards say they can be fixed, and their hooks offer the free timeout fix. */
+  fixable = false;
+  claude = claudeOf();
   on(_handler: (e: EngineEvent) => void): () => void {
     return () => undefined;
   }
@@ -58,6 +62,7 @@ class FakeEngine {
           command: h.command,
           script: '',
           can_turn_off: h.can_turn_off,
+          fix: this.fixable,
         }),
       );
       return Promise.resolve({ hooks: cards, logs_read: true } as T);
@@ -75,6 +80,15 @@ class FakeEngine {
     }
     if (method === 'hooks.detail')
       return Promise.resolve(detailOf({ id: String(params['id']) }) as T);
+    if (method === 'hooks.fixes') {
+      const fixes = this.fixable ? [timeoutFix()] : [];
+      return Promise.resolve(offerOf({ id: String(params['id']), fixes }) as T);
+    }
+    if (method === 'hooks.fix_claude') return Promise.resolve(this.claude as T);
+    if (method === 'hooks.fix_claude_apply') {
+      const done = { change_id: 'sw_2', script_change_id: 'fc_1', text: 'Fixed a Stop hook' };
+      return Promise.resolve(done as T);
+    }
     if (method === this.fail)
       return Promise.reject(new Error('That hook was changed outside skillcheck'));
     return Promise.resolve({ change_id: 'sw_1', text: 'Done it' } as T);
@@ -504,5 +518,44 @@ describe('HooksPage', () => {
     button('List')!.click();
     await settle();
     expect(el().querySelector('sc-data-grid')).toBeTruthy();
+  });
+  it('should open a hook from its board card at the Fix section', async () => {
+    const engine = new FakeEngine();
+    engine.fixable = true;
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    try {
+      const { el, settle, button, detail } = await setup(engine);
+      button('Review')!.click();
+      await settle();
+      const guard = [...el().querySelectorAll('.hook-card')].find((c) =>
+        c.textContent!.includes('node guard.js'),
+      )!;
+      [...guard.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Fix')!.click();
+      await settle();
+      expect(detail()).toContain('node guard.js');
+      expect(detail()).toContain('Set its timeout to 60 seconds.');
+      expect(scrolled).toHaveBeenCalled();
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
+
+  it('should put back the script, then the settings, when undoing Claude’s fix', async () => {
+    const engine = new FakeEngine();
+    engine.claude = claudeOf({ proposal: proposalOf() });
+    const { el, settle, button } = await setup(engine);
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    button('Apply Claude’s fix')!.click();
+    await settle();
+    expect(el().querySelector('.undo-bar')!.textContent).toContain('Fixed a Stop hook');
+    expect(engine.calls.filter((c) => c.method === 'hooks.list')).toHaveLength(2);
+    button('Undo')!.click();
+    await settle();
+    const undos = engine.calls.filter((c) => c.method.endsWith('undo'));
+    expect(undos).toEqual([
+      { method: 'hooks.script_undo', params: { change_id: 'fc_1' } },
+      { method: 'hooks.undo', params: { change_id: 'sw_2' } },
+    ]);
   });
 });
