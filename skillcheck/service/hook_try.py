@@ -8,6 +8,10 @@ is stopped when it ends or runs out of time. What it printed comes back cut shor
 Never run here: hooks from plugins or managed settings (skillcheck doesn't change those, so there's nothing to try),
 prompt and agent hooks (they ask a model), and hooks that download code and run it, delete folders, or hold a key.
 A hook written as one shell line runs in Git Bash, as Claude Code runs it on Windows.
+
+The hook really runs: a skip-list is not a sandbox. So a project's hook is run only when Claude Code trusts that
+project (it would run the hook there anyway), and the hook gets only the environment variables tools need to start
+(PATH, the user's folders, temp), never the app's keys or tokens.
 """
 from __future__ import annotations
 
@@ -18,7 +22,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from .. import hook_risks, runner
+from .. import claude_code, hook_risks, runner
 from .hook_fixes import HookFixes
 from .hooks import fingerprint
 from .protocol import ApiError
@@ -30,6 +34,12 @@ FILE_TOOLS = ("Write", "Edit", "MultiEdit", "Read", "NotebookEdit")
 TOOL_EVENTS = ("PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest")
 SAMPLES = {".cs": "class  Sample { }\n", ".ts": "const  x = {a:1}\n", ".tsx": "export const X = ()=> <div/>\n",
            ".js": "const  x = {a:1}\n", ".py": "x=1\n", ".json": '{"a":1}\n', ".md": "# Sample\n"}
+KEEP_ENV = {k.upper() for k in (
+    "PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "COMSPEC", "SYSTEMDRIVE", "TEMP", "TMP", "TMPDIR", "HOME",
+    "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "USERNAME", "USER", "LOGNAME", "USERDOMAIN", "COMPUTERNAME", "APPDATA",
+    "LOCALAPPDATA", "PROGRAMDATA", "ALLUSERSPROFILE", "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432",
+    "COMMONPROGRAMFILES", "COMMONPROGRAMFILES(X86)", "COMMONPROGRAMW6432", "PSMODULEPATH", "NUMBER_OF_PROCESSORS",
+    "PROCESSOR_ARCHITECTURE", "OS", "LANG", "LC_ALL", "SHELL", "DOTNET_ROOT", "NVM_HOME", "NVM_SYMLINK")}
 _RULE = re.compile(r"^\s*([A-Za-z][\w-]*)\((.*)\)\s*$")
 _EXTENSION = re.compile(r"(\.[A-Za-z0-9]+)$")
 
@@ -41,6 +51,10 @@ class HookTry:
     def trial(self, hook_id: str, version: str, codes: list, options: dict) -> dict:
         row, hook, matcher = self._as_fixed(hook_id, version, codes, options)
         _refuse(row, hook)
+        if row["scope"] != "user" and not (row.get("project") and
+                                           claude_code.trusted(self.fixes.hooks.home, Path(row["project"]))):
+            raise ApiError("This project isn't trusted in Claude Code yet, so Claude Code doesn't run its hooks, and "
+                           "skillcheck won't either. Open the project in Claude Code and trust it first.")
         folder = Path(tempfile.mkdtemp(prefix="skillcheck-try-"))
         try:
             tool, tool_input, sample = _sample(row["event"], matcher, hook, folder)
@@ -50,7 +64,7 @@ class HookTry:
                      "hook_event_name": row["event"],
                      **({"tool_name": tool, "tool_input": tool_input} if row["event"] in TOOL_EVENTS else {})}
             res = runner.stream(_command(hook, project), input_text=json.dumps(stdin), timeout=limit(hook),
-                                cwd=str(project), env={"CLAUDE_PROJECT_DIR": str(project)}, shims=False)
+                                cwd=str(project), env=_environment(project), shims=False)
             if res.rc == -3:
                 raise ApiError(res.stderr)
             output = hook_risks.masked("\n".join(t for t in (res.stdout.strip(), res.stderr.strip()) if t))
@@ -113,6 +127,12 @@ def _sample(event: str, matcher: str, hook: dict, folder: Path) -> tuple[str, di
     sample = folder / f"sample{ext.group(1) if ext else '.txt'}"
     sample.write_text(SAMPLES.get(sample.suffix, "hello\n"), encoding="utf-8")
     return tool, {"file_path": str(sample)}, sample
+
+
+def _environment(project: Path) -> dict:
+    """Changes to the engine's environment for the hook: every variable not in KEEP_ENV removed (None)."""
+    gone = {k: None for k in os.environ if k.upper() not in KEEP_ENV}
+    return {**gone, "CLAUDE_PROJECT_DIR": str(project)}
 
 
 def _command(hook: dict, project: Path) -> list[str]:

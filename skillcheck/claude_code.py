@@ -128,6 +128,14 @@ def projects(home: Path) -> list[Path]:
     return list(found.values())
 
 
+def trusted(home: Path, project: Path) -> bool:
+    """True when the project's folder trust was accepted in Claude Code (its hooks and shared settings run)."""
+    key = real_key(project)
+    entries = _read_json(home / ".claude.json").get("projects") or {}
+    return any(isinstance(v, dict) and v.get("hasTrustDialogAccepted") is True and real_key(Path(k)) == key
+               for k, v in entries.items())
+
+
 def _personal(home: Path, project_list: list[Path], seen: set[str]) -> list[Found]:
     root = home / ".claude" / "skills"
     if not root.is_dir():

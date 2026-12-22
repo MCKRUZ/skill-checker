@@ -81,7 +81,34 @@ class HookTryTest(FixHome):
         self.assertEqual(cwd, project)
         self.assertFalse(Path(cwd).exists(), "the temp folder is removed afterwards")
 
+    def trust(self, project: Path, accepted: bool) -> None:
+        config = self.fake.home / ".claude.json"
+        data = json.loads(config.read_text(encoding="utf-8"))
+        entry = data["projects"].setdefault(str(project), {})
+        entry["hasTrustDialogAccepted"] = accepted
+        config.write_text(json.dumps(data), encoding="utf-8")
+
+    def test_a_project_hook_runs_only_when_claude_code_trusts_the_project(self):
+        settings = self.fake.proj_a / ".claude" / "settings.json"
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        settings.write_text(json.dumps({"hooks": {"Stop": [{"hooks": [python_hook("print('ran')")]}]}}),
+                            encoding="utf-8")
+        self.trust(self.fake.proj_a, False)
+        with self.assertRaises(ApiError) as e:
+            self.trial("print('ran')")
+        self.assertIn("trust", str(e.exception))
+        self.trust(self.fake.proj_a, True)
+        self.assertIn("ran", self.trial("print('ran')")["output"])
+
+    def test_the_hook_gets_no_keys_from_the_apps_environment(self):
+        self.write_hooks({"Stop": [{"hooks": [python_hook(
+            "import sys; sys.stdin.read(); print(os.environ.get('SOME_API_KEY'), bool(os.environ.get('PATH')))")]}]})
+        with mock.patch.dict(os.environ, {"SOME_API_KEY": "secret-value-123"}):
+            out = self.trial("SOME_API_KEY")
+        self.assertIn("None True", out["output"])
+
     def test_a_project_hook_runs_in_its_project(self):
+        self.trust(self.fake.proj_a, True)
         settings = self.fake.proj_a / ".claude" / "settings.json"
         settings.parent.mkdir(parents=True, exist_ok=True)
         settings.write_text(json.dumps({"hooks": {"Stop": [{"hooks": [python_hook(
