@@ -648,3 +648,9 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   row lines up with its heading's name, and a faint line drops from each heading's arrow past what it holds (Matt
   picked this over plain indenting or one shared edge). The heading's pinned button and description now rest at
   their own place; before, the pin pushed the name 3px right of its description.
+- **2026-12-22, afternoon: the built app showed bare HTML.** Angular's production build inlined critical CSS and
+  loaded the main stylesheet as `media="print"`, switched on by an inline `<script>`; the app's CSP
+  (`script-src 'self'`) blocks inline script, so the stylesheet never applied. Every release build had it; `tauri dev`
+  never inlines, so it looked fine there. Fixed with `inlineCritical: false` in angular.json's production config, and
+  `npm run build` (Tauri's beforeBuildCommand) now runs `scripts/check-page.mjs`, which fails on any inline script or
+  `on…=` handler in the built page. Matt confirmed the rebuilt app looks right.
