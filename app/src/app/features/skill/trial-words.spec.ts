@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Check, Version } from '../../core/models';
 import { BoxStatus, TestTasks, TrialResult, TrialRun } from '../../core/trial-models';
 import {
+  bothMissed,
   cannotTest,
   cannotWrite,
   descriptionAdvice,
@@ -146,6 +147,33 @@ describe('the marks behind a score', () => {
     expect(misses(r, 'with')).toEqual([]);
     expect(tally(before)).toBe('failed');
     expect(leftOut(r)).toBe(0);
+  });
+});
+
+describe('checks neither answer met', () => {
+  const met = { met: true, why: '' };
+  const over = { met: false, why: 'The answer is roughly 215 words, over the 200-word limit.' };
+  // From the real run on Dec 19: the request asked for under 200 words, and both answers ran past it.
+  const ceo = {
+    id: 't02',
+    prompt: 'Our CEO needs a summary of the postmortem below. Keep it under 200 words.',
+    should_use: true,
+    checks: ['The answer is under 200 words.', 'The answer names the decisions awaiting her.'],
+    with: { answer: 'a', error: '', marks: [over, met] },
+    without: { answer: 'b', error: '', marks: [{ ...over, why: 'About 215 words.' }, met] },
+  };
+  const oneSide = { ...ceo, id: 't03', without: { answer: 'b', error: '', marks: [met, met] } };
+
+  it('lists a check only when both halves missed it, with the reason the skill half got', () => {
+    const r = result({ tasks: [oneSide, ceo] });
+    expect(bothMissed(r)).toEqual([
+      { task: 2, check: 'The answer is under 200 words.', why: over.why },
+    ]);
+  });
+
+  it('lists nothing for a run scored the older way, or one the box could not test fairly', () => {
+    expect(bothMissed(result({ per: undefined, tasks: [ceo] }))).toEqual([]);
+    expect(bothMissed(result({ unfair: 'x', tasks: [ceo] }))).toEqual([]);
   });
 });
 

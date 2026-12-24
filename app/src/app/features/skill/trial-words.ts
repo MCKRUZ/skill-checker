@@ -147,6 +147,21 @@ export function misses(r: TrialResult, half: 'with' | 'without'): Miss[] {
   );
 }
 
+/**
+ * Checks that neither answer met. They can't show a difference between the halves, and each means one of two
+ * things: the check asks for something its request doesn't, or the task is harder than any answer manages.
+ */
+export function bothMissed(r: TrialResult): Miss[] {
+  if (!r.per || r.unfair) return [];
+  return r.tasks.flatMap((t, i) =>
+    t.checks.flatMap((check, n) =>
+      t.with.marks?.[n]?.met === false && t.without.marks?.[n]?.met === false
+        ? [{ task: i + 1, check, why: t.with.marks[n].why }]
+        : [],
+    ),
+  );
+}
+
 /** One answer's own score. */
 export function tally(answer: TaskAnswer): string {
   if (answer.passed !== undefined && answer.passed !== null)

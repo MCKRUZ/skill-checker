@@ -4,6 +4,7 @@ import { TestTasks, TrialRun } from '../../core/trial-models';
 import { AgoPipe } from '../../shared/format';
 import { dollars } from '../usage/usage-words';
 import {
+  bothMissed,
   descriptionAdvice,
   headline,
   leftOut,
@@ -50,6 +51,22 @@ import {
       }
       @for (n of notes(); track n) {
         <p class="note">{{ n }}</p>
+      }
+      @if (neither().length) {
+        <div class="note neither">
+          <p>
+            Neither answer met {{ neither().length === 1 ? 'this check' : 'these checks' }}, so
+            {{ neither().length === 1 ? 'it shows' : 'they show' }} no difference between the halves.
+            Read {{ neither().length === 1 ? 'it' : 'each' }} against its task: if the task doesn't
+            ask for it, the check is wrong; if it does, the task may be harder than any answer
+            manages.
+          </p>
+          <ul>
+            @for (m of neither(); track $index) {
+              <li>Task {{ m.task }}: {{ m.check }}</li>
+            }
+          </ul>
+        </div>
       }
       @if (missed(); as both) {
         <div class="pair misses">
@@ -137,6 +154,10 @@ export class TrialRunView {
       { label: 'Missed with the skill', items: misses(result, 'with') },
       { label: 'Missed without it', items: misses(result, 'without') },
     ];
+  });
+  protected readonly neither = computed(() => {
+    const result = this.run().result;
+    return result ? bothMissed(result) : [];
   });
   protected readonly cost = dollars;
 
