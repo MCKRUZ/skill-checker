@@ -4,6 +4,7 @@ import { TestTasks, TrialRun } from '../../core/trial-models';
 import { AgoPipe } from '../../shared/format';
 import { dollars } from '../usage/usage-words';
 import {
+  descriptionAdvice,
   headline,
   leftOut,
   misses,
@@ -37,6 +38,9 @@ import {
       }
       @if (picked(); as p) {
         <p class="note">{{ p }}</p>
+      }
+      @if (advice(); as a) {
+        <p class="note advice">{{ a }}</p>
       }
       @if (ungraded(); as n) {
         <p class="note">
@@ -117,6 +121,10 @@ export class TrialRunView {
   protected readonly picked = computed(() => {
     const result = this.run().result;
     return result && !result.unfair ? pickedLine(result) : null;
+  });
+  protected readonly advice = computed(() => {
+    const result = this.run().result;
+    return result && !result.unfair ? descriptionAdvice(result) : null;
   });
   protected readonly ungraded = computed(() => {
     const result = this.run().result;

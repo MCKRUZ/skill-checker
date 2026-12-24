@@ -4,6 +4,7 @@ import { BoxStatus, TestTasks, TrialResult, TrialRun } from '../../core/trial-mo
 import {
   cannotTest,
   cannotWrite,
+  descriptionAdvice,
   headline,
   leftOut,
   misses,
@@ -233,5 +234,27 @@ describe('pickedLine', () => {
   it('says nothing for a waza run, which cannot tell', () => {
     expect(pickedLine(result({ tasks: [task(true, null)] }))).toBeNull();
     expect(pickedLine(result({ tasks: [task(true)] }))).toBeNull();
+  });
+});
+
+describe('descriptionAdvice', () => {
+  const task = (should_use: boolean, used_skill?: boolean | null) =>
+    ({ should_use, used_skill }) as unknown as TrialResult['tasks'][number];
+
+  it('points at the description when Claude skipped the skill on a task that needs it', () => {
+    const advice = descriptionAdvice(result({ tasks: [task(true, true), task(true, false), task(false, false)] }));
+    expect(advice).toContain('1 task that needs it');
+    expect(advice).toContain('description');
+    expect(advice).toContain('SkillOpt');
+  });
+
+  it('points at a description that is too broad when Claude used the skill where it should not', () => {
+    const advice = descriptionAdvice(result({ tasks: [task(true, true), task(false, true)] }));
+    expect(advice).toContain('too broad');
+  });
+
+  it('says nothing when Claude chose right every time, or when the run cannot tell', () => {
+    expect(descriptionAdvice(result({ tasks: [task(true, true), task(false, false)] }))).toBeNull();
+    expect(descriptionAdvice(result({ tasks: [task(true, null)] }))).toBeNull();
   });
 });

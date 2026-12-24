@@ -110,6 +110,28 @@ export function pickedLine(r: TrialResult): string | null {
   return `Claude ${parts.join(', and ')}.`;
 }
 
+/**
+ * When Claude chose wrong about using the skill, what to fix: the description, which is what Claude reads to decide,
+ * not the instructions. Null when it chose right every time, or the run can't tell.
+ */
+export function descriptionAdvice(r: TrialResult): string | null {
+  const known = r.tasks.filter((t) => typeof t.used_skill === 'boolean');
+  const skipped = known.filter((t) => t.should_use && !t.used_skill).length;
+  const intruded = known.filter((t) => !t.should_use && t.used_skill).length;
+  const parts = [
+    skipped
+      ? `Claude didn't pick the skill on ${skipped} ${skipped === 1 ? 'task that needs it' : 'tasks that need it'}. ` +
+        'Claude decides from the description, so fix the description first: better instructions can’t help a ' +
+        'skill that isn’t picked, and SkillOpt only changes the instructions.'
+      : '',
+    intruded
+      ? `Claude used the skill on ${intruded} ${intruded === 1 ? 'task' : 'tasks'} it should leave alone, so the ` +
+        'description may be too broad.'
+      : '',
+  ].filter(Boolean);
+  return parts.length ? parts.join(' ') : null;
+}
+
 export interface Miss {
   readonly task: number;
   readonly check: string;
