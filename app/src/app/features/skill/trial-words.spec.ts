@@ -172,6 +172,13 @@ describe('notes', () => {
     expect(notes(run({ version_id: 'v2' }), [later, learned], TASKS)[0]).toContain('practised');
   });
 
+  it('warns too when the Claude improver made the version from practice-task results', () => {
+    const fromResults = { ...version(undefined, 'claude-improver'), practised: 1 };
+    expect(notes(run(), [fromResults], TASKS)[0]).toContain('practised');
+    const plain = { ...version(undefined, 'claude-improver'), practised: 0 };
+    expect(notes(run(), [plain], TASKS)).toEqual([]);
+  });
+
   it('compares times, not text, when the clock offset changed between them', () => {
     const tasks = { ...TASKS, written_at: '2026-12-18T10:30:00-05:00' };
     const earlier = run({ started_at: '2026-12-18T11:00:00-04:00' });

@@ -283,7 +283,7 @@ class Workspace:
         return self.skill(sid)
 
     def add_version(self, skill_id: str, src_dir: Path, created_by: str, note: str = "",
-                    parent_id: str | None = None) -> dict:
+                    parent_id: str | None = None, practised: bool = False) -> dict:
         row = self.store.one("SELECT COALESCE(MAX(number), 0) AS n FROM versions WHERE skill_id = ?", skill_id)
         number = int(row["n"]) + 1 if row else 1
         dest = self.root / skill_id / f"v{number}" / safe_folder_name(src_dir.name)
@@ -295,7 +295,8 @@ class Workspace:
                     f"(not copied, links or names cmd.exe would misread: {', '.join(skipped[:10])})"
             v = self.store.insert("versions", {"id": new_id("v"), "skill_id": skill_id, "number": number,
                                                "path": str(dest), "parent_id": parent_id, "created_by": created_by,
-                                               "note": note, "digest": digest(dest), "created_at": now()})
+                                               "note": note, "digest": digest(dest), "created_at": now(),
+                                               "practised": int(practised)})
         except BaseException:
             # A v<n> folder with no version row would make every later version of this skill fail at n.
             remove_tree(dest)          # the folder this call just made

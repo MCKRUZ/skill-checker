@@ -12,7 +12,7 @@ import shutil
 from pathlib import Path
 from typing import Callable
 
-from .briefs import create_brief, improve_brief
+from .briefs import create_brief, improve_brief, test_evidence
 from .checks import STAGE_FOR_VERDICT, Checks
 from .jobs import Job
 from .makers import AGENT_CONFIG, Maker, MakeRequest, MakeResult
@@ -73,6 +73,16 @@ class Improver:
     def improve(self, job: Job, version_id: str, maker_id: str | None, model: str) -> dict:
         return self.improve_with(job, version_id, self.maker(maker_id), model)
 
+    def _test_evidence(self, version_id: str, skill_id: str) -> list[dict]:
+        """What the practice tasks of this version's latest finished test run showed, on the current test tasks."""
+        tasks = self.store.one("SELECT * FROM skill_tasks WHERE id = ?", skill_id)
+        run = self.store.one("SELECT * FROM trials WHERE version_id = ? AND status = 'done' "
+                             "ORDER BY finished_at DESC, rowid DESC LIMIT 1", version_id)
+        if not tasks or not run or not run.get("result"):
+            return []
+        groups = {t["id"]: (t["group"], t["prompt"]) for t in tasks["tasks"]["tasks"]}
+        return test_evidence(run["result"], groups)
+
     def improve_with(self, job: Job, version_id: str, maker: Maker, model: str) -> dict:
         """Runs in a job thread. Returns the make row; `to_version_id` is set when the maker changed the skill."""
         version = self.workspace.version(version_id)
@@ -80,7 +90,8 @@ class Improver:
         check = self.improvable(version_id)
         listed = _frontmatter(Path(version["path"]))
         keep = trigger_words.words(listed_text(listed)[:LISTING_LIMIT])
-        brief = improve_brief(skill["name"], self.checks.report(check["id"])["report"], keep)
+        evidence = self._test_evidence(version_id, skill["id"])
+        brief = improve_brief(skill["name"], self.checks.report(check["id"])["report"], keep, evidence)
         workdir = self.workspace.scratch_copy(version, "improve")
         make_id = self._start_row(job, skill["id"], maker, "improve", version_id)
         self.store.update("skills", skill["id"], {"stage": "improving", "updated_at": now()})
@@ -95,7 +106,7 @@ class Improver:
                 elif digest(workdir) != version["digest"]:
                     new_version = self.workspace.add_version(
                         skill["id"], workdir, created_by=maker.id, parent_id=version_id,
-                        note=_note(f"Improved by {maker.display}", result))
+                        note=_note(f"Improved by {maker.display}", result), practised=bool(evidence))
         except BaseException as e:
             # The skill must not stay "improving", nor the make "running", until the app restarts.
             self.store.update("skills", skill["id"], {"stage": STAGE_FOR_VERDICT.get(check["verdict"], "needs_review"),

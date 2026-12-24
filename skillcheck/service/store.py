@@ -207,7 +207,9 @@ class Store:
                                     # Claude's one-line verdict on a hook: keep, review, not_needed or ''
                                     ("hook_explanations", "verdict", "TEXT NOT NULL DEFAULT ''"),
                                     # the text an explanation answers, whatever model gave it ('' before models)
-                                    ("hook_explanations", "text_key", "TEXT NOT NULL DEFAULT ''")):
+                                    ("hook_explanations", "text_key", "TEXT NOT NULL DEFAULT ''"),
+                                    # 1 when whoever made the version saw results of some of the test tasks
+                                    ("versions", "practised", "INTEGER NOT NULL DEFAULT 0")):
             cols = {r[1] for r in self._db.execute(f"PRAGMA table_info({table})")}
             if column not in cols:
                 self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")

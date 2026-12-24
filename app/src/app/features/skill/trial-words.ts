@@ -175,16 +175,16 @@ export function notes(
       : '',
     older ? "This run used older test tasks, so don't compare it with newer runs." : '',
     practised(run.version_id, versions)
-      ? 'SkillOpt practised on some of these tasks before this version, so the score flatters it.'
+      ? 'This version, or one it was made from, practised on some of these tasks, so the score flatters it.'
       : '',
   ].filter(Boolean);
 }
 
-/** Whether SkillOpt wrote this version or one it was made from. */
+/** Whether this version, or one it was made from, was written by SkillOpt or from test results. */
 function practised(versionId: string, versions: readonly Version[]): boolean {
   const v = versions.find((x) => x.id === versionId);
   if (!v) return false;
-  if (v.created_by === 'skillopt') return true;
+  if (v.created_by === 'skillopt' || v.practised) return true;
   return !!v.parent_id && practised(v.parent_id, versions);
 }
 

@@ -59,6 +59,8 @@ export interface Version {
   readonly note: string;
   readonly digest: string;
   readonly created_at: string;
+  /** 1 when whoever made it saw results of some of the test tasks. */
+  readonly practised?: number;
   readonly checks?: readonly Check[];
 }
 
