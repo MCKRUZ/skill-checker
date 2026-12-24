@@ -14,6 +14,7 @@ from pathlib import Path
 from .. import claude_models as cm
 from . import memory as mem
 from . import review_briefs as briefs
+from . import review_cost as cost
 from . import review_files as extra
 from . import review_pack as pack
 from .jobs import Job, Jobs
@@ -25,10 +26,6 @@ from .store import Store, new_id, now
 
 RESEARCH_DAYS = 30
 USER = "user"
-# Rough sizes for estimates, from tokens the reviewer reads and writes; Claude Code's tool turns re-read context.
-TURN_FACTOR = 3
-OUT_PER_PIECE = {"review": 450, "check": 150}
-RESEARCH_IN_CHARS, RESEARCH_OUT = 240_000, 6000
 
 
 class InstructionReview:
@@ -109,14 +106,7 @@ class InstructionReview:
         free = free_checks(files)
         reviewed = sum(1 for p in free["pieces"] if any(f.name == p["file"] and f.under_review for f in files))
         chars = sum(len(f.text) for f in files) + pack.MAX_NOTES_BYTES // 2 + pack.MAX_REPORT_CHARS // 2
-        steps = []
-        if not self._research():
-            steps.append({"step": "research", "model": first,
-                          "usd": cm.estimate_usd(first, RESEARCH_IN_CHARS, RESEARCH_OUT)})
-        steps.append({"step": "review", "model": first,
-                      "usd": cm.estimate_usd(first, chars * TURN_FACTOR, OUT_PER_PIECE["review"] * reviewed)})
-        steps.append({"step": "check", "model": second,
-                      "usd": cm.estimate_usd(second, chars * TURN_FACTOR, OUT_PER_PIECE["check"] * reviewed)})
+        steps = cost.steps(first, second, chars, reviewed, research=not self._research())
         total = sum(s["usd"] or 0 for s in steps)
         return {"scope": scope, "files": len([f for f in files if f.under_review]), "pieces": reviewed,
                 "steps": steps, "total_usd": round(total, 2), "limit_usd": self.settings.get("review_limit_usd"),
@@ -151,6 +141,7 @@ class InstructionReview:
             held = pack.build(folder, self.memory.home, files, free, self.memory._found(),
                               "" if scope == USER else scope, report, outcomes)
             spent, research = self._step_research(job, folder, plan, limit, spent)
+            step_usd = {"research": spent}
             if research:
                 held.append("research.md")
             job.step(f"{cm.label(plan['model'])} is reviewing {len(reviewed)} files")
@@ -158,11 +149,14 @@ class InstructionReview:
             run = self.run(briefs.review(free["pieces"], reviewed, held, bool(research)), folder, READ_TOOLS,
                            plan["model"], limit - spent, job.cancel)
             spent += run.cost_usd
+            step_usd["review"] = run.cost_usd
             if run.cut_off:
                 raise RunError(f"The review stopped before it finished: {run.why}", 0)
             result = {**read_review(run.text, free["pieces"], reviewed, folder, set(held)), "free": free,
                       "held": held, "checked": False, "check_note": ""}
+            before = spent
             spent, result = self._step_check(job, folder, plan, held, result, limit, spent)
+            result = {**result, "step_usd": {**step_usd, "check": spent - before}}
             self.store.update("instruction_reviews", review_id, {"status": "done", "cost_usd": spent,
                                                                  "result": result})
             return {"review": review_id, "cost_usd": spent}

@@ -692,3 +692,7 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
     copied as they are, because an applied change is written back. A security review (Dec 23) found the first
     version's gaps (more key shapes, a project's settings reaching his files, linked agent files, cut before masking);
     all fixed with tests. Checked on his 88 real note files: nothing masked wrongly.
+  - *Cost estimate (Matt, Dec 23).* It came in low on both real runs ($4.59 for $5.38, $5.04 for $6.48).
+    `service/review_cost.py` is set from those two: cost follows the number of pieces, and research cost $1.26, not
+    $0.36. It now gives $5.92 and $6.51. The split between review and check is assumed, because those runs kept only
+    totals; each review now stores what every step cost (`step_usd` in its result) to correct it from.

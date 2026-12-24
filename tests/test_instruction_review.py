@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 
 from skillcheck import claude_models as cm
-from skillcheck.service import review_pack
+from skillcheck.service import review_cost, review_pack
 from skillcheck.service.file_changes import FileChanges
 from skillcheck.service.instruction_review import USER, InstructionReview
 from skillcheck.service.jobs import Jobs
@@ -156,6 +156,8 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(self.prompts[0][1], ("WebSearch", "WebFetch"))
         self.assertEqual(self.prompts[1][1], ("Read", "Grep", "Glob"))
         self.assertAlmostEqual(view["review"]["cost_usd"], 0.4 + 1.25 + 0.5)
+        self.assertEqual({k: round(v, 2) for k, v in view["result"]["step_usd"].items()},
+                         {"research": 0.4, "review": 1.25, "check": 0.5})
         result = view["result"]
         self.assertTrue(result["checked"])
         items = {i["title"] or i["id"]: i for i in result["items"]}
@@ -302,6 +304,23 @@ class WiredTest(unittest.TestCase):
         finally:
             service.jobs.wait_all()
             service.store.close()
+
+
+class CostTest(unittest.TestCase):
+    def test_the_estimate_is_not_below_what_the_real_reviews_cost_nor_far_above(self) -> None:
+        """Matt's two real reviews of Dec 23, 2026 (Opus 5.5 reviewing, Fable 5.2 checking). An estimate that comes
+        in low is what he saw both times, and he decides from it whether to spend the money."""
+        for chars, pieces, research, real in ((343_377, 76, True, 5.3848), (368_385, 115, False, 6.4849)):
+            total = sum(s["usd"] for s in review_cost.steps("claude-opus-5-5", "claude-fable-5-2", chars, pieces,
+                                                            research))
+            self.assertGreaterEqual(total, real, f"{pieces} pieces")
+            self.assertLessEqual(total, real * 1.15, f"{pieces} pieces")
+
+    def test_the_research_estimate_covers_what_the_real_research_cost(self) -> None:
+        step = review_cost.steps("claude-opus-5-5", "claude-fable-5-2", 343_377, 76, True)[0]
+        self.assertEqual(step["step"], "research")
+        self.assertGreaterEqual(step["usd"], 1.2616)
+        self.assertLessEqual(step["usd"], 1.2616 * 1.15)
 
 
 class ApplyTest(unittest.TestCase):
