@@ -35,8 +35,10 @@ BETAS = ("claude-code-", "context-management-", "effort-", "interleaved-thinking
          "thinking-binding-controls-", "thinking-token-count-")
 
 # Dollars per million tokens: input, output, cache read, 5-minute cache write, 1-hour cache write.
-# Checked 2026-12-18 against platform.claude.com/docs/en/about-claude/pricing.md. A model not listed is refused.
+# Checked 2026-12-24 against platform.claude.com/docs/en/about-claude/pricing.md. A model not listed is refused.
+# Every model Settings offers for writing test tasks or testing in the box must be here (tests/test_claude_models.py).
 PRICES = {
+    "claude-fable-5-2": (8.0, 40.0, 0.20, 10.0, 16.0),
     "claude-sonnet-5-5": (2.0, 10.0, 0.10, 2.5, 4.0),
     "claude-opus-5-5": (4.0, 20.0, 0.20, 5.0, 8.0),
     "claude-haiku-5-5": (0.10, 0.50, 0.01, 0.125, 0.20),
