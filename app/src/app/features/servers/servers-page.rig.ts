@@ -1,7 +1,9 @@
 /** The servers page specs' shared rig: sample servers, a fake engine and the page set up around them. */
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
+import { ClaudeModels } from '../../core/claude-model-models';
 import { Engine } from '../../core/engine';
+import { claudeModels } from '../../shared/claude-models.testing';
 import { EngineEvent, JobView } from '../../core/models';
 import { Notifier } from '../../core/notifier';
 import { Server, ServerChange, ServersList } from '../../core/server-models';
@@ -54,6 +56,31 @@ export const CHANGE: ServerChange = {
   batch: 'b1',
 };
 
+export const HAIKU = 'claude-haiku-5-5';
+export const OPUS = 'claude-opus-5-5';
+
+/** The model list, with the Test connection summary set to Haiku. */
+export function serverModels(): ClaudeModels {
+  const base = claudeModels();
+  return {
+    ...base,
+    features: [
+      ...base.features,
+      {
+        key: 'mcp_summary',
+        label: 'Say what an MCP server does, after a test',
+        starts: 'click',
+        default: HAIKU,
+        setting: 'model_mcp_summary',
+        allowed: ['claude-fable-5-2', OPUS, HAIKU],
+        never: [],
+        never_why: '',
+        current: HAIKU,
+      },
+    ],
+  };
+}
+
 export function job(status: JobView['status']): JobView {
   return {
     id: 'j1',
@@ -87,6 +114,7 @@ export class FakeEngine {
       this.tests = [...this.tests, params];
       return Promise.resolve(this.testReply as T);
     }
+    if (method === 'claude.models') return Promise.resolve(serverModels() as T);
     return Promise.resolve((method === 'servers.list' ? this.list : job('running')) as T);
   }
 

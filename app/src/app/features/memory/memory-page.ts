@@ -6,6 +6,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { Engine } from '../../core/engine';
 import { MemoryItem, MemoryList } from '../../core/memory-models';
 import { Notifier } from '../../core/notifier';
@@ -40,7 +41,7 @@ interface Done {
  */
 @Component({
   selector: 'sc-memory-page',
-  imports: [AgoPipe, DataGrid, GridCell],
+  imports: [AgoPipe, DataGrid, GridCell, RouterLink],
   templateUrl: './memory-page.html',
   styleUrls: ['../parts/parts-page.scss', './memory-page.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

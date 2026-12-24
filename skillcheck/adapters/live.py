@@ -30,9 +30,9 @@ GENERIC_DISTRACTORS = [
 class LLM:
     """Tiny model client: Anthropic API if a key is set, otherwise the local `claude` CLI (your Claude Code login)."""
 
-    def __init__(self) -> None:
+    def __init__(self, model: str) -> None:
         self.key = os.environ.get("ANTHROPIC_API_KEY")
-        self.model = os.environ.get("SKILLCHECK_MODEL", "claude-haiku-5-5")
+        self.model = model                  # a full model id: the API needs one, and the CLI takes it too
         self.cli = which("claude")
         self.calls = 0
 
@@ -56,7 +56,7 @@ class LLM:
         env = {k: None for k in os.environ if k == "CLAUDECODE" or k.startswith("CLAUDE_CODE_")}
         with tempfile.TemporaryDirectory(prefix="skillcheck-claude-", ignore_cleanup_errors=True) as config_dir:
             cmd = [self.cli, "-p", "--output-format", "text",
-                   "--model", os.environ.get("SKILLCHECK_CLI_MODEL", "haiku"),
+                   "--model", self.model,
                    *locked_args(Path(config_dir)), "--no-session-persistence", "--tools", ""]
             res = stream(cmd, input_text=prompt, timeout=300, env=env)
         if res.rc != 0:
@@ -80,12 +80,12 @@ class TriggerTest(Adapter):
 
     def available(self, ctx: Context) -> tuple[bool, str]:
         ok, why = super().available(ctx)
-        if ok and not LLM().ok:
+        if ok and not LLM(ctx.llm_model).ok:
             return False, "Needs ANTHROPIC_API_KEY or the claude CLI"
         return ok, why
 
     def run_library(self, skills: list[Skill], ctx: Context) -> tuple[dict[str, ToolRun], dict]:
-        llm = LLM()
+        llm = LLM(ctx.llm_model)
         cap = int(os.environ.get("SKILLCHECK_TRIGGER_MAX_SKILLS", "25"))
         catalog = [(s.name, str(s.frontmatter.get("description", ""))[:600]) for s in skills]
         names = {n for n, _ in catalog}

@@ -654,3 +654,41 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
   never inlines, so it looked fine there. Fixed with `inlineCritical: false` in angular.json's production config, and
   `npm run build` (Tauri's beforeBuildCommand) now runs `scripts/check-page.mjs`, which fails on any inline script or
   `on…=` handler in the built page. Matt confirmed the rebuilt app looks right.
+- **2026-12-22, evening: a model for every Claude action, and Review with Claude for instruction files.** Matt
+  wanted the hand review of his CLAUDE.md and rules (another session's page) inside the app at the same quality, and
+  to pick the model for every Claude button and for what runs on its own.
+  - *Models.* `skillcheck/claude_models.py` lists each action (`FEATURES`: click or auto), its allowed models and its
+    setting `model_<key>`; every default is the model that action used before, so nothing changed until Matt picks.
+    Every call path takes the model as a required argument, so a missed caller fails its tests. A click may send
+    `model` for that press only (`""` is Claude Code's default, offered only for Make); an automatic action refuses a
+    per-click model. Kept answers (hook explanations, second looks) are keyed by model. `maker_model` is gone.
+    Screens: `sc-claude-button` (button, model menu starting at the setting, cost for the chosen model) on Explain a
+    hook, Fix with Claude, Grade, Make, Improve, the skill tests and writing test tasks; Settings has "Claude models"
+    grouped When you click / On its own. Costs the engine quotes at Opus prices are scaled to the chosen model,
+    exact while every offered model prices output at 5× input. Test connection (server detail and each project
+    row) has the model menu alone (`sc-claude-model-menu`, which `sc-claude-button` also uses) beside its own
+    button, since the test is not Claude's work: the model is for the one-line summary Claude writes after a test
+    that reaches the server, and it rides through the "run code you haven't approved" confirm (Matt, Dec 23).
+  - *Review.* `service/instruction_review.py` and `review_*.py`, page `/memory/review`. One job: free checks (pieces
+    cut at headings, tokens, repeats across files), an evidence pack (the files, hooks with keys masked, Claude's auto
+    memory, the /insights report, what is installed; never credentials or session logs), web research (kept 30
+    days), the review (Opus by default, reading only inside the pack), then an independent check by a different model
+    (Fable by default) whose corrections are applied and shown. One spending cap per review (`review_limit_usd`,
+    $10). Replies are checked before anyone sees them: unknown pieces dropped, a quote not in its file marked, a piece
+    it skipped marked "Not reviewed". Decisions are per piece; apply writes through `Memory.save` (backups) only the
+    files a decision touches, refuses a file edited since the review, and undoes together. A review row can't stay
+    "running" without a job (a refused start, any failure, or an app restart all end it).
+  - *Coverage and keys, after the first real run (Matt, Dec 23).* The real run of his own files ($5.38, 76 pieces)
+    missed files his hand review covered, so the review also takes (`service/review_files.py`) every .md file that a
+    hook's command or script names by full path (how-to-respond.md, added to every message) and every agent file
+    under `agents/` (his 5; a project's own `.claude/agents` for a project). A hook file counts only inside the
+    reviewed set's own folder: ~/.claude for his (not `projects/`, which holds session logs and notes), the project's
+    folder for a project, whose settings can never put his other files under review (his are context there). An
+    agent file that links elsewhere is left out. Neither kind is on the Memory & rules page, so apply saves them
+    through the same guarded writer, and refuses an agent file that would lose its name or description. Notes, the
+    usage report and its outcomes are copied into the pack with keys masked, before they are cut to size
+    (`review_pack.masked_prose`: known key shapes and webhook addresses, named values that look like keys, PEM
+    blocks, 32+ character letter-and-digit runs; vault names such as DevSecret:NAME kept). The files under review are
+    copied as they are, because an applied change is written back. A security review (Dec 23) found the first
+    version's gaps (more key shapes, a project's settings reaching his files, linked agent files, cut before masking);
+    all fixed with tests. Checked on his 88 real note files: nothing masked wrongly.

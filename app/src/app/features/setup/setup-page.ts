@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { OPUS, scaledUsd } from '../../core/claude-model-models';
+import { ClaudeModelsStore } from '../../core/claude-models.store';
 import { Engine } from '../../core/engine';
 import { jobResult, settled } from '../../core/job-result';
 import { Notifier } from '../../core/notifier';
@@ -12,6 +14,7 @@ import {
   SetupRow,
   SetupView,
 } from '../../core/setup-models';
+import { ClaudeButton } from '../../shared/claude-button';
 import { dollars } from '../../shared/format';
 import {
   BASIS_TEXT,
@@ -51,7 +54,7 @@ const PAGES: Readonly<Record<string, { path: string; label: string }>> = {
  */
 @Component({
   selector: 'sc-setup-page',
-  imports: [RouterLink],
+  imports: [ClaudeButton, RouterLink],
   templateUrl: './setup-page.html',
   styleUrl: './setup-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -59,6 +62,7 @@ const PAGES: Readonly<Record<string, { path: string; label: string }>> = {
 export class SetupPage {
   private readonly engine = inject(Engine);
   private readonly notify = inject(Notifier);
+  private readonly models = inject(ClaudeModelsStore);
 
   protected readonly view = signal<SetupView | null>(null);
   protected readonly failed = signal('');
@@ -183,12 +187,23 @@ export class SetupPage {
     }
   }
 
-  protected async grade(g: GradingEstimate): Promise<void> {
+  /**
+   * What grading every ungraded session would cost with a model, never past the limit. The engine quotes each
+   * session at Opus 5.5 prices; this scales that to the model chosen.
+   */
+  protected gradePrice(g: GradingEstimate): (model: string) => number | null {
+    return (model) => {
+      const each = scaledUsd(this.models.view()?.models ?? [], g.each_usd, OPUS, model);
+      return each === null ? null : Math.min(g.limit_usd, each * g.ungraded);
+    };
+  }
+
+  protected async grade(g: GradingEstimate, model: string): Promise<void> {
     if (this.busy() || !g.enabled) return;
     this.busy.set(true);
     this.gradeAsked.set(false);
     try {
-      const got = await jobResult<GradingDone>(this.engine, 'grading.run', {});
+      const got = await jobResult<GradingDone>(this.engine, 'grading.run', { model });
       if (got.status === 'error') this.notify.error('Grading stopped', got.error);
       else {
         const r = got.result;

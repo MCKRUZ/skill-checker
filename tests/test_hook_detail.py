@@ -30,7 +30,7 @@ class FakeClaude:
         self.sent: list[str] = []
         self.answer, self.stopped, self.cost = answer, stopped, 0.04
 
-    def __call__(self, text: str, cancel: threading.Event | None = None) -> Reply:
+    def __call__(self, text: str, cancel: threading.Event | None = None, model: str = "") -> Reply:
         self.sent.append(text)
         return Reply(self.answer, self.cost, self.stopped)
 
@@ -75,7 +75,7 @@ class HookDetailTest(unittest.TestCase):
             self.service.hook_detail.detail(f"{self.user}#PreToolUse#4#0")
 
     def test_explaining_sends_the_masked_script_and_keeps_the_answer_and_its_cost(self):
-        got = self.service.hook_detail.explain_now(self.guard)
+        got = self.service.hook_detail.explain_now(self.guard, "claude-opus-5-5")
         [sent] = self.claude.sent
         self.assertNotIn(TOKEN, sent)
         self.assertIn("sys.exit(2)", sent)
@@ -85,7 +85,7 @@ class HookDetailTest(unittest.TestCase):
         self.assertEqual((shown["text"], shown["cost_usd"]), ("It stops force pushes.", 0.04))
 
     def test_claude_is_asked_for_a_plain_answer_that_ends_in_a_verdict(self):
-        self.service.hook_detail.explain_now(self.guard)
+        self.service.hook_detail.explain_now(self.guard, "claude-opus-5-5")
         [sent] = self.claude.sent
         question = sent.split("<hook>")[0].lower()
         for asked in ("everyday comparison", "worth knowing", "verdict", "plain text", "no code"):
@@ -93,7 +93,7 @@ class HookDetailTest(unittest.TestCase):
 
     def test_formatting_marks_are_dropped_because_the_panel_shows_text_as_it_is(self):
         self.claude.answer = "## In short\n**What it does:** stops `git push --force`.\n__Verdict:__ keep it."
-        got = self.service.hook_detail.explain_now(self.guard)
+        got = self.service.hook_detail.explain_now(self.guard, "claude-opus-5-5")
         self.assertEqual(got["text"], "In short\nWhat it does: stops git push --force.\nVerdict: keep it.")
 
     def test_the_command_and_a_url_are_masked_before_they_are_sent(self):
@@ -102,14 +102,14 @@ class HookDetailTest(unittest.TestCase):
             {"type": "command", "command": "export API_KEY=abc.def-ghi_jkl.mno && notify"},
             {"type": "http", "url": "https://hooks.example.test/in?token=abcdef123456"}]}]
         write_json(self.user, settings)
-        self.service.hook_detail.explain_now(f"{self.user}#Stop#0#0")
-        self.service.hook_detail.explain_now(f"{self.user}#Stop#0#1")
+        self.service.hook_detail.explain_now(f"{self.user}#Stop#0#0", "claude-opus-5-5")
+        self.service.hook_detail.explain_now(f"{self.user}#Stop#0#1", "claude-opus-5-5")
         sent = "\n".join(self.claude.sent)
         self.assertNotIn("abc.def-ghi_jkl.mno", sent)
         self.assertNotIn("abcdef123456", sent)
 
     def test_an_answer_about_an_older_script_is_not_shown_for_the_new_one(self):
-        self.service.hook_detail.explain_now(self.guard)
+        self.service.hook_detail.explain_now(self.guard, "claude-opus-5-5")
         self.script.write_text(GUARD + "print('changed')\n", encoding="utf-8")
         self.assertIsNone(self.service.hook_detail.detail(self.guard)["explanation"])
 
@@ -119,13 +119,13 @@ class HookDetailTest(unittest.TestCase):
         self.assertFalse(got["can_explain"])
         self.assertTrue(got["why_not"])
         with self.assertRaises(ApiError):
-            self.service.hook_detail.explain_now(self.guard)
+            self.service.hook_detail.explain_now(self.guard, "claude-opus-5-5")
         self.assertEqual(self.claude.sent, [])
 
     def test_an_answer_cut_by_claudes_safety_filter_is_not_kept(self):
         self.service.hook_detail.ask = FakeClaude(stopped=True)
         with self.assertRaises(ApiError):
-            self.service.hook_detail.explain_now(self.guard)
+            self.service.hook_detail.explain_now(self.guard, "claude-opus-5-5")
         self.assertIsNone(self.service.hook_detail.detail(self.guard)["explanation"])
 
     def test_a_hook_with_no_script_is_explained_from_its_command(self):
@@ -142,20 +142,20 @@ class HookDetailTest(unittest.TestCase):
         self.script.write_text(GUARD + "NOTES = os.path.expanduser('~/.claude/gone-notes')\n", encoding="utf-8")
         found = self.service.hook_detail.detail(self.guard)["found"]
         self.assertEqual([f["code"] for f in found], ["missing_path"])
-        self.service.hook_detail.explain_now(self.guard)
+        self.service.hook_detail.explain_now(self.guard, "claude-opus-5-5")
         [sent] = self.claude.sent
         self.assertIn("<found>", sent)
         self.assertIn("~/.claude/gone-notes", sent.split("<found>")[1])
 
     def test_an_answer_is_asked_again_when_what_was_found_changes(self):
         self.script.write_text(GUARD + "NOTES = os.path.expanduser('~/.claude/notes')\n", encoding="utf-8")
-        self.service.hook_detail.explain_now(self.guard)
+        self.service.hook_detail.explain_now(self.guard, "claude-opus-5-5")
         self.assertIsNotNone(self.service.hook_detail.detail(self.guard)["explanation"])
         (self.fake.home / ".claude" / "notes").mkdir()
         self.assertIsNone(self.service.hook_detail.detail(self.guard)["explanation"], "the folder is there now")
 
     def test_how_often_it_ran_is_never_sent_so_answers_are_not_bought_again_each_day(self):
-        self.service.hook_detail.explain_now(self.guard)
+        self.service.hook_detail.explain_now(self.guard, "claude-opus-5-5")
         with self.service.store.transaction() as db:
             db.execute("INSERT INTO log_facts (key, session, at, kind, name, a, b, c) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                        ("moment:PreToolUse:t1", "s1", "2026-12-21T10:00:00", "hook_moment", "PreToolUse:Bash\t",
@@ -168,7 +168,7 @@ class HookDetailTest(unittest.TestCase):
                                 ("Old.\nVERDICT: Probably not needed, nothing calls it.", "not_needed"),
                                 ("No verdict line here.", "")):
             self.claude.answer = answer
-            self.assertEqual(self.service.hook_detail.explain_now(self.guard)["verdict"], verdict, answer)
+            self.assertEqual(self.service.hook_detail.explain_now(self.guard, "claude-opus-5-5")["verdict"], verdict, answer)
             self.assertEqual(self.service.hook_detail.detail(self.guard)["explanation"]["verdict"], verdict)
 
 

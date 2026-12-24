@@ -1,0 +1,288 @@
+<div class="page review">
+  <div class="page-head">
+    <div class="grow">
+      <p class="back"><a routerLink="/memory">← Memory &amp; rules</a></p>
+      <h1>Review with Claude</h1>
+      <p>
+        Claude reads your instruction files together, with evidence from this computer and current
+        guidance, and a second model checks what it says. You decide each piece; nothing changes
+        until you apply.
+      </p>
+    </div>
+    <label class="scope">
+      <span>Files</span>
+      <select aria-label="Which files to review" (change)="chooseScope($any($event.target).value)">
+        @for (s of scopes(); track s.id) {
+          <option [value]="s.id" [selected]="s.id === scope()">{{ s.label }}</option>
+        }
+      </select>
+    </label>
+  </div>
+
+  @if (job(); as j) {
+    <section class="card running" role="status">
+      <h2>Claude is working</h2>
+      <p>{{ j.progress.text || j.title }}</p>
+      <button class="btn small" type="button" (click)="cancel()">Cancel</button>
+    </section>
+  } @else if (showStart()) {
+    <section class="card start">
+      @if (review(); as r) {
+        @if (r.status === 'error') {
+          <p class="problem">The last review didn’t finish: {{ r.error }}</p>
+        } @else if (r.status === 'cancelled') {
+          <p class="quiet">The last review was cancelled.</p>
+        }
+      }
+      <h2>What a review does</h2>
+      @if (estimate(); as est) {
+        <p>
+          {{ est.files }} {{ est.files === 1 ? 'file' : 'files' }}, {{ est.pieces }} pieces, read
+          together.
+          @if (est.research_kept) {
+            Web research from the last 30 days is reused at no cost.
+          }
+        </p>
+        <ol class="steps">
+          @for (s of est.steps; track s.step) {
+            <li>
+              <span>{{ STEP_WORDS[s.step] }}</span>
+              <span class="faint"
+                >{{ modelName(s.model) }} · {{ costWords(s.usd) || 'cost unknown' }}</span
+              >
+            </li>
+          }
+        </ol>
+        <p class="faint small">
+          Expected {{ costWords(est.total_usd) }} in all; it stops at ${{
+            est.limit_usd.toFixed(2)
+          }}
+          (<a routerLink="/settings">Settings</a>).
+        </p>
+      } @else if (estimateError()) {
+        <p class="problem">{{ estimateError() }}</p>
+      } @else {
+        <p class="quiet">Working out what it would cost…</p>
+      }
+      <div class="start-row">
+        <sc-claude-button
+          #reviewButton
+          feature="review"
+          label="Review with Claude"
+          buttonClass="btn primary"
+          [disabled]="!estimate() || busy()"
+          (run)="start($event)"
+        />
+        <label class="checker">
+          <span>Checked by</span>
+          <select
+            aria-label="Model that checks the review"
+            (change)="checkPick.set($any($event.target).value)"
+          >
+            @for (id of checkChoices(); track id) {
+              <option [value]="id" [selected]="id === checkModel()">{{ modelName(id) }}</option>
+            }
+          </select>
+        </label>
+        @if (again()) {
+          <button class="btn ghost small" type="button" (click)="again.set(false)">
+            Back to the last review
+          </button>
+        }
+      </div>
+    </section>
+  }
+
+  @if (!showStart() || job()) {
+    @if (result(); as res) {
+      <section class="card summary">
+        <p>{{ res.summary }}</p>
+        <p class="faint small">
+          Reviewed by {{ modelName(review()!.model) }}
+          @if (res.checked) {
+            and checked by {{ modelName(review()!.check_model) }}
+          }
+          · {{ review()!.at | ago }} · cost {{ costWords(review()!.cost_usd) || 'unknown' }}
+        </p>
+        @if (!res.checked) {
+          <p class="problem">{{ res.check_note }}. Treat this advice with more care.</p>
+        }
+        @if (view()?.changed_files?.length) {
+          <p class="problem">
+            Changed since the review: {{ view()!.changed_files!.join(', ') }}. Decisions about those
+            files can’t be applied; review again.
+          </p>
+        }
+        <div class="summary-row">
+          <span class="strong">{{ progress() }}</span>
+          @if (applied()) {
+            <span>Applied {{ applied()!.at | ago }} to {{ applied()!.files.join(', ') }}.</span>
+            <button class="btn small" type="button" [disabled]="busy()" (click)="undo()">
+              Undo
+            </button>
+          } @else {
+            <button
+              class="btn small primary"
+              type="button"
+              [disabled]="busy() || !toApply()"
+              (click)="showPreview()"
+            >
+              See the changes ({{ toApply() }})
+            </button>
+          }
+          <button class="btn small ghost" type="button" (click)="again.set(true)">
+            Review again
+          </button>
+        </div>
+      </section>
+
+      @if (diffs().length) {
+        <section class="card preview">
+          <h2>What applying changes</h2>
+          @for (f of diffs(); track f.name) {
+            <h3 class="mono">{{ f.name }}</h3>
+            <pre
+              class="diff"
+            >@for (l of f.lines; track $index) {@if (l) {<span [class]="l.kind">{{ l.kind === 'add' ? '+ ' : l.kind === 'del' ? '− ' : '  ' }}{{ l.text }}
+</span>} @else {<span class="gap">⋯
+</span>}}</pre>
+          }
+          <div class="summary-row">
+            <button class="btn primary" type="button" [disabled]="busy()" (click)="apply()">
+              Apply these changes
+            </button>
+            <button class="btn ghost" type="button" (click)="preview.set(null)">Close</button>
+          </div>
+        </section>
+      }
+
+      <div class="panes">
+        <nav class="list" aria-label="Pieces of your files">
+          <div class="filters" role="group" aria-label="Show">
+            @for (f of FILTERS; track f.id) {
+              <button
+                type="button"
+                class="chip"
+                [class.on]="filter() === f.id"
+                [attr.aria-pressed]="filter() === f.id"
+                (click)="filter.set(f.id)"
+              >
+                {{ f.label }}
+              </button>
+            }
+          </div>
+          @for (g of groups(); track g.file) {
+            <h3 class="mono">{{ g.file }}</h3>
+            @for (i of g.items; track i.id) {
+              <button
+                type="button"
+                class="item"
+                [class.on]="chosen()?.id === i.id"
+                (click)="chosenId.set(i.id)"
+              >
+                <span class="rec" [attr.data-rec]="i.rec">{{ REC_WORDS[i.rec] }}</span>
+                <span class="title">{{ i.title || i.id }}</span>
+                @if (decisions()[i.id]; as d) {
+                  <span class="decided" [title]="CHOICE_WORDS[d.choice]">✓</span>
+                }
+              </button>
+            }
+          } @empty {
+            <p class="quiet">Nothing here. Pick another filter.</p>
+          }
+        </nav>
+
+        <div class="file" aria-label="The file, with the chosen piece marked">
+          @for (p of filePieces(); track p.id) {
+            <pre class="piece" [class.on]="p.on" [class.added]="p.added">{{ p.text }}</pre>
+          }
+        </div>
+
+        @if (chosen(); as i) {
+          <aside class="advice">
+            <p>
+              <span class="rec" [attr.data-rec]="i.rec">{{ REC_WORDS[i.rec] }}</span>
+              <span class="faint small">{{ i.confidence }}</span>
+            </p>
+            <h2>{{ i.title || i.id }}</h2>
+            @if (checkText(i); as c) {
+              <p class="check" [attr.data-verdict]="i.check?.verdict ?? 'unchecked'">
+                {{ c }} {{ i.check?.verdict === 'unchecked' ? '' : i.check?.note }}
+              </p>
+            }
+            @if (i.purpose) {
+              <h3>What it’s for</h3>
+              <p>{{ i.purpose }}</p>
+            }
+            @if (i.why) {
+              <h3>Why it’s there</h3>
+              <p>{{ i.why }}</p>
+            }
+            <h3>Advice</h3>
+            <p>{{ i.advice }}</p>
+            @if (i.evidence.length) {
+              <h3>Evidence</h3>
+              <ul class="evidence">
+                @for (e of i.evidence; track $index) {
+                  <li [class.missing]="!e.found">
+                    <span class="mono small">{{ e.source }}</span>
+                    <q>{{ e.quote }}</q>
+                    @if (!e.found) {
+                      <span class="problem small">Not found in that file.</span>
+                    }
+                  </li>
+                }
+              </ul>
+            }
+            @if (i.proposed) {
+              <h3>{{ proposalWords(i) }}</h3>
+              <pre class="proposed">{{ i.proposed }}</pre>
+            }
+            @for (t of i.talk ?? []; track t.at) {
+              <div class="talk">
+                <p><strong>You:</strong> {{ t.note }}</p>
+                <p>
+                  <strong>{{ modelName(t.model) }}:</strong> {{ t.reply }}
+                </p>
+              </div>
+            }
+            <label class="note">
+              <span>Your note</span>
+              <textarea
+                rows="3"
+                [value]="note()"
+                (input)="note.set($any($event.target).value)"
+                placeholder="Why you decided, or what to ask Claude"
+              ></textarea>
+            </label>
+            <div class="choices" role="group" aria-label="Your decision">
+              @for (c of choicesFor(i); track c) {
+                @if (c !== 'discuss') {
+                  <button
+                    type="button"
+                    class="btn small"
+                    [class.primary]="decisions()[i.id]?.choice === c"
+                    [attr.aria-pressed]="decisions()[i.id]?.choice === c"
+                    [disabled]="busy() || !!applied()"
+                    (click)="decide(i, c)"
+                  >
+                    {{ c === 'proposal' ? proposalWords(i) : CHOICE_WORDS[c] }}
+                  </button>
+                }
+              }
+            </div>
+            <sc-claude-button
+              feature="review"
+              label="Talk it through"
+              busyLabel="Asking…"
+              buttonClass="btn small"
+              hint="Ask Claude about this piece, with your note. It may change its advice."
+              [disabled]="busy() || !note().trim()"
+              (run)="talk(i, $event)"
+            />
+          </aside>
+        }
+      </div>
+    }
+  }
+</div>

@@ -87,7 +87,7 @@ class ToolTest(unittest.TestCase):
 class WazaTest(ToolTest):
     def score(self, fake: FakeBox) -> dict:
         self.use(fake)
-        return waza.score(self.folder, "my-skill", EXAM, key="sk", limit_usd=2.0, cancel=threading.Event(),
+        return waza.score(self.folder, "my-skill", EXAM, key="sk", model="claude-sonnet-5-5", limit_usd=2.0, cancel=threading.Event(),
                           step=self.steps.append)
 
     def results(self, *args, **extra) -> FakeBox:
@@ -183,7 +183,7 @@ class WazaTest(ToolTest):
 
     def test_both_judges_get_the_same_rule_for_notes_around_an_answer(self):
         """Two answers with the same kind of note got opposite marks, because nothing said whether notes count."""
-        asked = [json.loads(waza_files(TASKS, "x")["tasks/t01.yaml"])["graders"][0]["config"]["prompt"],
+        asked = [json.loads(waza_files(TASKS, "x", "claude-sonnet-5-5")["tasks/t01.yaml"])["graders"][0]["config"]["prompt"],
                  json.loads(skillopt_files(TASKS)["study.json"])["tasks"][0]["reference"],
                  json.loads(skillopt_files(TASKS)["exam.json"])[0]["reference"]]
         for text in asked:
@@ -208,7 +208,7 @@ class WazaTest(ToolTest):
         odd = SkillTask("t01", "Fix\u200b this\x07 memo", "Done", ("It is fixed",), True, "learn")
         tasks, fake = SkillTasks((odd, *EXAM.tasks[1:])), self.results(FULL, FULL)
         self.use(fake)
-        waza.score(self.folder, "my-skill", tasks, key="sk", limit_usd=2.0, cancel=threading.Event(),
+        waza.score(self.folder, "my-skill", tasks, key="sk", model="claude-sonnet-5-5", limit_usd=2.0, cancel=threading.Event(),
                    step=self.steps.append)
         given = json.loads(fake.jobs[0]["job"].files["tasks/t01.yaml"])["inputs"]["prompt"]
         self.assertEqual(fake.jobs[0]["prompts"][0], given)
@@ -274,7 +274,7 @@ class WazaTest(ToolTest):
 
     def test_an_odd_skill_name_is_made_safe_for_a_path(self):
         fake = self.use(self.results(FULL, FULL))
-        waza.score(self.folder, "../My Skill!", EXAM, key="sk", limit_usd=2.0, cancel=threading.Event(),
+        waza.score(self.folder, "../My Skill!", EXAM, key="sk", model="claude-sonnet-5-5", limit_usd=2.0, cancel=threading.Event(),
                    step=self.steps.append)
         self.assertIn("skills/My-Skill/SKILL.md", fake.jobs[0]["job"].files)
 
@@ -292,7 +292,7 @@ class SkillOptTest(ToolTest):
     def improve(self, data: object, proposal: str = SKILL + LEARNED, **result):
         fake = self.use(FakeBox({"lesson.json": data, "proposal.md": proposal.encode()}, **{"rc": 0, **result}))
         fake.rehearsal = {"rc": 0, "files": {"lesson.json": lesson(0.2, 1.0)}}
-        return skillopt.improve(self.folder, TASKS, key="sk", limit_usd=2.0, cancel=threading.Event(),
+        return skillopt.improve(self.folder, TASKS, key="sk", model="claude-sonnet-5-5", limit_usd=2.0, cancel=threading.Event(),
                                 step=self.steps.append)
 
     def skill_now(self) -> str:

@@ -7,11 +7,27 @@
   </p>
   <sc-box-status />
   <div class="actions">
-    <button class="btn primary" (click)="score()" [disabled]="!!noTest()">Test with waza</button>
-    <button class="btn" (click)="scoreWithClaude()" [disabled]="!!noTest()">
-      Test with Claude Code
-    </button>
-    <button class="btn" (click)="improve()" [disabled]="!!noTest()">Improve with SkillOpt</button>
+    <sc-claude-button
+      feature="test_skill"
+      label="Test with waza"
+      buttonClass="btn primary"
+      [disabled]="!!noTest()"
+      (run)="score($event)"
+    />
+    <sc-claude-button
+      feature="test_skill"
+      label="Test with Claude Code"
+      buttonClass="btn"
+      [disabled]="!!noTest()"
+      (run)="scoreWithClaude($event)"
+    />
+    <sc-claude-button
+      feature="test_skill"
+      label="Improve with SkillOpt"
+      buttonClass="btn"
+      [disabled]="!!noTest()"
+      (run)="improve($event)"
+    />
     @if (noTest(); as why) {
       <span class="muted">{{ why }}</span>
     } @else if (limit() !== null) {
@@ -72,9 +88,14 @@
   <section class="card">
     <div class="head">
       <h2>Test tasks</h2>
-      <button class="btn small" (click)="write()" [disabled]="!!noWrite()">
-        {{ t.tasks ? 'Write new tasks' : 'Write test tasks' }}
-      </button>
+      <sc-claude-button
+        feature="write_tasks"
+        [label]="t.tasks ? 'Write new tasks' : 'Write test tasks'"
+        buttonClass="btn small"
+        [disabled]="!!noWrite()"
+        [estimate]="writePrice"
+        (run)="write($event)"
+      />
       @if (noWrite(); as why) {
         <span class="muted">{{ why }}</span>
       }

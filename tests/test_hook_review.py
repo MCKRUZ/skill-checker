@@ -79,7 +79,7 @@ class HookReviewTest(unittest.TestCase):
         self.assertEqual(len([r for r in card["reasons"] if "never" in r or "seconds" in r]), 3, card["reasons"])
         self.assertTrue(card["fix"])
         self.assertFalse(self.board()[self.fine]["fix"])
-        self.service.hook_detail.explain_now(f"{self.user}#PostToolUse#0#0")
+        self.service.hook_detail.explain_now(f"{self.user}#PostToolUse#0#0", "claude-opus-5-5")
         self.assertIn("written like a permission rule", self.claude.sent[-1].split("<found>")[-1])
 
     def test_a_kept_mark_holds_only_while_the_hook_and_its_script_are_unchanged(self):
@@ -99,7 +99,7 @@ class HookReviewTest(unittest.TestCase):
         (self.hooks_dir / "fine.py").write_text("Q = os.path.expanduser('~/.claude/queue')\n", encoding="utf-8")
         self.assertEqual(self.board()[self.fine]["group"], "unreviewed", "a queue is empty once it is sent")
         self.claude.answer = "Sends a queue.\nVerdict: review, its queue folder is empty."
-        self.service.hook_detail.explain_now(self.fine)
+        self.service.hook_detail.explain_now(self.fine, "claude-opus-5-5")
         self.assertEqual(self.board()[self.fine]["group"], "look")
         self.assertTrue(self.board()[self.fine]["fix"], "Claude says to review it, so Claude may be asked for a fix")
 
@@ -110,7 +110,7 @@ class HookReviewTest(unittest.TestCase):
 
     def test_claudes_verdict_shows_and_a_doubtful_one_is_worth_a_look(self):
         self.claude.answer = "Prints ok.\nVerdict: probably not needed, it does nothing useful."
-        self.service.hook_detail.explain_now(self.fine)
+        self.service.hook_detail.explain_now(self.fine, "claude-opus-5-5")
         card = self.board()[self.fine]
         self.assertEqual((card["group"], card["verdict"]), ("look", "not_needed"))
         self.assertIn("Verdict: probably not needed, it does nothing useful.", card["verdict_line"])

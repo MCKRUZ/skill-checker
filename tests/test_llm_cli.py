@@ -19,7 +19,7 @@ class LlmCliTest(unittest.TestCase):
         with mock.patch.dict("os.environ", {"CLAUDECODE": "1"}, clear=False), \
                 mock.patch.object(live, "stream", fake_stream), \
                 mock.patch.object(live, "which", lambda n: "claude"):
-            llm = live.LLM()
+            llm = live.LLM("claude-haiku-5-5")
             llm.key = None
             self.assertEqual(llm.ask(prompt), "ok")
 

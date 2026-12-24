@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Server, ServersList } from '../../core/server-models';
 import { ServersPage } from './servers-page';
-import { A, SERVER, LIST, CHANGE, job, Rig, setup } from './servers-page.rig';
+import { A, SERVER, LIST, CHANGE, HAIKU, OPUS, job, Rig, setup } from './servers-page.rig';
 
 describe('ServersPage', () => {
   beforeAll(() => {
@@ -109,7 +109,32 @@ describe('ServersPage', () => {
     run.click();
     await fixture.whenStable();
 
-    expect(engine.tests).toEqual([{ key: SERVER.key }, { key: SERVER.key, confirmed: true }]);
+    expect(engine.tests).toEqual([
+      { key: SERVER.key, model: HAIKU },
+      { key: SERVER.key, model: HAIKU, confirmed: true },
+    ]);
+  });
+
+  it('should send the model picked next to Test connection, also once an unapproved server is confirmed', async () => {
+    const { fixture, engine, clickTest } = await setup();
+    const menu = (fixture.nativeElement as HTMLElement).querySelector(
+      'sc-server-detail select[aria-label="Model for Test connection"]',
+    ) as HTMLSelectElement;
+    menu.value = OPUS;
+    menu.dispatchEvent(new Event('change'));
+    engine.testReply = { needs_confirm: true, runs: 'npx files-mcp', reason: 'Not approved.' };
+
+    await clickTest();
+    engine.testReply = { ...job('running'), id: 'p4' };
+    const dialog = (fixture.nativeElement as HTMLElement).querySelector('sc-run-confirm-dialog')!;
+    [...dialog.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Run it')!.click();
+    await fixture.whenStable();
+
+    // The pick is for the summary Claude writes after the test; the setting (Haiku) is left as it was.
+    expect(engine.tests).toEqual([
+      { key: SERVER.key, model: OPUS },
+      { key: SERVER.key, model: OPUS, confirmed: true },
+    ]);
   });
 
   it('should start one test when Test connection is clicked twice before the engine replies', async () => {
@@ -125,7 +150,7 @@ describe('ServersPage', () => {
     await new Promise((r) => setTimeout(r));
     await fixture.whenStable();
 
-    expect(engine.tests).toEqual([{ key: SERVER.key }]);
+    expect(engine.tests).toEqual([{ key: SERVER.key, model: HAIKU }]);
     expect(text()).toContain('Testing…');
   });
 

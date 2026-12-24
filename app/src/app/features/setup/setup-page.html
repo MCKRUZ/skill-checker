@@ -139,14 +139,14 @@
                         <button type="button" class="btn ghost" (click)="gradeAsked.set(false)">
                           Cancel
                         </button>
-                        <button
-                          type="button"
-                          class="btn primary"
+                        <sc-claude-button
+                          feature="grade"
+                          [label]="'Grade, up to ' + dollars(gr.limit_usd)"
+                          buttonClass="btn primary"
                           [disabled]="busy()"
-                          (click)="grade(gr)"
-                        >
-                          Grade, up to {{ dollars(gr.limit_usd) }}
-                        </button>
+                          [estimate]="gradePrice(gr)"
+                          (run)="grade(gr, $event)"
+                        />
                       </div>
                     } @else {
                       <button

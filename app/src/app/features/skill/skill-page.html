@@ -38,17 +38,17 @@
           <button class="btn" (click)="checkNow()">
             {{ lastCheck() ? 'Check again' : 'Check now' }}
           </button>
-          <button
-            class="btn"
-            (click)="improve()"
+          <sc-claude-button
+            feature="make"
+            label="Improve"
+            buttonClass="btn"
             [disabled]="!!cannotImprove()"
-            [title]="
+            [hint]="
               cannotImprove() ||
               'Hand this version and its findings to a maker; the result is re-checked'
             "
-          >
-            Improve
-          </button>
+            (run)="improve($event)"
+          />
           @if (activeInstall(); as inst) {
             <button class="btn" (click)="uninstall(inst.id)">Uninstall</button>
           } @else {

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Callable
 
 from .sandbox import box
-from .skill_tasks import WORKER, SkillTasks, skillopt_files
+from .skill_tasks import SkillTasks, skillopt_files
 
 TRIES = 3                                    # matches sandbox/lesson.py
 MARGIN = 0.1                                 # of 1: how much better the exam must go; less is within what chance does
@@ -30,14 +30,14 @@ class Outcome:
     cost_usd: float
 
 
-def improve(folder: Path, tasks: SkillTasks, *, key: str, limit_usd: float, cancel: threading.Event,
+def improve(folder: Path, tasks: SkillTasks, *, model: str, key: str, limit_usd: float, cancel: threading.Event,
             step: Callable[[str], None]) -> Outcome:
     """Rewrites SKILL.md in `folder` if SkillOpt's proposal wins. Raises BoxError when the run proves nothing."""
     skill = folder / "SKILL.md"
     if skill.is_symlink():
         raise box.BoxError("SKILL.md is a link, so this skill can't go into the sealed box")
     original = skill.read_bytes().decode("utf-8", "replace")
-    job = box.BoxJob(["python", "lesson.py", WORKER], {
+    job = box.BoxJob(["python", "lesson.py", model], {
         **skillopt_files(tasks), "skill/SKILL.md": original.encode(),
         "lesson.py": (Path(box.__file__).parent / "lesson.py").read_bytes(),
         # Nothing to learn from past chats (none are in the box), and nothing is applied without skillcheck.

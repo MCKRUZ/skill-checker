@@ -53,7 +53,7 @@ export class RunConfirmDialog {
   protected run(): void {
     const a = this.ask();
     if (!a) return;
-    this.confirmed.emit({ server: a.server, opener: a.opener });
+    this.confirmed.emit({ server: a.server, opener: a.opener, model: a.model });
     this.close();
   }
 

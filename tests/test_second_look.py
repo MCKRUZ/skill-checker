@@ -191,7 +191,7 @@ class AskingClaudeTest(unittest.TestCase):
             seen.update(cmd=cmd, **kw)
             return res
         with mock.patch.object(sl, "stream", fake), mock.patch.object(sl, "which", lambda n: "claude"):
-            return sl.ask_claude("the prompt"), seen
+            return sl.ask_claude("the prompt", model="claude-opus-5-5"), seen
 
     def test_claude_gets_no_tools_no_settings_and_a_spending_cap(self):
         reply, seen = self.ask(ProcResult(0, json.dumps({"result": "hi", "total_cost_usd": 0.12}), "", 1.0))
@@ -221,7 +221,7 @@ class AskingClaudeTest(unittest.TestCase):
 
     def test_without_claude_it_says_so(self):
         with mock.patch.object(sl, "which", lambda n: None), self.assertRaises(sl.LookError):
-            sl.ask_claude("x")
+            sl.ask_claude("x", model="claude-opus-5-5")
 
 
 if __name__ == "__main__":

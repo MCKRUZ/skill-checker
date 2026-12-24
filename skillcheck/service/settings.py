@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from .. import claude_models
 from .protocol import ApiError
 from .store import Store
 
@@ -20,7 +21,6 @@ DEFAULTS: dict[str, Any] = {
     "auto_install": False,        # pipeline: install skills that PASS into install_root
     "max_improve_attempts": 2,
     "maker": "claude-improver",   # default maker for Make & improve
-    "maker_model": "",            # empty = the claude CLI's own default
     "maker_timeout": 900,         # seconds a maker may run
     "maker_budget_usd": 1.0,      # spending cap per maker run (claude --max-budget-usd)
     "box_limit_usd": 2.0,         # spending cap per waza or SkillOpt run
@@ -32,12 +32,16 @@ DEFAULTS: dict[str, Any] = {
     "hook_explain_limit_usd": 10.0,  # spending cap per day for explaining hooks on its own
     "five_hour_budget_usd": 0.0,  # a spend budget for each 5-hour window, at API prices; 0 = none
     "retired_tools": [],          # names of tools and servers you no longer have, looked for in skills
+    "review_limit_usd": 10.0,     # spending cap per review of instruction files, all its Claude runs together
+    # The model each Claude action uses (claude_models.FEATURES); each starts at the one it used before.
+    **{f.setting: f.default for f in claude_models.FEATURES},
 }
+MODELS = {f.setting: f.key for f in claude_models.FEATURES}
 
 BOOLS = {"llm", "live", "upload", "second_look_auto", "auto_improve", "auto_install", "grading", "hook_explain_auto"}
 INTS = {"workers": (1, 16), "timeout": (30, 3600), "max_improve_attempts": (0, 5), "maker_timeout": (60, 7200)}
 FLOATS = {"maker_budget_usd": (0.05, 25.0), "box_limit_usd": (0.5, 25.0), "grading_limit_usd": (0.25, 25.0),
-          "hook_explain_limit_usd": (0.25, 25.0),
+          "hook_explain_limit_usd": (0.25, 25.0), "review_limit_usd": (0.5, 50.0),
           "five_hour_budget_usd": (0.0, 10_000.0)}
 
 
@@ -50,6 +54,18 @@ class Settings:
 
     def get(self, key: str) -> Any:
         return self.store.get_setting(key, DEFAULTS[key])
+
+    def model(self, feature: str, chosen: object = None) -> str:
+        """The model a Claude action runs with (claude_models.model_for): the one a click chose, else its setting."""
+        try:
+            return claude_models.model_for(self, feature, chosen)
+        except claude_models.ModelError as e:
+            raise ApiError(str(e)) from e
+
+    def models(self) -> dict:
+        """What the screens need to offer a model for each action, with the one each starts at."""
+        view = claude_models.view()
+        return {**view, "features": [{**f, "current": self.get(f["setting"])} for f in view["features"]]}
 
     def update(self, changes: dict) -> dict:
         valid = {key: self._validate(key, value) for key, value in changes.items()}  # all or nothing
@@ -75,6 +91,11 @@ class Settings:
             if not isinstance(value, (int, float)) or isinstance(value, bool) or not lo <= value <= hi:
                 raise ApiError(f"{key} must be a number from {lo} to {hi}")
             return float(value)
+        if key in MODELS:
+            try:
+                return claude_models.check(MODELS[key], value)
+            except claude_models.ModelError as e:
+                raise ApiError(str(e)) from e
         if key == "skip":
             if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
                 raise ApiError("skip must be a list of tool ids")
@@ -106,7 +127,7 @@ class Settings:
     def check_options(self, overrides: dict) -> dict:
         s = self.all()
         opts = {"llm": s["llm"], "live": s["live"], "upload": s["upload"], "workers": s["workers"],
-                "timeout": s["timeout"], "skip": list(s["skip"]), "only": []}
+                "timeout": s["timeout"], "skip": list(s["skip"]), "only": [], "llm_model": self.model("checks")}
         for key in ("llm", "live", "upload"):
             if key in overrides:
                 opts[key] = self._validate(key, overrides[key])

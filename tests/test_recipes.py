@@ -179,7 +179,7 @@ class RecipeRunTest(unittest.TestCase):
         ran = {r["tool"]: r["status"] for r in report["results"][0]["runs"]}
         self.assertEqual(ran.get("sarif-t"), "ok")
         self.assertIn("fixer-recipe", [m["id"] for m in self.service.improver.list_makers()])
-        make = self.service.improver.improve(job, version["id"], "fixer-recipe")
+        make = self.service.improver.improve(job, version["id"], "fixer-recipe", "")
         self.assertEqual(make["status"], "done", make["error"])
         self.assertIn("rewrote SKILL.md", make["summary"])
 

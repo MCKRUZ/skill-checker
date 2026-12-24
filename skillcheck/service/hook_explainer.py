@@ -75,21 +75,21 @@ class HookExplainer:
 
     def waiting(self) -> list[tuple[str, str]]:
         """(hook id, what Claude would be sent) for each hook with no answer to its current text, in asking order."""
-        known = self.detail.known()
+        known, model = self.detail.known(), self.settings.model("explain_hooks_auto")
         rows = []
         for src in self.detail.hooks.entries():
             if not self._own(src):
                 continue
             found = self.detail.found(src, known)
             payload, why_not = self.detail.payload(src, known)
-            if why_not or self.detail.kept(payload) or self.detail.failed(payload):
+            if why_not or self.detail.kept(payload, model) or self.detail.failed(payload, model):
                 continue
             order = (0 if found else 1, YOURS_FIRST.get(src["row"]["scope"], 2), src["row"]["id"])
             rows.append((order, src["row"]["id"], payload))
         return [(hook_id, payload) for _, hook_id, payload in sorted(rows)]
 
     def run(self, job) -> dict:
-        limit = float(self.settings.get("hook_explain_limit_usd"))
+        limit, model = float(self.settings.get("hook_explain_limit_usd")), self.settings.model("explain_hooks_auto")
         todo = self.waiting()
         today = self.detail.spent_today()
         spent, explained, failed, full = 0.0, 0, 0, False
@@ -102,10 +102,10 @@ class HookExplainer:
                 break
             job.step(f"Explaining hook {n} of {len(todo)}", spent_usd=round(spent, 4), done=n - 1, total=len(todo))
             try:
-                kept = self.detail.ask_about(payload, job.cancel)
+                kept = self.detail.ask_about(payload, model, job.cancel)
             except ApiError as e:
                 failed += 1
-                cut = self.detail.failed(payload)
+                cut = self.detail.failed(payload, model)
                 if cut is None:         # Claude couldn't be reached: the next hook wouldn't fare better
                     break
                 spent += cut["cost_usd"] or guess

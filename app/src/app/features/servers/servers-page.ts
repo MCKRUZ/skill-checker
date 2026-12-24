@@ -277,7 +277,9 @@ export class ServersPage {
     if (this.testing().has(key)) return;
     this.asking.update((k) => new Set([...k, key]));
     try {
-      const params = confirmed ? { key, confirmed } : { key };
+      // Before the model list has loaded the menu has no choice yet, and the engine then uses the setting.
+      const model = a.model ? { model: a.model } : {};
+      const params = confirmed ? { key, ...model, confirmed } : { key, ...model };
       const reply = await this.engine.call<JobView | ServerTestConfirm>('servers.test', params);
       if ('needs_confirm' in reply) this.runConfirm().open(a, reply);
       else this.track(reply, 'probe');

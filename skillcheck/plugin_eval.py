@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .sandbox import box
-from .skill_tasks import WORKER, SkillTask, SkillTasks, waza_prompts
+from .skill_tasks import SkillTask, SkillTasks, waza_prompts
 from .waza import KEEP, worth, _count
 
 JUDGE = "claude-haiku-5-5"                   # a model that does no task, so the relay can tell the judge apart
@@ -25,13 +25,13 @@ NOTES = ("In a check, \"the answer\" is the thing the person asked for. Notes th
          "a check but never count against it, unless the person asked for that thing and nothing else.")
 
 
-def score(folder: Path, name: str, tasks: SkillTasks, *, key: str, limit_usd: float, cancel: threading.Event,
+def score(folder: Path, name: str, tasks: SkillTasks, *, model: str, key: str, limit_usd: float, cancel: threading.Event,
           step: Callable[[str], None]) -> dict:
     """Each task done with and without the skill. Raises BoxError when there is no score to believe."""
     safe = re.sub(r"[^a-z0-9-]+", "-", name.lower()).strip("-")[:50] or "skill"
     plugin = f"skillcheck-{safe}"
     job = box.BoxJob(["claude", "plugin", "eval", "plugin", "--ablation", "with-without", "--trust-plugin",
-                      "--no-publish", "-j", "1", "--runs", "1", "--model", WORKER, "--judge-model", JUDGE,
+                      "--no-publish", "-j", "1", "--runs", "1", "--model", model, "--judge-model", JUDGE,
                       "--disallow-tools", "Agent", "--threshold", "0", "--max-cost-usd", f"{limit_usd * CEILING:.2f}",
                       "--json", "results.json"],
                      {**box.folder_files(folder, f"plugin/skills/{safe}"), **files(tasks, plugin, safe)},

@@ -10,6 +10,9 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { OPUS, scaledUsd } from '../../core/claude-model-models';
+import { ClaudeModelsStore } from '../../core/claude-models.store';
+import { ClaudeButton } from '../../shared/claude-button';
 import { Engine } from '../../core/engine';
 import {
   HookClaudeFixStatus,
@@ -25,7 +28,6 @@ import { Notifier } from '../../core/notifier';
 import {
   applyConfirm,
   askConfirm,
-  askLabel,
   costText,
   trialText,
   tryConfirm,
@@ -42,6 +44,7 @@ type Busy = '' | 'preview' | 'try' | 'apply' | 'ask';
  */
 @Component({
   selector: 'sc-hook-fix',
+  imports: [ClaudeButton],
   templateUrl: './hook-fix.html',
   styleUrl: './hook-fix.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -49,6 +52,7 @@ type Busy = '' | 'preview' | 'try' | 'apply' | 'ask';
 export class HookFixPanel {
   private readonly engine = inject(Engine);
   private readonly notify = inject(Notifier);
+  private readonly models = inject(ClaudeModelsStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly hook = input.required<HookInfo>();
@@ -70,7 +74,11 @@ export class HookFixPanel {
   protected readonly busy = signal<Busy>('');
 
   protected readonly trialText = trialText;
-  protected readonly askLabel = askLabel;
+  /** What one question costs with `model`: the usual cost, measured with Opus 5.5, scaled to its price. */
+  protected readonly askPrice = (model: string): number | null => {
+    const c = this.claude();
+    return c ? scaledUsd(this.models.view()?.models ?? [], c.price_usd, OPUS, model) : null;
+  };
   protected readonly costText = costText;
 
   protected readonly codes = computed(() =>
@@ -170,12 +178,12 @@ export class HookFixPanel {
     });
   }
 
-  protected async askClaude(): Promise<void> {
+  protected async askClaude(model: string): Promise<void> {
     const c = this.claude();
-    if (!c || !window.confirm(askConfirm(c.price_usd))) return;
+    if (!c || !window.confirm(askConfirm(this.askPrice(model) ?? c.price_usd))) return;
     const id = this.hook().id;
     await this.run('ask', 'Claude couldn’t propose a fix', async () => {
-      const got = await jobResult<unknown>(this.engine, 'hooks.fix_claude_ask', { id });
+      const got = await jobResult<unknown>(this.engine, 'hooks.fix_claude_ask', { id, model });
       if (got.status === 'error') this.notify.error('Claude couldn’t propose a fix', got.error);
       if (this.hook().id === id)
         this.claude.set(await this.engine.call<HookClaudeFixStatus>('hooks.fix_claude', { id }));

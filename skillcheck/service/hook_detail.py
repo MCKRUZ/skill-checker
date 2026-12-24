@@ -44,13 +44,13 @@ _MARKS = re.compile(r"\*\*|__|`|^#+\s*", re.MULTILINE)
 
 class HookDetail:
     def __init__(self, store: Store, hooks, facts, jobs, known: Callable[[], KnownTools | None] = lambda: None,
-                 ask: Callable[[str, threading.Event | None], sl.Reply] | None = None) -> None:
+                 ask: Callable[[str, threading.Event | None, str], sl.Reply] | None = None) -> None:
         self.store = store
         self.hooks = hooks          # Hooks: source(id)
         self.facts = facts          # SessionFacts: caught_up()
         self.jobs = jobs
         self.known = known          # the tools this PC has, None until the session logs are read whole
-        self.ask = ask or (lambda text, cancel: sl.ask_claude(text, cancel, BUDGET_USD))
+        self.ask = ask or (lambda text, cancel, model: sl.ask_claude(text, cancel, BUDGET_USD, model=model))
 
     def detail(self, hook_id: str) -> dict:
         src = self.hooks.source(hook_id)
@@ -75,21 +75,21 @@ class HookDetail:
                                           Path(row["project"]) if row["project"] else None),
             "logs_read": self.facts.caught_up(),
             "found": found,
-            "explanation": self._kept(payload) if payload else None,
+            "explanation": self._kept(payload, None) if payload else None,
             "can_explain": not why_not, "why_not": why_not, "budget_usd": BUDGET_USD,
         }
 
-    def explain(self, hook_id: str) -> dict:
+    def explain(self, hook_id: str, model: str) -> dict:
         return self.jobs.start("hook-explain", "Explain a hook with Claude", hook_id,
-                               lambda job: self.explain_now(hook_id, job.cancel),
+                               lambda job: self.explain_now(hook_id, model, job.cancel),
                                claims=[f"hook-explain:{hook_id}"]).view()
 
-    def explain_now(self, hook_id: str, cancel: threading.Event | None = None) -> dict:
+    def explain_now(self, hook_id: str, model: str, cancel: threading.Event | None = None) -> dict:
         src = self.hooks.source(hook_id)
         payload, why_not = self.payload(src, self.known())
         if why_not:
             raise ApiError(why_not)
-        return self.ask_about(payload, cancel)
+        return self.ask_about(payload, model, cancel)
 
     def found(self, src: dict, known: KnownTools | None) -> list[dict]:
         """What skillcheck checked about the hook on this PC that stays put: notes on its command, slips in its settings
@@ -107,36 +107,36 @@ class HookDetail:
         script = src["scripts"][0] if src["scripts"] else None
         return _payload(src["row"], src["hook"], script, self.found(src, known))
 
-    def kept(self, payload: str) -> dict | None:
-        return self._kept(payload)
+    def kept(self, payload: str, model: str | None = None) -> dict | None:
+        return self._kept(payload, model)
 
-    def ask_about(self, payload: str, cancel: threading.Event | None = None) -> dict:
+    def ask_about(self, payload: str, model: str, cancel: threading.Event | None = None) -> dict:
         try:
-            reply = self.ask(QUESTION + payload, cancel)
+            reply = self.ask(QUESTION + payload, cancel, model)
         except sl.LookError as e:
             raise ApiError(f"Claude couldn't explain it: {e}") from None
         if reply.stopped or not reply.text.strip():
             with self.store.transaction() as db:    # paid for: never bought again on its own until the text changes
                 db.execute("INSERT INTO hook_explain_failures (key, cost_usd, at, tries) VALUES (?, ?, ?, 1) "
                            "ON CONFLICT(key) DO UPDATE SET cost_usd = cost_usd + excluded.cost_usd, "
-                           "at = excluded.at, tries = tries + 1", (_key(payload), reply.cost_usd or 0.0, now()))
+                           "at = excluded.at, tries = tries + 1", (_key(payload, model), reply.cost_usd or 0.0, now()))
             spent = f" It cost ${reply.cost_usd:.2f}." if reply.cost_usd else ""
             raise ApiError(f"Claude's answer was cut off, so none of it was kept.{spent}")
         text = hook_traits.masked_text(_MARKS.sub("", reply.text).strip())
         verdict = _VERDICT.search(text)
-        kept = {"text": text, "cost_usd": reply.cost_usd, "at": now(), "model": sl.MODEL,
+        kept = {"text": text, "cost_usd": reply.cost_usd, "at": now(), "model": model,
                 "verdict": VERDICTS[verdict.group(1).lower()] if verdict else ""}
         with self.store.transaction() as db:
-            db.execute("INSERT INTO hook_explanations (key, text, cost_usd, at, model, verdict) "
-                       "VALUES (?, ?, ?, ?, ?, ?) "
+            db.execute("INSERT INTO hook_explanations (key, text_key, text, cost_usd, at, model, verdict) "
+                       "VALUES (?, ?, ?, ?, ?, ?, ?) "
                        "ON CONFLICT(key) DO UPDATE SET text = excluded.text, cost_usd = excluded.cost_usd, "
                        "at = excluded.at, model = excluded.model, verdict = excluded.verdict",
-                       (_key(payload), text, kept["cost_usd"], kept["at"], kept["model"], kept["verdict"]))
+                       (_key(payload, model), _text_key(payload), text, kept["cost_usd"], kept["at"], kept["model"], kept["verdict"]))
         return kept
 
-    def failed(self, payload: str) -> dict | None:
-        """The answer to this exact text that was cut off: what it cost, when, how many tries."""
-        row = self.store.one("SELECT cost_usd, at, tries FROM hook_explain_failures WHERE key = ?", _key(payload))
+    def failed(self, payload: str, model: str) -> dict | None:
+        """The answer from `model` to this exact text that was cut off: what it cost, when, how many tries."""
+        row = self.store.one("SELECT cost_usd, at, tries FROM hook_explain_failures WHERE key = ?", _key(payload, model))
         return dict(row) if row else None
 
     def spent_today(self) -> float:
@@ -146,14 +146,25 @@ class HookDetail:
                          .get("s") or 0.0)
                    for table in ("hook_explanations", "hook_explain_failures", "hook_fix_answers"))
 
-    def _kept(self, payload: str) -> dict | None:
-        row = self.store.one("SELECT text, cost_usd, at, model, verdict FROM hook_explanations WHERE key = ?",
-                             _key(payload))
+    def _kept(self, payload: str, model: str | None) -> dict | None:
+        """The answer `model` gave to this exact text; with no model, the newest answer to it from any model. An answer
+        kept before models could be chosen has the text's own key, and says which model gave it."""
+        text_key = _text_key(payload)
+        if model is None:
+            where, args = "text_key = ? OR key = ? ORDER BY at DESC LIMIT 1", (text_key, text_key)
+        else:
+            where, args = "key = ? OR (key = ? AND model = ?)", (_key(payload, model), text_key, model)
+        row = self.store.one(f"SELECT text, cost_usd, at, model, verdict FROM hook_explanations WHERE {where}", *args)
         return dict(row) if row else None
 
 
-def _key(payload: str) -> str:
+def _text_key(payload: str) -> str:
     return hashlib.sha256(f"{ASKED_AS}\n{payload}".encode("utf-8")).hexdigest()
+
+
+def _key(payload: str, model: str) -> str:
+    """An answer is kept per exact text and model, so another model asks again."""
+    return hashlib.sha256(f"{ASKED_AS}\n{model}\n{payload}".encode("utf-8")).hexdigest()
 
 
 def _payload(row: dict, hook: dict, script: Path | None, found: list[dict]) -> tuple[str, str]:

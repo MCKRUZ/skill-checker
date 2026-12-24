@@ -70,10 +70,10 @@ class Improver:
         return check
 
     # ------------------------------------------------------------------ improve
-    def improve(self, job: Job, version_id: str, maker_id: str | None = None) -> dict:
-        return self.improve_with(job, version_id, self.maker(maker_id))
+    def improve(self, job: Job, version_id: str, maker_id: str | None, model: str) -> dict:
+        return self.improve_with(job, version_id, self.maker(maker_id), model)
 
-    def improve_with(self, job: Job, version_id: str, maker: Maker) -> dict:
+    def improve_with(self, job: Job, version_id: str, maker: Maker, model: str) -> dict:
         """Runs in a job thread. Returns the make row; `to_version_id` is set when the maker changed the skill."""
         version = self.workspace.version(version_id)
         skill = self.workspace.skill(version["skill_id"])
@@ -85,7 +85,7 @@ class Improver:
         make_id = self._start_row(job, skill["id"], maker, "improve", version_id)
         self.store.update("skills", skill["id"], {"stage": "improving", "updated_at": now()})
         try:
-            result = self._run(job, maker, workdir, brief, "improve")
+            result = self._run(job, maker, workdir, brief, "improve", model)
             new_version = None
             if result.ok:
                 problem = self._validate(workdir) or _dropped(listed, workdir)
@@ -112,7 +112,7 @@ class Improver:
         return row
 
     # ------------------------------------------------------------------ create
-    def create(self, job: Job, name: str, description: str, maker_id: str | None = None) -> dict:
+    def create(self, job: Job, name: str, description: str, maker_id: str | None, model: str) -> dict:
         """Runs in a job thread. A maker writes a new skill from a description; it becomes a skill of its own."""
         if not SLUG.match(name):
             raise ApiError("Name must be lowercase letters, digits and hyphens (for example pdf-forms)")
@@ -124,7 +124,7 @@ class Improver:
         make_id = self._start_row(job, None, maker, "create", None)
         skill = None
         try:
-            result = self._run(job, maker, workdir, create_brief(name, description), "create")
+            result = self._run(job, maker, workdir, create_brief(name, description), "create", model)
             problem = self._validate(workdir) if result.ok else ""
             if problem:
                 result = MakeResult(False, summary=result.summary, error=problem, cost_usd=result.cost_usd,
@@ -141,10 +141,10 @@ class Improver:
         return self._finish_row(make_id, result, version)
 
     # ------------------------------------------------------------------ helpers
-    def _run(self, job: Job, maker: Maker, workdir: Path, brief: str, mode: str) -> MakeResult:
+    def _run(self, job: Job, maker: Maker, workdir: Path, brief: str, mode: str, model: str) -> MakeResult:
         job.step(f"{maker.display} is working on the skill")
         req = MakeRequest(workdir=workdir, brief=brief, mode=mode, timeout=self.settings.get("maker_timeout"),
-                          model=self.settings.get("maker_model"), budget_usd=self.settings.get("maker_budget_usd"),
+                          model=model, budget_usd=self.settings.get("maker_budget_usd"),
                           cancel=job.cancel, progress=lambda text: job.step(f"{maker.display}: {text}"))
         stash = _stash_agent_config(workdir)
         try:

@@ -45,10 +45,17 @@
       class="btn small"
       type="button"
       [attr.aria-disabled]="testing() || null"
-      (click)="startTest($event)"
+      (click)="startTest($event, summaryModel.chosen())"
     >
       Test connection
     </button>
+    <sc-claude-model-menu
+      #summaryModel
+      feature="mcp_summary"
+      label="Test connection"
+      [hint]="summaryHint"
+      [disabled]="testing()"
+    />
     <button
       class="btn small"
       type="button"

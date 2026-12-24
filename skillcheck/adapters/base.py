@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from .. import claude_models
 from ..models import Skill, SkillResult, ToolRun
 from ..runner import which
 
@@ -16,6 +17,7 @@ from ..runner import which
 class Context:
     out_dir: Path                     # where raw tool outputs are written
     llm: bool = False                 # allow LLM-backed analyzers (costs tokens / sends text to a model)
+    llm_model: str = claude_models.feature("checks").default   # the model skillcheck's own Claude checks ask
     live: bool = False                # allow tools that run the skill with an agent (custom tools)
     upload: bool = False              # allow tools that send skill contents to a vendor API (custom tools)
     timeout: int = 300

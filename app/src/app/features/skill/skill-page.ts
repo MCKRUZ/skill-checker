@@ -8,6 +8,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { ClaudeButton } from '../../shared/claude-button';
 import { Router, RouterLink } from '@angular/router';
 import { ActivityStore } from '../../core/activity.store';
 import { Engine } from '../../core/engine';
@@ -35,6 +36,7 @@ type Tab = 'report' | 'test' | 'files' | 'versions' | 'history';
 @Component({
   selector: 'sc-skill-page',
   imports: [
+    ClaudeButton,
     RouterLink,
     VerdictBadge,
     ReportView,
@@ -158,8 +160,8 @@ export class SkillPage {
     this.tab.set('report');
   }
 
-  protected async improve(): Promise<void> {
-    await this.store.improve(this.id(), this.version()?.id);
+  protected async improve(model: string): Promise<void> {
+    await this.store.improve(this.id(), this.version()?.id, model);
     this.tab.set('report');
   }
 

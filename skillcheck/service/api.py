@@ -23,6 +23,7 @@ from .hook_explainer import HookExplainer
 from .hook_review import HookReview
 from .hooks import Hooks
 from .insights import Insights
+from .instruction_review import InstructionReview
 from .memory import Memory
 from .packs import Packs
 from .parts import Parts
@@ -137,6 +138,7 @@ class Service:
         self.files = files = FileChanges(self.store, self.home)
         self.parts = Parts(user_home, self.switches.plugins.state, files)
         self.memory = Memory(user_home, files)
+        self.review = InstructionReview(self.store, self.settings, self.jobs, self.memory, self.insights, self.home)
         self.hooks = Hooks(self.store, user_home, self.switches.plugins.state, self.switches.log)
         self.hook_detail = HookDetail(self.store, self.hooks, self.facts, self.jobs,
                                       known=lambda: known_tools(self.facts, user_home, self.settings))
@@ -165,6 +167,7 @@ class Service:
             "app.info": self.app_info,
             "settings.get": lambda p: self.settings.all(),
             "settings.update": lambda p: self.settings.update(need(p, "changes", dict)),
+            "claude.models": lambda p: self.settings.models(),
             "tools.list": self.tools_list,
             "tools.install": self.tools_install,
             "skills.list": self.skills_list,
@@ -188,7 +191,8 @@ class Service:
             "hooks.edit": lambda p: self.hooks.edit(*_hook_ref(p), need(p, "changes", dict)),
             "hooks.undo": lambda p: self.hooks.undo(need(p, "change_id")),
             "hooks.detail": lambda p: self.hook_detail.detail(need(p, "id")),
-            "hooks.explain": lambda p: self.hook_detail.explain(need(p, "id")),
+            "hooks.explain": lambda p: self.hook_detail.explain(need(p, "id"),
+                                                                self.settings.model("explain_hook", p.get("model"))),
             "hooks.explain_status": lambda p: self.hook_explainer.status(),
             "hooks.explain_all": lambda p: self.hook_explainer.start(),
             "hooks.explain_stop": lambda p: self.hook_explainer.stop(),
@@ -200,7 +204,8 @@ class Service:
             "hooks.fix_apply": lambda p: self.hook_fixes.apply(*_fix_ref(p)),
             "hooks.fix_try": lambda p: self.hook_try.trial(*_fix_ref(p, codes_needed=False)),
             "hooks.fix_claude": lambda p: self.hook_claude_fix.status(need(p, "id")),
-            "hooks.fix_claude_ask": lambda p: self.hook_claude_fix.start(need(p, "id")),
+            "hooks.fix_claude_ask": lambda p: self.hook_claude_fix.start(need(p, "id"),
+                                                                         self.settings.model("fix_hook", p.get("model"))),
             "hooks.fix_claude_apply": lambda p: self.hook_claude_fix.apply(need(p, "id"), need(p, "version")),
             "hooks.script_undo": lambda p: self.hook_claude_fix.undo_script(need(p, "change_id")),
             "permissions.list": lambda p: self.permissions.list(),
@@ -247,6 +252,7 @@ class Service:
             **self.switches.handlers(),
             **self.servers.handlers(),
             **self.trials.handlers(),
+            **self.review.handlers(),
             "usage.summary": lambda p: self.usage.summary(self._skill_rows()),
             "checks.start": self.checks_start,
             "checks.report": lambda p: self.checks.report(need(p, "check_id")),
@@ -314,6 +320,7 @@ class Service:
     def tools_list(self, _p: dict) -> list[dict]:
         s = self.settings.all()
         ctx = Context(out_dir=self.home, llm=s["llm"], live=s["live"], upload=s["upload"],
+                      llm_model=self.settings.model("checks"),
                       anthropic_key=anthropic_key() if s["llm"] or s["live"] else "",
                       openrouter_key=openrouter_key() if s["llm"] or s["live"] else "")
         rows = []
@@ -520,16 +527,17 @@ class Service:
     def improve_start(self, p: dict) -> dict:
         version_id = p.get("version_id") or self.workspace.latest_version(need(p, "skill_id"))["id"]
         self._free(self.workspace.version(version_id)["skill_id"])
-        return self._improve(version_id, self.improver.maker(p.get("maker") or None), p.get("recheck", True))
+        maker = self.improver.maker(p.get("maker") or None)
+        return self._improve(version_id, maker, self.settings.model("make", p.get("model")), p.get("recheck", True))
 
-    def _improve(self, version_id: str, maker: Maker, recheck: bool = True) -> dict:
+    def _improve(self, version_id: str, maker: Maker, model: str, recheck: bool = True) -> dict:
         version = self.workspace.version(version_id)
         skill = self.workspace.skill(version["skill_id"])
         self._free(skill["id"])
         self.improver.improvable(version_id)          # refuse now, not inside the job
 
         def work(job):
-            row = self.improver.improve_with(job, version_id, maker)
+            row = self.improver.improve_with(job, version_id, maker, model)
             if row.get("status") == "error":
                 raise ApiError(row.get("error") or "The maker failed")
             if row.get("to_version_id") and recheck:
@@ -545,9 +553,10 @@ class Service:
         description = need(p, "description")
         maker_id = p.get("maker") or None
         self.improver.maker(maker_id)
+        model = self.settings.model("make", p.get("model"))
 
         def work(job):
-            row = self.improver.create(job, name, description, maker_id)
+            row = self.improver.create(job, name, description, maker_id, model)
             if row.get("status") != "done":
                 raise ApiError(row.get("error") or "The maker wrote nothing")
             if p.get("check", True) and row.get("to_version_id"):

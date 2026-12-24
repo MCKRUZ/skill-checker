@@ -155,15 +155,16 @@
         <p class="problem">{{ c.refused }}</p>
       }
       @if (c.can_ask) {
-        <button
-          type="button"
-          class="btn small"
-          [class.primary]="!o.fixes.length"
+        <sc-claude-button
+          feature="fix_hook"
+          label="Fix with Claude"
+          busyLabel="Asking Claude…"
+          [buttonClass]="o.fixes.length ? 'btn small' : 'btn small primary'"
           [disabled]="!!busy()"
-          (click)="askClaude()"
-        >
-          {{ busy() === 'ask' ? 'Asking Claude…' : askLabel(c.price_usd) }}
-        </button>
+          [busy]="busy() === 'ask'"
+          [estimate]="askPrice"
+          (run)="askClaude($event)"
+        />
         <p class="source">
           Claude is sent this hook’s settings and, if it’s yours, its script, with keys masked. Its
           fix is checked before it’s shown, and nothing changes until you apply it.

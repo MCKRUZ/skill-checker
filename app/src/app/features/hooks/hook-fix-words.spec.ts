@@ -6,7 +6,7 @@ import {
   HookFixOption,
   HookTrial,
 } from '../../core/hook-models';
-import { applyConfirm, askConfirm, askLabel, costText, trialText } from './hook-fix-words';
+import { applyConfirm, askConfirm, costText, trialText } from './hook-fix-words';
 
 export function timeoutFix(over: Partial<HookFixOption> = {}): HookFixOption {
   return {
@@ -105,7 +105,6 @@ describe('hook fix words', () => {
   });
 
   it('should show the usual price before asking Claude', () => {
-    expect(askLabel(0.1)).toBe('Fix with Claude (about $0.10)');
     expect(askConfirm(0.1)).toContain('about $0.10');
   });
 

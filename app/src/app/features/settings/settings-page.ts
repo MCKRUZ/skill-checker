@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ClaudeFeature,
+  featureGroups,
+  modelOption,
+  neverText,
+} from '../../core/claude-model-models';
+import { ClaudeModelsStore } from '../../core/claude-models.store';
 import { Engine } from '../../core/engine';
 import { Settings } from '../../core/models';
 import { SetupCheck } from '../../core/setup-models';
@@ -70,11 +77,26 @@ export class SettingsPage {
   protected readonly settings = signal<Settings | null>(null);
   protected readonly home = signal('');
   protected readonly checks = signal<readonly SetupCheck[]>([]);
+  private readonly models = inject(ClaudeModelsStore);
+  protected readonly modelGroups = computed(() => featureGroups(this.models.view()?.features ?? []));
+  protected readonly modelOption = (id: string) => modelOption(this.models.view()?.models ?? [], id);
+  protected readonly neverText = (f: ClaudeFeature) => neverText(this.models.view()?.models ?? [], f);
 
   constructor() {
+    void this.models.load();
     void this.engine.call<SetupCheck[]>('setup.checks').then((c) => this.checks.set(c));
     void this.engine.call<Settings>('settings.get').then((s) => this.settings.set(s));
     void this.engine.call<{ home: string }>('app.info').then((i) => this.home.set(i.home));
+  }
+
+  /** Save the model one Claude action uses, then read the choices again so every button starts at it. */
+  protected async saveModel(f: ClaudeFeature, model: string): Promise<void> {
+    try {
+      await this.engine.call('settings.update', { changes: { [f.setting]: model } });
+    } catch (e) {
+      this.notify.error('Model not saved', e);
+    }
+    await this.models.refresh();
   }
 
   protected async save(changes: Partial<Settings>): Promise<void> {
@@ -120,6 +142,7 @@ export class SettingsPage {
       | 'maker_budget_usd'
       | 'box_limit_usd'
       | 'grading_limit_usd'
+      | 'review_limit_usd'
       | 'hook_explain_limit_usd'
       | 'five_hour_budget_usd',
     raw: string,

@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { DatePipe } from '@angular/common';
+import { ClaudeModelMenu } from '../../shared/claude-model-menu';
 import { Server, ServerAction } from '../../core/server-models';
 import {
   ProjectNames,
@@ -30,7 +31,13 @@ export interface ServerAsk {
 export interface TestAsk {
   readonly server: Server;
   readonly opener: HTMLElement | null;
+  /** The model for Claude's summary of what the server does, written after a test that reaches it. */
+  readonly model: string;
 }
+
+/** The Test connection model menu's tooltip: Claude runs only after the test itself works. */
+export const SUMMARY_HINT =
+  'After a test that reaches the server, Claude writes one line on what it does, with this model';
 
 export const ACTION_LABEL: Readonly<Record<ServerAction, string>> = {
   on: 'Turn on…',
@@ -42,7 +49,7 @@ export const ACTION_LABEL: Readonly<Record<ServerAction, string>> = {
 /** Everything about one MCP server, as a datasheet, with its switches and history. */
 @Component({
   selector: 'sc-server-detail',
-  imports: [DatePipe],
+  imports: [DatePipe, ClaudeModelMenu],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './server-detail.html',
   styleUrl: './server-detail.scss',
@@ -123,10 +130,12 @@ export class ServerDetail {
     this.ask.emit({ server: this.server(), action, scope, opener });
   }
 
-  protected startTest(event: Event): void {
+  protected readonly summaryHint = SUMMARY_HINT;
+
+  protected startTest(event: Event, model: string): void {
     if (this.testing()) return;
     const opener = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
-    this.test.emit({ server: this.server(), opener });
+    this.test.emit({ server: this.server(), opener, model });
   }
 
   protected undoChange(changeId: string): void {

@@ -22,7 +22,7 @@ class FakeClaude:
     def __init__(self, reply) -> None:
         self.reply, self.sent, self.cost = reply, [], 0.07
 
-    def __call__(self, text: str, cancel: threading.Event | None = None) -> Reply:
+    def __call__(self, text: str, cancel: threading.Event | None = None, model: str = "") -> Reply:
         self.sent.append(text)
         body = self.reply if isinstance(self.reply, str) else "```json\n" + json.dumps(self.reply) + "\n```"
         return Reply(body, self.cost)
@@ -42,7 +42,7 @@ class HookClaudeFixTest(FixHome):
         return self.call["hooks.fix_claude"]({"id": self.row(text)["id"]})
 
     def ask(self, text: str) -> dict:
-        return self.fixer.ask_now(self.row(text)["id"])
+        return self.fixer.ask_now(self.row(text)["id"], "claude-opus-5-5")
 
     def test_nothing_is_asked_until_the_click_and_the_price_is_shown_first(self):
         out = self.status("dotnet format")
@@ -165,7 +165,7 @@ class HookClaudeFixTest(FixHome):
 
     def test_no_room_left_today_means_no_question(self):
         self.service.settings.update({"hook_explain_limit_usd": 0.25})
-        self.fixer._keep("an earlier question", "{}", "", 0.2)
+        self.fixer._keep("an earlier question", "{}", "", 0.2, "claude-opus-5-5")
         out = self.status("dotnet format")
         self.assertFalse(out["can_ask"])
         with self.assertRaises(ApiError):

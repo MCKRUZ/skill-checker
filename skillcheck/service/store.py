@@ -147,11 +147,23 @@ CREATE TABLE IF NOT EXISTS hook_fix_answers (
 CREATE TABLE IF NOT EXISTS hook_explanations (
     key TEXT PRIMARY KEY, text TEXT NOT NULL, cost_usd REAL, at TEXT NOT NULL, model TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS instruction_reviews (
+    id TEXT PRIMARY KEY, scope TEXT NOT NULL, status TEXT NOT NULL, model TEXT NOT NULL, check_model TEXT NOT NULL,
+    at TEXT NOT NULL, cost_usd REAL NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', result_json TEXT,
+    applied_json TEXT
+);
+CREATE TABLE IF NOT EXISTS review_decisions (
+    id TEXT PRIMARY KEY, review_id TEXT NOT NULL, item TEXT NOT NULL, choice TEXT NOT NULL, note TEXT NOT NULL,
+    piece_hash TEXT NOT NULL, at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS review_research (
+    id TEXT PRIMARY KEY, at TEXT NOT NULL, model TEXT NOT NULL, text TEXT NOT NULL, cost_usd REAL NOT NULL
+);
 """
 
 JSON_COLUMNS = {"origin_json", "scores_json", "reasons_json", "options_json", "policy_json", "steps_json",
                 "texts_json", "before_json", "after_json", "keys_json", "result_json", "items_json",
-                "names_json", "agents_json", "claude_json", "tasks_json"}
+                "names_json", "agents_json", "claude_json", "tasks_json", "applied_json"}
 
 
 def now() -> str:
@@ -193,7 +205,9 @@ class Store:
                                     # which tool scored a test run: waza, or Claude Code's own plugin eval
                                     ("trials", "tool", "TEXT NOT NULL DEFAULT 'waza'"),
                                     # Claude's one-line verdict on a hook: keep, review, not_needed or ''
-                                    ("hook_explanations", "verdict", "TEXT NOT NULL DEFAULT ''")):
+                                    ("hook_explanations", "verdict", "TEXT NOT NULL DEFAULT ''"),
+                                    # the text an explanation answers, whatever model gave it ('' before models)
+                                    ("hook_explanations", "text_key", "TEXT NOT NULL DEFAULT ''")):
             cols = {r[1] for r in self._db.execute(f"PRAGMA table_info({table})")}
             if column not in cols:
                 self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")

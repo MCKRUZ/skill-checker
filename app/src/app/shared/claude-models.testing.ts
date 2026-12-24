@@ -1,0 +1,80 @@
+import { ClaudeModels } from '../core/claude-model-models';
+
+/** A sample model list for specs: three models and the click actions the specs press. */
+export function claudeModels(): ClaudeModels {
+  return {
+    models: [
+      { id: 'claude-fable-5-2', label: 'Fable 5.2', input_usd: 10, output_usd: 50 },
+      { id: 'claude-opus-5-5', label: 'Opus 5.5', input_usd: 4, output_usd: 20 },
+      { id: 'claude-haiku-5-5', label: 'Haiku 5.5', input_usd: 1, output_usd: 5 },
+    ],
+    features: [
+      {
+        key: 'explain_hook',
+        label: 'Explain a hook',
+        starts: 'click',
+        default: 'claude-opus-5-5',
+        setting: 'model_explain_hook',
+        allowed: ['claude-fable-5-2', 'claude-opus-5-5', 'claude-haiku-5-5'],
+        never: [],
+        never_why: '',
+        current: 'claude-haiku-5-5',
+      },
+      {
+        key: 'fix_hook',
+        label: 'Fix a hook with Claude',
+        starts: 'click',
+        default: 'claude-opus-5-5',
+        setting: 'model_fix_hook',
+        allowed: ['claude-fable-5-2', 'claude-opus-5-5', 'claude-haiku-5-5'],
+        never: [],
+        never_why: '',
+        current: 'claude-opus-5-5',
+      },
+      {
+        key: 'make',
+        label: 'Make a skill',
+        starts: 'click',
+        default: '',
+        setting: 'model_make',
+        allowed: ['', 'claude-opus-5-5'],
+        never: [],
+        never_why: '',
+        current: '',
+      },
+      {
+        key: 'write_tasks',
+        label: 'Write test tasks',
+        starts: 'click',
+        default: 'claude-opus-5-5',
+        setting: 'model_write_tasks',
+        allowed: ['claude-fable-5-2', 'claude-opus-5-5', 'claude-haiku-5-5'],
+        never: [],
+        never_why: '',
+        current: 'claude-opus-5-5',
+      },
+      {
+        key: 'test_skill',
+        label: 'Test a skill',
+        starts: 'click',
+        default: 'claude-opus-5-5',
+        setting: 'model_test_skill',
+        allowed: ['claude-fable-5-2', 'claude-opus-5-5', 'claude-haiku-5-5'],
+        never: [],
+        never_why: '',
+        current: 'claude-opus-5-5',
+      },
+      {
+        key: 'grade',
+        label: 'Grade past sessions',
+        starts: 'click',
+        default: 'claude-opus-5-5',
+        setting: 'model_grade',
+        allowed: ['claude-fable-5-2', 'claude-opus-5-5', 'claude-haiku-5-5'],
+        never: [],
+        never_why: '',
+        current: 'claude-opus-5-5',
+      },
+    ],
+  };
+}

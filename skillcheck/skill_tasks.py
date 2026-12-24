@@ -25,8 +25,6 @@ from typing import Callable, TypeVar
 from .sandbox.relay import PRICES, cost
 
 API = "https://api.anthropic.com/v1/messages"
-WRITER = "claude-opus-5-5"
-WORKER = "claude-sonnet-5-5"                 # does the tasks and grades them, in both tools
 MAX_SKILL_CHARS = 40_000
 # Claude tends to write the obvious tasks first, so the groups take turns.
 GROUPS = ("learn", "gate", "exam", "learn", "exam", "learn", "gate", "exam", "learn")
@@ -133,8 +131,8 @@ class SkillTasks:
 
 
 # ------------------------------------------------------------------ writing them
-def write_tasks(folder: Path, name: str, key: str, cancel: threading.Event) -> SkillTasks:
-    """Ask Claude for the requests, a few at a time, then for their checks (four paid calls)."""
+def write_tasks(folder: Path, name: str, key: str, cancel: threading.Event, model: str) -> SkillTasks:
+    """Ask Claude (`model`) for the requests, a few at a time, then for their checks (four paid calls)."""
     if not key:
         raise TasksNotWritten("An Anthropic API key is needed to write test tasks", final=True)
     skill = folder / "SKILL.md"
@@ -148,12 +146,13 @@ def write_tasks(folder: Path, name: str, key: str, cancel: threading.Event) -> S
         not_use = STAY_OUT if start + use == len(GROUPS) else 0
         prompt = _PROMPT.format(name=name, text=text, use=use, stay_out=_stay_out(not_use),
                                 earlier=_earlier(requests))
-        (more, why), spent = _ask(prompt, _REQUESTS, lambda data: _read_requests(data, use, not_use), key, cancel,
-                                  spent)
+        (more, why), spent = _ask(prompt, _REQUESTS, lambda data: _read_requests(data, use, not_use), key, model,
+                                  cancel, spent)
         requests, unfair = requests + more, unfair or why
     ids = [f"t{i:02d}" for i in range(1, len(requests) + 1)]
     prompt = _GRADING_PROMPT.format(count=len(ids), requests=_listed(ids, requests))
-    grading, spent = _ask(prompt, _GRADING, lambda data: _read_grading(data, ids), key, cancel, spent)
+    grading, spent = _ask(prompt, _GRADING, lambda data: _read_grading(data, ids), key, model, cancel,
+                           spent)
     groups = (*GROUPS, *("",) * STAY_OUT)
     return SkillTasks(tuple(SkillTask(i, text, *grading[i], bool(group), group)
                             for i, text, group in zip(ids, requests, groups, strict=True)), unfair, round(spent, 4))
@@ -179,14 +178,14 @@ def _stay_out(count: int) -> str:
             "should stay out of.")
 
 
-def _ask(prompt: str, schema: dict, read: Callable[[dict], T], key: str, cancel: threading.Event,
-         spent: float) -> tuple[T, float]:
+def _ask(prompt: str, schema: dict, read: Callable[[dict], T], key: str, model: str,
+         cancel: threading.Event, spent: float) -> tuple[T, float]:
     """One paid call, and a second if the first answer falls short. Cancelling can't call back a question already asked,
     but its answer is dropped and no other is asked. Returns what was read, and all that was spent so far."""
     for last in (False, True):
         try:
-            reply = _call(prompt, schema, key)
-            spent += _price(reply)
+            reply = _call(prompt, schema, key, model)
+            spent += _price(reply, model)
             if cancel.is_set():
                 raise TasksNotWritten("Cancelled", final=True)
             return _answer(reply, read), spent
@@ -224,14 +223,14 @@ def _read_grading(data: dict, ids: list[str]) -> dict[str, tuple[str, tuple[str,
     return found
 
 
-def _price(reply: dict) -> float:
-    """What the call cost. A reply from a stand-in model that isn't on the price list counts at the writer's price."""
+def _price(reply: dict, asked: str) -> float:
+    """What the call cost. A reply from a stand-in model that isn't on the price list counts at the price of the model asked."""
     model = reply.get("model", "")
-    return cost(model if model in PRICES else WRITER, reply["usage"]) if reply.get("usage") else 0.0
+    return cost(model if model in PRICES else asked, reply["usage"]) if reply.get("usage") else 0.0
 
 
-def _call(prompt: str, schema: dict, key: str) -> dict:
-    body = {"model": WRITER, "max_tokens": 16000,
+def _call(prompt: str, schema: dict, key: str, model: str) -> dict:
+    body = {"model": model, "max_tokens": 16000,
             "output_config": {"effort": "medium", "format": {"type": "json_schema", "schema": schema}},
             # Security skills can trip a safety refusal; the API then retries on another model by itself.
             "fallbacks": "default", "messages": [{"role": "user", "content": prompt}]}
@@ -279,12 +278,12 @@ def waza_prompts(tasks: SkillTasks) -> list[str]:
     return [_clean(t.prompt) for t in tasks.tasks]
 
 
-def waza_files(tasks: SkillTasks, folder: str) -> dict[str, bytes]:
+def waza_files(tasks: SkillTasks, folder: str, model: str) -> dict[str, bytes]:
     """waza's test plan. It reads YAML, and JSON is YAML. The judge isn't told which half it is grading."""
     files = {"eval.yaml": _json({
         "name": "skillcheck", "skill": folder, "schemaVersion": "1.0", "version": "1.0",
         "config": {"trials_per_task": 1, "timeout_seconds": 600, "parallel": False, "executor": "copilot-sdk",
-                   "model": WORKER, "judge_model": WORKER, "skill_directories": ["skills"]},
+                   "model": model, "judge_model": model, "skill_directories": ["skills"]},
         "metrics": [{"name": "task_completion", "weight": 1.0, "threshold": 0.5}],
         "tasks": ["tasks/*.yaml"]})}
     for task, prompt in zip(tasks.tasks, waza_prompts(tasks), strict=True):
@@ -297,7 +296,7 @@ def waza_files(tasks: SkillTasks, folder: str) -> dict[str, bytes]:
                  f"{_NOTES} Grade every check once.")
         files[f"tasks/{task.id}.yaml"] = _json({
             "id": task.id, "name": task.id, "inputs": {"prompt": prompt},
-            "graders": [{"name": "checklist", "type": "prompt", "config": {"prompt": judge, "model": WORKER}}]})
+            "graders": [{"name": "checklist", "type": "prompt", "config": {"prompt": judge, "model": model}}]})
     return files
 
 

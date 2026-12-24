@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { claudeModels } from '../../shared/claude-models.testing';
 import { Engine } from '../../core/engine';
 import { HookList } from '../../core/hook-models';
 import { EngineEvent } from '../../core/models';
@@ -53,6 +54,7 @@ class FakeEngine {
   }
   call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
     this.calls.push({ method, params });
+    if (method === 'claude.models') return Promise.resolve(claudeModels() as T);
     if (method === 'hooks.list') return Promise.resolve(this.reply as T);
     if (method === 'hooks.review') {
       const cards = this.reply.hooks.map((h) =>

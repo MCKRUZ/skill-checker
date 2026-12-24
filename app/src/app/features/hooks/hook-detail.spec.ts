@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
+import { claudeModels } from '../../shared/claude-models.testing';
 import { Engine } from '../../core/engine';
 import { EngineEvent } from '../../core/models';
 import { HookDetail, HookInfo } from '../../core/hook-models';
@@ -32,6 +33,7 @@ class FakeEngine {
 
   async call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
     this.calls.push({ method, params });
+    if (method === 'claude.models') return claudeModels() as T;
     if (method === 'hooks.detail') {
       if (this.hold) await this.hold;
       return this.details.get(String(params['id'])) as T;
@@ -85,8 +87,9 @@ describe('HookDetailPanel', () => {
     );
     const { text } = await setup(engine, h);
     expect(text('.why .note-text')).toBe('Stops force pushes. It reads the command first.');
-    // Only reads: the details, and the fixes on offer. Nothing asks Claude.
+    // Only reads: the details, the fixes on offer and the model choices. Nothing asks Claude.
     expect(engine.calls.map((c) => c.method).sort()).toEqual([
+      'claude.models',
       'hooks.detail',
       'hooks.fix_claude',
       'hooks.fixes',
@@ -133,7 +136,10 @@ describe('HookDetailPanel', () => {
     expect(text('.explain')).toContain('Costs at most $0.25');
     button('Explain with Claude')!.click();
     await settle();
-    expect(engine.calls.at(-1)).toEqual({ method: 'hooks.explain', params: { id: h.id } });
+    expect(engine.calls.at(-1)).toEqual({
+      method: 'hooks.explain',
+      params: { id: h.id, model: 'claude-haiku-5-5' },
+    });
     expect(text('.explain .answer')).toBe('It stops force pushes.');
     expect(text('.explain')).toContain('cost $0.040');
     expect(button('Ask again')).toBeTruthy();
@@ -174,9 +180,9 @@ describe('HookDetailPanel', () => {
       detailOf({ id: 'b', found: [{ code: 'matcher_rule', text: 'Its matcher never matches.' }] }),
     );
     const first = await setup(engine, fine);
-    expect(first.button('Fix with Claude (about $0.10)')).toBeUndefined();
+    expect(first.button('Fix with Claude')).toBeUndefined();
     first.fixture.componentRef.setInput('hook', slipped);
     await first.settle();
-    expect(first.button('Fix with Claude (about $0.10)')).toBeDefined();
+    expect(first.button('Fix with Claude')).toBeDefined();
   });
 });

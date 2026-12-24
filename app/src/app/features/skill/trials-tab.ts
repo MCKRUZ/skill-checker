@@ -9,6 +9,8 @@ import {
   untracked,
 } from '@angular/core';
 import { ActivityStore } from '../../core/activity.store';
+import { OPUS, costWords, scaledUsd } from '../../core/claude-model-models';
+import { ClaudeModelsStore } from '../../core/claude-models.store';
 import { BoxStore } from '../../core/box.store';
 import { Engine } from '../../core/engine';
 import { JobView, Settings, SkillDetail, Version } from '../../core/models';
@@ -16,6 +18,7 @@ import { Notifier } from '../../core/notifier';
 import { SkillsStore } from '../../core/skills.store';
 import { Trials } from '../../core/trial-models';
 import { BoxStatusView } from '../../shared/box-status';
+import { ClaudeButton } from '../../shared/claude-button';
 import { AgoPipe } from '../../shared/format';
 import { dollars } from '../usage/usage-words';
 import { TrialRunView } from './trial-run';
@@ -25,7 +28,7 @@ import { GROUP_WORDS, cannotTest, cannotWrite } from './trial-words';
  * first. */
 @Component({
   selector: 'sc-trials-tab',
-  imports: [BoxStatusView, TrialRunView, AgoPipe],
+  imports: [BoxStatusView, ClaudeButton, TrialRunView, AgoPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './trials-tab.html',
   styleUrl: './trials-tab.scss',
@@ -38,6 +41,7 @@ export class TrialsTab {
   private readonly store = inject(SkillsStore);
   private readonly activity = inject(ActivityStore);
   private readonly box = inject(BoxStore);
+  private readonly models = inject(ClaudeModelsStore);
 
   protected readonly trials = signal<Trials | null>(null);
   protected readonly limit = signal<number | null>(null);
@@ -90,42 +94,48 @@ export class TrialsTab {
     }
   }
 
-  protected async write(): Promise<void> {
+  /** Writing ten tasks usually costs about $1 with Opus 5.5; scaled to another model's price. */
+  protected readonly writePrice = (model: string): number | null =>
+    scaledUsd(this.models.view()?.models ?? [], 1, OPUS, model);
+
+  protected async write(model: string): Promise<void> {
     const again = this.tasks()
       ? "\n\nThe new tasks replace the current ones, so you can't compare new scores with older ones."
       : '';
+    const cost = costWords(this.writePrice(model)) || 'a few dollars at most';
     const ok = window.confirm(
       `Have Claude write 10 test tasks for ${this.skill().name}?\n\n` +
-        `This uses paid Claude calls on your API key, roughly $1.${again}`,
+        `This uses paid Claude calls on your API key, ${cost}.${again}`,
     );
-    if (ok) await this.start('trials.write_tasks', { skill_id: this.skill().id });
+    if (ok) await this.start('trials.write_tasks', { skill_id: this.skill().id, model });
   }
 
-  protected async score(): Promise<void> {
+  protected async score(model: string): Promise<void> {
     const ok = window.confirm(
       `Test ${this.name()} with waza?\n\nEvery task is done twice, with and without the skill. ` +
         this.price() +
         this.unfair(),
     );
-    if (ok) await this.start('trials.score', { version_id: this.version().id });
+    if (ok) await this.start('trials.score', { version_id: this.version().id, model });
   }
 
-  protected async scoreWithClaude(): Promise<void> {
+  protected async scoreWithClaude(model: string): Promise<void> {
     const ok = window.confirm(
       `Test ${this.name()} with Claude Code?\n\nClaude Code does every task twice, with the skill ` +
         `installed and without it, and a second Claude model judges each answer. ` +
         this.price() +
         this.unfair(),
     );
-    if (ok) await this.start('trials.score', { version_id: this.version().id, tool: 'claude' });
+    if (ok)
+      await this.start('trials.score', { version_id: this.version().id, tool: 'claude', model });
   }
 
-  protected async improve(): Promise<void> {
+  protected async improve(model: string): Promise<void> {
     const ok = window.confirm(
       `Improve ${this.name()} with SkillOpt?\n\nIt makes a new version only if the answers get ` +
         `clearly better, and that version is then checked as usual. ${this.price()}${this.unfair()}`,
     );
-    if (ok) await this.start('trials.improve', { version_id: this.version().id });
+    if (ok) await this.start('trials.improve', { version_id: this.version().id, model });
   }
 
   protected label(versionId: string | null): string {

@@ -14,6 +14,7 @@ import threading
 from pathlib import Path
 from typing import Callable
 
+from .. import claude_models
 from ..models import Finding, SkillResult
 from . import second_look as sl
 from .marks import COLUMNS, finding_keys
@@ -21,9 +22,12 @@ from .settings import Settings
 from .store import Store, new_id, now
 
 MAX_ASKED = 40
-# Better rules or another model deserve a new answer, so they are part of what an answer is kept under.
-ASKED_WITH = hashlib.sha256(f"{sl.MODEL}\0{sl.RULES}".encode()).hexdigest()[:12]
-Ask = Callable[[str, threading.Event | None], sl.Reply]
+Ask = Callable[[str, threading.Event | None, str], sl.Reply]
+
+
+def asked_with(model: str) -> str:
+    """Better rules or another model deserve a new answer, so they are part of what an answer is kept under."""
+    return hashlib.sha256(f"{model}\0{sl.RULES}".encode()).hexdigest()[:12]
 
 
 def _same_warning(row: dict) -> tuple:
@@ -36,7 +40,7 @@ class Looks:
         self.store = store
         self.settings = settings
         self.surely_made = surely_made
-        self.ask = ask or (lambda text, cancel: sl.ask_claude(text, cancel))
+        self.ask = ask or (lambda text, cancel, model: sl.ask_claude(text, cancel, model=model))
 
     def take(self, skill: dict, folder: Path, result: SkillResult, cancel: threading.Event) -> None:
         """Ask about every security warning that counts and has no answer yet. Nothing that goes wrong here may cost
@@ -52,13 +56,13 @@ class Looks:
             result.second_look = {"status": "failed", "note": f"{type(e).__name__}: {e}", "asked": 0, "cost_usd": None}
 
     def _take(self, skill: dict, folder: Path, found: list[Finding], name: str, cancel: threading.Event) -> dict:
-        files, rows = sl.read_files(folder), self._rows(skill["id"])
-        todo = {key: f for key, f in zip(self._keys(folder, found), found, strict=True)
+        files, rows, model = sl.read_files(folder), self._rows(skill["id"]), self._model()
+        todo = {key: f for key, f in zip(self._keys(folder, found, model), found, strict=True)
                 if key not in rows and not sl.unshowable(f, files)}
         keys, asked = list(todo)[:MAX_ASKED], list(todo.values())[:MAX_ASKED]
         if not asked:
             return {"status": "done", "note": "", "asked": 0, "cost_usd": 0.0}
-        reply = self.ask(sl.prompt(name, asked, files), cancel)
+        reply = self.ask(sl.prompt(name, asked, files), cancel, model)
         try:
             if reply.stopped:
                 raise sl.LookError("Claude's safety filter stopped its answer")
@@ -86,7 +90,7 @@ class Looks:
         counted = {_same_warning(r) for r in rows.values() if r["overruled"]}
         allowed = self._not_allowed(skill)
         changed = False
-        for f, key in zip(findings, self._keys(folder, findings), strict=True):
+        for f, key in zip(findings, self._keys(folder, findings, self._model()), strict=True):
             look = self._look(rows[key], f, result, files, counted, allowed) if key in rows else {}
             changed = changed or f.look != look
             f.look = look
@@ -117,14 +121,18 @@ class Looks:
     def overrule(self, skill_id: str, folder: Path, findings: list[Finding], count: bool) -> None:
         """Count these warnings whatever the second look says, or let it decide again."""
         rows = self._rows(skill_id)
-        picked = {_same_warning(rows[key]) for key in self._keys(folder, findings) if key in rows}
+        picked = {_same_warning(rows[key]) for key in self._keys(folder, findings, self._model()) if key in rows}
         for row in self._all(skill_id):
             if _same_warning(row) in picked:
                 self.store.update("finding_looks", row["id"], {"overruled": int(count)})
 
+    def _model(self) -> str:
+        return claude_models.model_for(self.settings, "second_look")
+
     @staticmethod
-    def _keys(folder: Path, findings: list[Finding]) -> list[tuple]:
-        return [(*key[:-1], f"{key[-1]}:{ASKED_WITH}") for key in finding_keys(folder, findings)]
+    def _keys(folder: Path, findings: list[Finding], model: str) -> list[tuple]:
+        asked = asked_with(model)
+        return [(*key[:-1], f"{key[-1]}:{asked}") for key in finding_keys(folder, findings)]
 
     def _all(self, skill_id: str) -> list[dict]:
         return self.store.all("SELECT * FROM finding_looks WHERE skill_id = ? ORDER BY at, rowid", skill_id)

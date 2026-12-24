@@ -447,7 +447,6 @@ export interface Settings {
   readonly auto_install: boolean;
   readonly max_improve_attempts: number;
   readonly maker: string;
-  readonly maker_model: string;
   readonly maker_timeout: number;
   readonly maker_budget_usd: number;
   /** What one waza or SkillOpt run may cost. */
@@ -456,6 +455,8 @@ export interface Settings {
   readonly grading: boolean;
   /** What one press of Grade may spend across all the sessions it grades. */
   readonly grading_limit_usd: number;
+  /** What one Review with Claude of your instruction files may spend, all its steps together. */
+  readonly review_limit_usd: number;
   /** Explain each hook with Claude once, then again only when it changes. */
   readonly hook_explain_auto: boolean;
   /** What explaining hooks may spend in one day, by hand or on its own. */

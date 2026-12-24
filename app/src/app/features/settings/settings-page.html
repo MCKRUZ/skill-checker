@@ -29,6 +29,32 @@
     </section>
 
     <section class="card">
+      <h2>Claude models</h2>
+      <p class="sub">
+        Which Claude model each action uses. Prices are dollars per million tokens, read in and written out.
+      </p>
+      @for (g of modelGroups(); track g.title) {
+        <h3>{{ g.title }}</h3>
+        <p class="sub">{{ g.note }}</p>
+        <div class="fields">
+          @for (f of g.features; track f.key) {
+            <label>
+              <span>{{ f.label }}</span>
+              <select (change)="saveModel(f, $any($event.target).value)">
+                @for (id of f.allowed; track id) {
+                  <option [value]="id" [selected]="id === f.current">{{ modelOption(id) }}</option>
+                }
+              </select>
+              @if (neverText(f); as why) {
+                <small class="faint">{{ why }}</small>
+              }
+            </label>
+          }
+        </div>
+      }
+    </section>
+
+    <section class="card">
       <h2>Workflow</h2>
       <div class="fields">
         <label>
@@ -63,19 +89,6 @@
           />
           <small class="faint"
             >How many times the workflow may improve and re-check one skill.</small
-          >
-        </label>
-        <label>
-          <span>Maker model</span>
-          <input
-            type="text"
-            placeholder="Claude CLI default"
-            [value]="s.maker_model"
-            (change)="save({ maker_model: $any($event.target).value })"
-          />
-          <small class="faint"
-            >Model name passed to the Claude CLI maker, e.g. claude-sonnet-5-5. Empty uses its
-            default.</small
           >
         </label>
         <label>
@@ -160,6 +173,20 @@
           />
           <small class="faint"
             >Covers every session one press grades. It stops before passing this.</small
+          >
+        </label>
+        <label>
+          <span>Spending cap per review of your files (USD)</span>
+          <input
+            type="number"
+            min="0.5"
+            max="50"
+            step="0.5"
+            [value]="s.review_limit_usd"
+            (change)="saveNumber('review_limit_usd', $any($event.target).value)"
+          />
+          <small class="faint"
+            >Covers the research, the review and its check together. It stops before passing this.</small
           >
         </label>
         <label>

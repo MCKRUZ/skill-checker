@@ -48,7 +48,7 @@ class PluginEvalTest(ToolTest):
 
     def score(self, fake: FakeBox) -> dict:
         self.use(fake)
-        return plugin_eval.score(self.folder, "my-skill", TASKS, key="sk", limit_usd=2.0, cancel=threading.Event(),
+        return plugin_eval.score(self.folder, "my-skill", TASKS, key="sk", model="claude-sonnet-5-5", limit_usd=2.0, cancel=threading.Event(),
                                  step=self.steps.append)
 
     def test_the_skill_is_wrapped_as_a_plugin_with_one_case_per_task(self):

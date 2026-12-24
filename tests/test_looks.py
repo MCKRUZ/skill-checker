@@ -63,7 +63,7 @@ class LooksTest(unittest.TestCase):
         self.service.checks.looks.ask = self.ask
         self.skill = self.add()
 
-    def ask(self, text: str, cancel) -> Reply:
+    def ask(self, text: str, cancel, model: str = "") -> Reply:
         self.asked.append(text)
         return Reply(json.dumps({"answers": self.answers(text.count('"scanner": '))}), 0.25)
 
@@ -186,10 +186,10 @@ class LooksTest(unittest.TestCase):
         self.mine()
 
         def fail(error):
-            def ask(text, cancel):
+            def ask(text, cancel, model=""):
                 raise error
             return ask
-        for ask in (fail(LookError("no sign-in")), fail(OSError("boom")), lambda t, c: Reply("all fine!")):
+        for ask in (fail(LookError("no sign-in")), fail(OSError("boom")), lambda t, c, m="": Reply("all fine!")):
             self.service.checks.looks.ask = ask
             check = self.check()
             self.assertEqual(("done", "REVIEW"), (check["status"], self.verdict(check)))
@@ -200,7 +200,7 @@ class LooksTest(unittest.TestCase):
         self.mine()
         good = json.dumps({"answers": self.answers(1)})
         for reply, says in ((Reply(good, 0.04, stopped=True), "safety filter"), (Reply("no json", 0.04), "read")):
-            self.service.checks.looks.ask = lambda t, c, r=reply: r
+            self.service.checks.looks.ask = lambda t, c, m="", r=reply: r
             check = self.check()
             look = self.result(check)["second_look"]
             self.assertEqual("REVIEW", self.verdict(check))

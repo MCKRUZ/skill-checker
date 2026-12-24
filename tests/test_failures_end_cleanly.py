@@ -59,7 +59,7 @@ class FailuresEndCleanlyTest(unittest.TestCase):
         v1 = self.service.workspace.latest_version(self.skills[0]["id"])
         self.service.checks.run(self.job(), v1["id"])
         with self.assertRaises(OSError):
-            self.service.improver.improve(self.job(), v1["id"])
+            self.service.improver.improve(self.job(), v1["id"], None, "")
         self.assertNotEqual(self.service.workspace.skill(self.skills[0]["id"])["stage"], "improving")
         make = self.service.improver.for_skill(self.skills[0]["id"])[0]
         self.assertEqual(make["status"], "error")

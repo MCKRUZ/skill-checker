@@ -87,16 +87,14 @@
       <p class="source">{{ explainedText(d) }}</p>
     }
     @if (d.can_explain) {
-      <button
-        type="button"
-        class="btn small"
-        [class.primary]="!d.explanation"
-        [class.ghost]="!!d.explanation"
-        [disabled]="explaining()"
-        (click)="explain()"
-      >
-        {{ explaining() ? 'Asking Claude…' : d.explanation ? 'Ask again' : 'Explain with Claude' }}
-      </button>
+      <sc-claude-button
+        feature="explain_hook"
+        [label]="d.explanation ? 'Ask again' : 'Explain with Claude'"
+        busyLabel="Asking Claude…"
+        [buttonClass]="d.explanation ? 'btn small ghost' : 'btn small primary'"
+        [busy]="explaining()"
+        (run)="explain($event)"
+      />
       <p class="source">{{ explainNote(d) }}</p>
     } @else {
       <p class="quiet">{{ d.why_not }}</p>

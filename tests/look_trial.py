@@ -82,7 +82,7 @@ def run_case(case: Case, ask: Ask) -> Outcome:
         try:
             store.insert("skills", {"id": case.name, "name": case.name, "origin_type": "made", "origin_ref": case.name,
                                     "created_at": now(), "updated_at": now()})
-            looks = Looks(store, {"second_look_auto": True}, lambda skill: True, ask)
+            looks = Looks(store, {"second_look_auto": True, "model_second_look": "claude-opus-5-5"}, lambda skill: True, ask)
             looks.take({"id": case.name}, folder, result, threading.Event())
             looks.apply({"id": case.name}, folder, result)
         finally:
@@ -146,7 +146,7 @@ def main(argv: list[str] | None = None) -> int:
               f"and stop before ${args.cap:.2f}. Nothing was asked. Add --yes to do it.")
         return 0
     sl.BUDGET_USD = CALL_USD
-    done = run(cases, sl.ask_claude, args.cap, args.repeat, lambda line: print(line, flush=True))
+    done = run(cases, lambda text, cancel, model: sl.ask_claude(text, cancel, model=model), args.cap, args.repeat, lambda line: print(line, flush=True))
     print(summary(done, cases, args.repeat))
     if args.out:
         args.out.write_text(json.dumps([asdict(o) for o in done], indent=2, ensure_ascii=False), encoding="utf-8")

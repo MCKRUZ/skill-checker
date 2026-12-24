@@ -80,10 +80,17 @@
             class="btn small ghost"
             type="button"
             [attr.aria-disabled]="testing().has(e.copy.key) || null"
-            (click)="startTest($event, e)"
+            (click)="startTest($event, e, summaryModel.chosen())"
           >
             Test connection
           </button>
+          <sc-claude-model-menu
+            #summaryModel
+            feature="mcp_summary"
+            label="Test connection"
+            [hint]="summaryHint"
+            [disabled]="testing().has(e.copy.key)"
+          />
         </div>
       </li>
     }

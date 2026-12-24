@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { claudeModels } from '../../shared/claude-models.testing';
 import { Engine } from '../../core/engine';
 import { EngineEvent, SkillDetail } from '../../core/models';
 import { BoxStatus, TestTask, TrialRun, Trials } from '../../core/trial-models';
@@ -78,6 +79,7 @@ class FakeEngine {
     if (method === 'box.status' && this.box instanceof Error) return Promise.reject(this.box);
     const replies: Record<string, unknown> = {
       'trials.get': this.trials,
+      'claude.models': claudeModels(),
       'box.status': this.box,
       'settings.get': { box_limit_usd: 1.5 },
       'skills.list': [],
@@ -132,7 +134,7 @@ describe('TrialsTab', () => {
     ask.mockReturnValue(true);
     button('Test with waza').click();
     await settle();
-    expect(engine.params('trials.score')).toEqual([{ version_id: 'v1' }]);
+    expect(engine.params('trials.score')).toEqual([{ version_id: 'v1', model: 'claude-opus-5-5' }]);
   });
 
   it('starts the Claude Code test only after a yes, and names Claude Code', async () => {
@@ -146,7 +148,9 @@ describe('TrialsTab', () => {
     ask.mockReturnValue(true);
     button('Test with Claude Code').click();
     await settle();
-    expect(engine.params('trials.score')).toEqual([{ version_id: 'v1', tool: 'claude' }]);
+    expect(engine.params('trials.score')).toEqual([
+      { version_id: 'v1', tool: 'claude', model: 'claude-opus-5-5' },
+    ]);
   });
 
   it('labels each run with the tool that scored it, and how Claude chose to use the skill', async () => {
@@ -166,7 +170,7 @@ describe('TrialsTab', () => {
     ask.mockReturnValue(true);
     button('Improve with SkillOpt').click();
     await settle();
-    expect(engine.params('trials.improve')).toEqual([{ version_id: 'v1' }]);
+    expect(engine.params('trials.improve')).toEqual([{ version_id: 'v1', model: 'claude-opus-5-5' }]);
   });
 
   it('warns before either paid run when the skill cannot be tested fairly', async () => {

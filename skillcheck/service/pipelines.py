@@ -85,7 +85,7 @@ class Pipelines:
                 if outcome != "improve" or job.cancelled():
                     break
                 attempts += 1
-                make = self.improver.improve(job, version["id"], policy["maker"])
+                make = self.improver.improve(job, version["id"], policy["maker"], self.settings.model("improve_auto"))
                 steps.append({"kind": "improve", "version_id": version["id"], "make_id": make.get("id"),
                               "status": make.get("status"), "to_version_id": make.get("to_version_id"),
                               "cost_usd": make.get("cost_usd")})

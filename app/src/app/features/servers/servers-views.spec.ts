@@ -123,7 +123,7 @@ describe('ServersPage views and table', () => {
       rig.engine.testReply = job('running');
       button(rig, 'sc-project-detail', 'Test connection').click();
       await rig.fixture.whenStable();
-      expect(rig.engine.tests.map((t) => t['key'])).toEqual([LOCAL.key]);
+      expect(rig.engine.tests).toEqual([{ key: LOCAL.key, model: 'claude-haiku-5-5' }]);
     });
   });
 

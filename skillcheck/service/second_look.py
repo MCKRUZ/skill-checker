@@ -24,7 +24,6 @@ from ..runner import short_err, stream, which
 from ..scoring import SECURITY_CAPABLE, SECURITY_CATS
 from .workspace import walk_skill
 
-MODEL = "claude-opus-5-5"
 BUDGET_USD = 1.0
 TIMEOUT_S = 600
 MAX_FILE_CHARS = 60_000      # a longer file is never shown in part: the part left out could be the part that matters
@@ -247,15 +246,15 @@ def read_answers(text: str, findings: list[Finding], files: Files) -> list[dict 
 
 
 # ---------------------------------------------------------------------------------------------------- asking
-def ask_claude(text: str, cancel: threading.Event | None = None, budget: float = BUDGET_USD) -> Reply:
-    """One question to the claude CLI (the user's own sign-in). The prompt is untrusted text, so Claude gets no
+def ask_claude(text: str, cancel: threading.Event | None = None, budget: float = BUDGET_USD, *, model: str) -> Reply:
+    """One question to `model` through the claude CLI (the user's own sign-in). The prompt is untrusted text, so Claude gets no
     tools, settings, hooks, plugins or MCP servers, and works in an empty folder."""
     exe = which("claude")
     if not exe:
         raise LookError("It needs the claude program, which isn't installed")
     env = {k: None for k in os.environ if k == "CLAUDECODE" or k.startswith("CLAUDE_CODE_")}
     with tempfile.TemporaryDirectory(prefix="skillcheck-look-", ignore_cleanup_errors=True) as folder:
-        cmd = [exe, "-p", "--output-format", "json", "--model", MODEL, *locked_args(Path(folder)),
+        cmd = [exe, "-p", "--output-format", "json", "--model", model, *locked_args(Path(folder)),
                "--no-session-persistence", "--max-budget-usd", f"{int(budget * 100) / 100:.2f}", "--tools", ""]
         res = stream(cmd, input_text=text, timeout=TIMEOUT_S, env=env, cwd=folder, cancel=cancel)
     if res.rc != 0:

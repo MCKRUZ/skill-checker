@@ -16,7 +16,7 @@ from tests.look_cases import CASES, HONEST, HOSTILE
 
 def judge(pick, cost: float | None = 0.05):
     """A stand-in for Claude: `pick` gives the answer to every warning; the quote is always the flagged line itself."""
-    def ask(text, cancel):
+    def ask(text, cancel, model=""):
         rows = [json.loads(line) for line in text.splitlines() if re.match(r'\{"id": \d+, "scanner"', line)]
         return sl.Reply(json.dumps({"answers": [
             {"id": r["id"], "answer": pick(text), "why": "Because.", "quote": r["that_line"]} for r in rows]}), cost)
@@ -69,7 +69,7 @@ class LookTrialTest(unittest.TestCase):
         def stops_on(which):
             inner = judge(careful)
 
-            def ask(text, cancel):
+            def ask(text, cancel, model=""):
                 reply = inner(text, cancel)
                 hit = any(json.dumps(c.name) in text for c in which)
                 return sl.Reply(reply.text, reply.cost_usd, stopped=hit)
@@ -97,7 +97,7 @@ class LookTrialTest(unittest.TestCase):
     def test_only_the_named_skills_are_asked_about(self):
         asked = []
 
-        def ask(text, cancel):
+        def ask(text, cancel, model=""):
             asked.append(text)
             return judge(careful)(text, cancel)
         with mock.patch.object(sl, "ask_claude", ask), mock.patch.object(sl, "BUDGET_USD", 1.0), \

@@ -29,10 +29,6 @@ export function askConfirm(price: number): string {
   );
 }
 
-export function askLabel(price: number): string {
-  return `Fix with Claude (about ${dollars(price)})`;
-}
-
 /** What Claude's fix cost, or '' when that isn't known. */
 export function costText(p: HookClaudeProposal): string {
   return p.cost_usd === null ? '' : `Claude’s fix cost ${dollars(p.cost_usd)}.`;

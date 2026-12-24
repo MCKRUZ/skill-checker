@@ -108,7 +108,7 @@ class MakeImproveTest(unittest.TestCase):
     def test_improving_makes_a_new_version_and_leaves_the_original_alone(self):
         self.check_latest()
         v1 = self.latest()
-        row = self.service.improver.improve(self.job(), v1["id"])
+        row = self.service.improver.improve(self.job(), v1["id"], None, "")
         self.assertEqual(row["status"], "done")
         v2 = self.latest()
         self.assertEqual(v2["number"], 2)
@@ -123,7 +123,7 @@ class MakeImproveTest(unittest.TestCase):
     def test_the_maker_gets_the_findings_and_a_budget(self):
         self.check_latest()
         self.service.settings.update({"maker_budget_usd": 0.5})
-        self.service.improver.improve(self.job(), self.latest()["id"])
+        self.service.improver.improve(self.job(), self.latest()["id"], None, "")
         req = self.fixer.calls[0]
         self.assertEqual(req.budget_usd, 0.5)
         self.assertIn("<checker-findings>", req.brief)
@@ -131,14 +131,14 @@ class MakeImproveTest(unittest.TestCase):
 
     def test_a_maker_that_changes_nothing_makes_no_version(self):
         self.check_latest()
-        row = self.service.improver.improve(self.job(), self.latest()["id"], "noop")
+        row = self.service.improver.improve(self.job(), self.latest()["id"], "noop", "")
         self.assertEqual(row["status"], "no_change")
         self.assertEqual(self.latest()["number"], 1)
         self.assertEqual(self.service.workspace.skill(self.skill["id"])["stage"], "needs_review")
 
     def test_a_failed_maker_makes_no_version_even_if_it_wrote_files(self):
         self.check_latest()
-        row = self.service.improver.improve(self.job(), self.latest()["id"], "broken")
+        row = self.service.improver.improve(self.job(), self.latest()["id"], "broken", "")
         self.assertEqual(row["status"], "error")
         self.assertEqual(row["error"], "maker broke")
         self.assertEqual(self.latest()["number"], 1)
@@ -146,19 +146,19 @@ class MakeImproveTest(unittest.TestCase):
     def test_a_maker_that_deletes_skill_md_is_discarded(self):
         self.check_latest()
         self.service.improver.makers["fixer"].edit = lambda folder: (folder / "SKILL.md").unlink()
-        row = self.service.improver.improve(self.job(), self.latest()["id"])
+        row = self.service.improver.improve(self.job(), self.latest()["id"], None, "")
         self.assertEqual(row["status"], "error")
         self.assertEqual(self.latest()["number"], 1)
 
     def test_an_unchecked_version_is_not_improved(self):
         with self.assertRaises(ApiError):
-            self.service.improver.improve(self.job(), self.latest()["id"])
+            self.service.improver.improve(self.job(), self.latest()["id"], None, "")
 
     def test_a_blocked_skill_is_never_handed_to_a_maker(self):
         check = self.check_latest()
         self.service.store.update("checks", check["id"], {"verdict": "BLOCK"})
         with self.assertRaises(ApiError):
-            self.service.improver.improve(self.job(), self.latest()["id"])
+            self.service.improver.improve(self.job(), self.latest()["id"], None, "")
         self.assertEqual(self.fixer.calls, [])
 
     def test_a_partial_check_does_not_replace_the_verdict_or_stage(self):
@@ -173,7 +173,7 @@ class MakeImproveTest(unittest.TestCase):
 
     # ------------------------------------------------------------------ create
     def test_create_writes_a_new_skill_from_a_description(self):
-        row = self.service.improver.create(self.job(), "weak-skill", "Turn CSV into Markdown tables", "fixer")
+        row = self.service.improver.create(self.job(), "weak-skill", "Turn CSV into Markdown tables", "fixer", "")
         self.assertEqual(row["status"], "done")
         made = self.service.workspace.skill(row["skill_id"])
         self.assertEqual(made["origin_type"], "made")
@@ -181,13 +181,13 @@ class MakeImproveTest(unittest.TestCase):
         self.assertIn("Turn CSV into Markdown tables", self.fixer.calls[0].brief)
 
     def test_create_with_nothing_written_is_an_error(self):
-        row = self.service.improver.create(self.job(), "empty-skill", "anything", "noop")
+        row = self.service.improver.create(self.job(), "empty-skill", "anything", "noop", "")
         self.assertEqual(row["status"], "error")
         self.assertIsNone(row["skill_id"])
 
     def test_create_refuses_a_bad_name(self):
         with self.assertRaises(ApiError):
-            self.service.improver.create(self.job(), "../escape", "anything", "fixer")
+            self.service.improver.create(self.job(), "../escape", "anything", "fixer", "")
 
     # ------------------------------------------------------------------ pipeline
     def test_workflow_checks_improves_and_rechecks(self):
@@ -262,7 +262,7 @@ class ClaudeMakerTest(unittest.TestCase):
 
     def test_command_loads_no_settings_and_runs_no_hooks(self):
         # A skill can ship its own .claude/settings.json; its hooks would run on this machine.
-        cmd = ClaudeMaker().command(MakeRequest(workdir=Path("."), brief="", mode="improve", budget_usd=1.0),
+        cmd = ClaudeMaker().command(MakeRequest(workdir=Path("."), brief="", mode="improve", model="", budget_usd=1.0),
                                     self.config_dir())
         self.assertEqual(cmd[cmd.index("--setting-sources") + 1], "")
         settings = Path(cmd[cmd.index("--settings") + 1]).read_text(encoding="utf-8")
@@ -273,7 +273,7 @@ class ClaudeMakerTest(unittest.TestCase):
 
     def test_search_tools_get_no_blanket_permission(self):
         # A bare "Glob" or "Grep" allow rule matches any path, so searches could leave the working folder.
-        cmd = ClaudeMaker().command(MakeRequest(workdir=Path("."), brief="", mode="improve", budget_usd=1.0),
+        cmd = ClaudeMaker().command(MakeRequest(workdir=Path("."), brief="", mode="improve", model="", budget_usd=1.0),
                                     self.config_dir())
         allowed = cmd[cmd.index("--allowedTools") + 1:cmd.index("--disallowedTools")]
         self.assertTrue(allowed)
@@ -314,7 +314,7 @@ class AgentConfigTest(unittest.TestCase):
         v1 = self.service.workspace.latest_version(self.skill["id"])
         self.service.checks.run(job, v1["id"])
 
-        row = self.service.improver.improve(job, v1["id"])
+        row = self.service.improver.improve(job, v1["id"], None, "")
 
         self.assertEqual(row["status"], "done")
         self.assertEqual(self.seen, ["SKILL.md"])

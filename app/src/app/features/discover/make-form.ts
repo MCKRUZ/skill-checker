@@ -3,12 +3,14 @@ import { Engine } from '../../core/engine';
 import { MakerInfo } from '../../core/models';
 import { Notifier } from '../../core/notifier';
 import { SkillsStore } from '../../core/skills.store';
+import { ClaudeButton } from '../../shared/claude-button';
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 /** Describe a skill; a maker writes it into the workspace, where it is checked like any imported skill. */
 @Component({
   selector: 'sc-make-form',
+  imports: [ClaudeButton],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="card">
@@ -17,7 +19,7 @@ const NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
         Describe what the skill should do. A maker writes it in the workspace, then every checker
         reviews it before you can install it.
       </p>
-      <form (submit)="$event.preventDefault(); make()">
+      <form (submit)="$event.preventDefault(); make(write.chosen())">
         <label>
           <span>Name</span>
           <input
@@ -51,9 +53,16 @@ const NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
               }
             </select>
           </label>
-          <button class="btn primary" type="submit" [disabled]="!canMake()">
-            {{ busy() ? 'Starting…' : 'Write it' }}
-          </button>
+          <sc-claude-button
+            #write
+            feature="make"
+            label="Write it"
+            busyLabel="Starting…"
+            type="submit"
+            buttonClass="btn primary"
+            [busy]="busy()"
+            [disabled]="!canMake()"
+          />
         </div>
       </form>
     </section>
@@ -119,11 +128,11 @@ export class MakeForm {
     );
   }
 
-  protected async make(): Promise<void> {
+  protected async make(model: string): Promise<void> {
     if (!this.canMake()) return;
     this.busy.set(true);
     try {
-      await this.store.create(this.name().trim(), this.description().trim(), this.maker());
+      await this.store.create(this.name().trim(), this.description().trim(), model, this.maker());
       this.notify.info(
         `Writing ${this.name().trim()}`,
         'It appears on the Workflow board when the maker is done.',

@@ -34,7 +34,8 @@ class SkillOptMaker(Maker):
 
     def make(self, req: MakeRequest) -> MakeResult:
         try:
-            out = skillopt.improve(req.workdir, self.tasks, key=self.key, limit_usd=self.limit_usd, cancel=req.cancel,
+            out = skillopt.improve(req.workdir, self.tasks, model=req.model, key=self.key, limit_usd=self.limit_usd,
+                                   cancel=req.cancel,
                                    step=req.progress)
         except box.BoxError as e:
             return MakeResult(False, error=str(e), cost_usd=e.cost_usd)
@@ -43,7 +44,7 @@ class SkillOptMaker(Maker):
 
 class Trials:
     def __init__(self, store: Store, workspace: Workspace, checks: Checks, settings: Settings, jobs: Jobs,
-                 improve: Callable[[str, Maker], dict]) -> None:
+                 improve: Callable[[str, Maker, str], dict]) -> None:
         self.store = store
         self.workspace = workspace
         self.checks = checks
@@ -53,11 +54,15 @@ class Trials:
 
     def handlers(self) -> dict[str, Callable[[dict], Any]]:
         return {"trials.get": lambda p: self.get(_need(p, "skill_id")),
-                "trials.write_tasks": lambda p: self.write(_need(p, "skill_id")),
-                "trials.score": lambda p: self.score(_need(p, "version_id"), p.get("tool") or "waza"),
-                "trials.improve": lambda p: self.improve(_need(p, "version_id")),
+                "trials.write_tasks": lambda p: self.write(_need(p, "skill_id"), self._model("write_tasks", p)),
+                "trials.score": lambda p: self.score(_need(p, "version_id"), p.get("tool") or "waza",
+                                                     self._model("test_skill", p)),
+                "trials.improve": lambda p: self.improve(_need(p, "version_id"), self._model("test_skill", p)),
                 "box.status": lambda p: self.box_status(),
                 "box.build": lambda p: self.build()}
+
+    def _model(self, feature: str, p: dict) -> str:
+        return self.settings.model(feature, p.get("model"))
 
     # ------------------------------------------------------------------ queries
     def get(self, skill_id: str) -> dict:
@@ -103,14 +108,14 @@ class Trials:
         return skill, SkillTasks.from_json(row["tasks"]), key
 
     # ------------------------------------------------------------------ jobs
-    def write(self, skill_id: str) -> dict:
+    def write(self, skill_id: str, model: str) -> dict:
         version = self.workspace.latest_version(skill_id)
         skill, key = self._passed(version["id"]), self._key()
 
         def work(job: Job) -> dict:
             job.step("Claude is writing the test tasks")
             try:
-                tasks = write_tasks(self.workspace.version_dir(version), skill["name"], key, job.cancel)
+                tasks = write_tasks(self.workspace.version_dir(version), skill["name"], key, job.cancel, model)
             except TasksNotWritten as e:
                 if job.cancelled():
                     job.step(str(e))         # a cancelled job has no error line, and this may say what was spent
@@ -124,7 +129,7 @@ class Trials:
         return self.jobs.start("write-tasks", f"Write test tasks for {skill['name']}", skill_id, work,
                                claims=[skill_id]).view()
 
-    def score(self, version_id: str, tool: str = "waza") -> dict:
+    def score(self, version_id: str, tool: str, model: str) -> dict:
         if tool not in SCORERS:
             raise ApiError(f"There is no tool called {tool!r} to test with")
         skill, tasks, key = self._ready(version_id)
@@ -138,7 +143,7 @@ class Trials:
             job.emit("skill.changed", {"skill_id": skill["id"]})
             ended: dict[str, Any] = {"status": "error", "error": "It stopped unexpectedly"}
             try:
-                result = scorer(Path(self.workspace.version_dir(version)), skill["name"], tasks, key=key,
+                result = scorer(Path(self.workspace.version_dir(version)), skill["name"], tasks, model=model, key=key,
                                     limit_usd=self.settings.get("box_limit_usd"), cancel=job.cancel, step=job.step)
                 ended = {"status": "done", "error": "", "result": result, "cost_usd": result["cost_usd"]}
                 return {"trial": run_id}
@@ -153,9 +158,10 @@ class Trials:
         title = f"Test {skill['name']} v{version['number']} with {SCORERS[tool]}"
         return self.jobs.start("score", title, skill["id"], work, claims=[skill["id"]]).view()
 
-    def improve(self, version_id: str) -> dict:
+    def improve(self, version_id: str, model: str) -> dict:
+        """SkillOpt's run; `model` (MakeRequest.model) is its worker."""
         _skill, tasks, key = self._ready(version_id)
-        return self._improve(version_id, SkillOptMaker(tasks, key, self.settings.get("box_limit_usd")))
+        return self._improve(version_id, SkillOptMaker(tasks, key, self.settings.get("box_limit_usd")), model)
 
     def build(self) -> dict:
         def work(job: Job) -> None:

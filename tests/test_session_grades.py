@@ -43,7 +43,7 @@ class StandIn:
         self.answer, self.cost, self.fail = answer, cost, fail
         self.sent: list[tuple[str, float]] = []
 
-    def __call__(self, text: str, cancel, budget: float) -> Reply:
+    def __call__(self, text: str, cancel, budget: float, model: str = "") -> Reply:
         self.sent.append((text, budget))
         if self.fail:
             raise LookError("Claude didn't answer")
@@ -86,7 +86,7 @@ class Grading(unittest.TestCase):
         self.switch_on(limit=0.25)
         claude = StandIn(cost=None)
         self.grading.ask = claude
-        done = self.grading.run(GradeJob())
+        done = self.grading.run(GradeJob(), "claude-opus-5-5")
         self.assertTrue(done["stopped_at_limit"])
         self.assertLessEqual(done["spent_usd"], 0.25)
         self.assertGreater(len(claude.sent), 0)
@@ -96,7 +96,7 @@ class Grading(unittest.TestCase):
     def test_only_words_from_the_fixed_lists_are_kept_never_text_from_the_session(self):
         self.switch_on()
         self.grading.ask = StandIn(answer='{"outcome": "fully_achieved", "friction": "SECRETPROMPT0 leaked"}')
-        self.grading.run(GradeJob())
+        self.grading.run(GradeJob(), "claude-opus-5-5")
         stored = json.dumps(self.service.store.all("SELECT * FROM session_grades"))
         self.assertNotIn("SECRETPROMPT", stored)
         self.assertEqual({g["friction"] for g in self.grading.grades().values()}, {"none"})
@@ -106,7 +106,7 @@ class Grading(unittest.TestCase):
         self.switch_on()
         claude = StandIn()
         self.grading.ask = claude
-        self.grading.run(GradeJob())
+        self.grading.run(GradeJob(), "claude-opus-5-5")
         text = claude.sent[0][0]
         self.assertIn("Please fix the build", text)
         self.assertNotIn("TOOLOUTPUT", text)
@@ -123,7 +123,7 @@ class Grading(unittest.TestCase):
     def test_a_reply_that_cant_be_used_still_counts_and_is_not_paid_for_again(self):
         self.switch_on()
         self.grading.ask = StandIn(answer="no json here")
-        done = self.grading.run(GradeJob())
+        done = self.grading.run(GradeJob(), "claude-opus-5-5")
         self.assertEqual(done["graded"], 0)
         self.assertGreater(done["spent_usd"], 0)
         self.assertEqual(self.grading.candidates(), [])
@@ -133,13 +133,13 @@ class Grading(unittest.TestCase):
         self.switch_on()
         claude = StandIn(fail=True)
         self.grading.ask = claude
-        self.grading.run(GradeJob())
+        self.grading.run(GradeJob(), "claude-opus-5-5")
         self.assertEqual(len(claude.sent), 1)
 
     def test_graded_sessions_show_on_the_page_with_who_graded_them(self):
         self.switch_on()
         self.grading.ask = StandIn()
-        self.grading.run(GradeJob())
+        self.grading.run(GradeJob(), "claude-opus-5-5")
         done = {i["id"]: i for i in self.call["setup.view"]({})["items"]}["done"]
         self.assertEqual(done["state"], "bad", "every graded session fell short")
         self.assertEqual({r["graded_by"] for r in done["rows"]}, {"skillcheck"})

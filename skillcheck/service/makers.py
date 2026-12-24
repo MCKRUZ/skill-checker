@@ -28,8 +28,8 @@ class MakeRequest:
     workdir: Path
     brief: str
     mode: str                          # improve | create
+    model: str                         # "" is the claude program's own default
     timeout: int = 900
-    model: str = ""
     budget_usd: float = 1.0
     cancel: threading.Event = field(default_factory=threading.Event)
     progress: Progress = lambda text: None

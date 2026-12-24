@@ -134,11 +134,11 @@ def clean_summary(text: str) -> str:
     return line[:SUMMARY_MAX].rstrip()
 
 
-def ask_claude(prompt: str) -> str:
+def ask_claude(prompt: str, model: str) -> str:
     """Claude's answer through the same locked-down call the LLM checks use: no tools, no settings, no MCP servers."""
     from .adapters.live import LLM
 
-    llm = LLM()
+    llm = LLM(model)
     if not llm.ok:
         raise RuntimeError("Needs ANTHROPIC_API_KEY or the claude CLI")
     return llm.ask(prompt, max_tokens=120)

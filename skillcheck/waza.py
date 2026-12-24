@@ -23,13 +23,13 @@ KEEP = 6000                                  # characters of each answer kept fo
 REJECT = -0.05                               # a share of the checks lost that rules a skill out, whatever it saves
 
 
-def score(folder: Path, name: str, tasks: SkillTasks, *, key: str, limit_usd: float, cancel: threading.Event,
+def score(folder: Path, name: str, tasks: SkillTasks, *, model: str, key: str, limit_usd: float, cancel: threading.Event,
           step: Callable[[str], None]) -> dict:
     """Each task done with and without the skill. Raises BoxError when there is no score to believe."""
     safe = re.sub(r"[^A-Za-z0-9._-]+", "-", name).strip("-._")[:60] or "skill"
     job = box.BoxJob(["waza", "run", "eval.yaml", "--baseline", "-o", "results.json", "--no-telemetry",
                       "--no-update-check", "-v"],
-                     {**box.folder_files(folder, f"skills/{safe}"), **waza_files(tasks, safe)}, ["results.json"],
+                     {**box.folder_files(folder, f"skills/{safe}"), **waza_files(tasks, safe, model)}, ["results.json"],
                      timeout=3600, stall_timeout=900)
     # waza puts the skill in front of the AI under this heading. The relay, outside the box, notes which tasks it came
     # with and which it didn't.

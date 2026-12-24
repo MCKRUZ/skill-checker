@@ -94,19 +94,19 @@ class TheImproveGuard(unittest.TestCase):
         return self.service.workspace.latest_version(self.skill["id"])
 
     def test_the_maker_is_told_which_words_to_keep(self):
-        self.service.improver.improve(self.job(), self.latest()["id"])
+        self.service.improver.improve(self.job(), self.latest()["id"], None, "")
         self.assertIn("CSV, GitHub, csv table", self.fixer.calls[0].brief)
 
     def test_a_shorter_description_that_drops_words_is_discarded(self):
         self.fixer.edit = shortened(drop=True)
-        row = self.service.improver.improve(self.job(), self.latest()["id"])
+        row = self.service.improver.improve(self.job(), self.latest()["id"], None, "")
         self.assertEqual("error", row["status"])
         self.assertIn("CSV, GitHub, csv table", row["error"])
         self.assertEqual(1, self.latest()["number"])
 
     def test_a_shorter_description_that_keeps_them_becomes_a_version(self):
         self.fixer.edit = shortened(drop=False)
-        self.assertEqual("done", self.service.improver.improve(self.job(), self.latest()["id"])["status"])
+        self.assertEqual("done", self.service.improver.improve(self.job(), self.latest()["id"], None, "")["status"])
         self.assertEqual(2, self.latest()["number"])
 
 

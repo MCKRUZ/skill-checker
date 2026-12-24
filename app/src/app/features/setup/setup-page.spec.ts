@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it } from 'vitest';
+import { claudeModels } from '../../shared/claude-models.testing';
 import { Engine } from '../../core/engine';
 import { EngineEvent } from '../../core/models';
 import { GradingEstimate, SetupView } from '../../core/setup-models';
@@ -100,6 +101,7 @@ class FakeEngine {
           : { undo: { route: 'switch.undo', change_id: 'sw_1' } },
       'switch.undo': { id: 'job_u', status: 'running' },
       'grading.run': { id: 'job_g', status: 'running' },
+      'claude.models': claudeModels(),
     };
     if (method === 'setup.fix' && fix?.kind === 'plugin_off') this.finish('job_p', {});
     if (method === 'switch.undo') this.finish('job_u', {});
@@ -173,9 +175,13 @@ describe('the Your setup page', () => {
     expect(engine.calls.some((c) => c.method === 'grading.run')).toBe(false);
     expect(text()).toContain('never tool output');
     expect(text()).toContain('spends at most $1.00');
+    // 30 sessions at about $0.07 each with Opus is past the $1.00 limit, so the limit is what it costs.
+    expect(text()).toContain('about $1.00');
     button('Grade, up to $1.00').click();
     await settle();
-    expect(engine.calls.filter((c) => c.method === 'grading.run').length).toBe(1);
+    expect(engine.calls.filter((c) => c.method === 'grading.run').map((c) => c.params)).toEqual([
+      { model: 'claude-opus-5-5' },
+    ]);
   });
 
   it('should preview a fix, make it only on confirm, then offer Undo', async () => {

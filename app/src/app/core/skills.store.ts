@@ -93,8 +93,8 @@ export class SkillsStore {
   }
 
   /** Hand a checked version to a maker; the new version is re-checked automatically. */
-  improve(skillId: string, versionId?: string, maker?: string): Promise<JobView> {
-    return this.run('improve.start', { skill_id: skillId, version_id: versionId, maker });
+  improve(skillId: string, versionId: string | undefined, model: string, maker?: string): Promise<JobView> {
+    return this.run('improve.start', { skill_id: skillId, version_id: versionId, maker, model });
   }
 
   /** Check, improve while it needs work, re-check: one skill or many, one after another. */
@@ -103,8 +103,8 @@ export class SkillsStore {
   }
 
   /** A maker writes a new skill from a description; it is checked when done. */
-  create(name: string, description: string, maker?: string): Promise<JobView> {
-    return this.run('make.create', { name, description, maker });
+  create(name: string, description: string, model: string, maker?: string): Promise<JobView> {
+    return this.run('make.create', { name, description, maker, model });
   }
 
   import(source: string, refresh = false): Promise<JobView> {

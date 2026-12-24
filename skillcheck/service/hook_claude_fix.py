@@ -78,10 +78,10 @@ QUESTION = (
 
 class HookClaudeFix:
     def __init__(self, store: Store, fixes: HookFixes, detail: HookDetail, files: FileChanges, settings, jobs,
-                 ask: Callable[[str, threading.Event | None], sl.Reply] | None = None) -> None:
+                 ask: Callable[[str, threading.Event | None, str], sl.Reply] | None = None) -> None:
         self.store, self.fixes, self.detail, self.files = store, fixes, detail, files
         self.settings, self.jobs = settings, jobs
-        self.ask = ask or (lambda text, cancel: sl.ask_claude(text, cancel, BUDGET_USD))
+        self.ask = ask or (lambda text, cancel, model: sl.ask_claude(text, cancel, BUDGET_USD, model=model))
 
     def status(self, hook_id: str) -> dict:
         ctx = self._context(hook_id)
@@ -99,23 +99,24 @@ class HookClaudeFix:
         return {"can_ask": not why, "why_not": why, "price_usd": PRICE_USD, "proposal": proposal,
                 "refused": refused}
 
-    def start(self, hook_id: str) -> dict:
+    def start(self, hook_id: str, model: str) -> dict:
         why = self.status(hook_id)["why_not"]
         if why:
             raise ApiError(why)
         return self.jobs.start("hook-fix", "Fix a hook with Claude", hook_id,
-                               lambda job: self.ask_now(hook_id, job.cancel),
+                               lambda job: self.ask_now(hook_id, model, job.cancel),
                                claims=[f"hook-fix:{hook_id}"]).view()
 
-    def ask_now(self, hook_id: str, cancel: threading.Event | None = None) -> dict:
+    def ask_now(self, hook_id: str, model: str, cancel: threading.Event | None = None) -> dict:
+        """Claude's fix from `model`: the kept one if that model gave it for this exact text, else asked for now."""
         ctx = self._context(hook_id)
         if ctx["why_not"]:
             raise ApiError(ctx["why_not"])
         kept = self._answer(ctx["key"])
-        if kept and kept["reply"] is not None and not kept["refused"]:
+        if kept and kept["model"] == model and kept["reply"] is not None and not kept["refused"]:
             return self._view(ctx, check(kept["reply"], ctx), kept)
         try:
-            reply = self.ask(QUESTION + FACTS + ctx["payload"], cancel)
+            reply = self.ask(QUESTION + FACTS + ctx["payload"], cancel, model)
         except sl.LookError as e:
             raise ApiError(f"Claude couldn't propose a fix: {e}") from None
         try:
@@ -123,9 +124,9 @@ class HookClaudeFix:
                 raise ApiError("Claude's answer was cut off")
             proposal = check(reply.text, ctx)
         except ApiError as e:
-            self._keep(ctx["key"], reply.text, f"Claude's fix was refused: {e}.", reply.cost_usd)
+            self._keep(ctx["key"], reply.text, f"Claude's fix was refused: {e}.", reply.cost_usd, model)
             raise ApiError(f"Claude's fix was refused: {e}.") from None
-        self._keep(ctx["key"], reply.text, "", reply.cost_usd)
+        self._keep(ctx["key"], reply.text, "", reply.cost_usd, model)
         return self._view(ctx, proposal, self._answer(ctx["key"]))
 
     def proposed(self, hook_id: str, version: str) -> tuple[dict, dict, list, list]:
@@ -189,16 +190,16 @@ class HookClaudeFix:
                 "at": (answer or {}).get("at")}
 
     def _answer(self, key: str) -> dict | None:
-        row = self.store.one("SELECT reply, refused, cost_usd, at FROM hook_fix_answers WHERE key = ?", key)
+        row = self.store.one("SELECT reply, refused, cost_usd, at, model FROM hook_fix_answers WHERE key = ?", key)
         return dict(row) if row else None
 
-    def _keep(self, key: str, reply: str, refused: str, cost: float | None) -> None:
+    def _keep(self, key: str, reply: str, refused: str, cost: float | None, model: str) -> None:
         with self.store.transaction() as db:
             db.execute("INSERT INTO hook_fix_answers (key, reply, refused, cost_usd, at, model) "
                        "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET reply = excluded.reply, "
                        "refused = excluded.refused, cost_usd = COALESCE(hook_fix_answers.cost_usd, 0) + "
                        "COALESCE(excluded.cost_usd, 0), at = excluded.at, model = excluded.model",
-                       (key, reply, refused, cost, now(), sl.MODEL))
+                       (key, reply, refused, cost, now(), model))
 
     def _room(self) -> bool:
         return self.detail.spent_today() + BUDGET_USD <= float(self.settings.get("hook_explain_limit_usd"))

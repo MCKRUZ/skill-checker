@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { claudeModels } from '../../shared/claude-models.testing';
 import { Engine } from '../../core/engine';
 import {
   HookClaudeFixStatus,
@@ -28,6 +29,7 @@ class FakeEngine {
 
   async call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
     this.calls.push({ method, params });
+    if (method === 'claude.models') return claudeModels() as T;
     const answers: Record<string, unknown> = {
       'hooks.fixes': this.offer,
       'hooks.fix_claude': this.claude,
@@ -180,8 +182,9 @@ describe('HookFixPanel', () => {
     engine.claude = claudeOf({ can_ask: true, why_not: '' });
     engine.answered = claudeOf({ proposal: proposalOf() });
     const { settle, button, called, text } = await setup(engine, REVIEW);
-    const ask = button('Fix with Claude (about $0.10)')!;
-    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const ask = button('Fix with Claude')!;
+    expect(text()).toContain('about $0.10');
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     ask.click();
     await settle();
     expect(called('hooks.fix_claude_ask')).toEqual([]);
@@ -189,7 +192,10 @@ describe('HookFixPanel', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     ask.click();
     await settle();
-    expect(called('hooks.fix_claude_ask')).toHaveLength(1);
+    expect(called('hooks.fix_claude_ask').map((c) => c.params)).toEqual([
+      { id: 'f#PreToolUse#0#0', model: 'claude-opus-5-5' },
+    ]);
+    expect(confirm.mock.calls[0][0]).toContain('about $0.10');
     expect(text()).toContain('It now reads the file from its input.');
     expect(text()).toContain('Claude’s fix cost $0.080.');
   });
@@ -200,7 +206,7 @@ describe('HookFixPanel', () => {
     engine.claude = claudeOf({ can_ask: true, why_not: '' });
     const { button } = await setup(engine, { found: ['matcher_rule'] });
     expect(button('Apply')).toBeDefined();
-    expect(button('Fix with Claude (about $0.10)')).toBeUndefined();
+    expect(button('Fix with Claude')).toBeUndefined();
   });
 
   it('should offer Claude for something found that no free fix covers', async () => {
@@ -208,7 +214,7 @@ describe('HookFixPanel', () => {
     engine.offer = offerOf({ fixes: [timeoutFix()] });
     engine.claude = claudeOf({ can_ask: true, why_not: '' });
     const { button } = await setup(engine, { found: ['ms_timeout', 'missing_path'] });
-    expect(button('Fix with Claude (about $0.10)')).toBeDefined();
+    expect(button('Fix with Claude')).toBeDefined();
   });
 
   it('should not offer Claude for a hook Claude thinks isn’t needed: that one is turned off', async () => {

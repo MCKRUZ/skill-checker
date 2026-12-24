@@ -9,6 +9,7 @@ import {
   untracked,
 } from '@angular/core';
 import { Engine } from '../../core/engine';
+import { ClaudeButton } from '../../shared/claude-button';
 import { HookDetail, HookExplanation, HookFixDone, HookInfo } from '../../core/hook-models';
 import { jobResult } from '../../core/job-result';
 import { Notifier } from '../../core/notifier';
@@ -41,7 +42,7 @@ import { RunState, noPurposeText, purposeSource } from './hook-words';
   selector: 'sc-hook-detail',
   templateUrl: './hook-detail.html',
   styleUrl: './hook-detail.scss',
-  imports: [HookFixPanel],
+  imports: [ClaudeButton, HookFixPanel],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class HookDetailPanel {
@@ -94,11 +95,11 @@ export class HookDetailPanel {
     }
   }
 
-  protected async explain(): Promise<void> {
+  protected async explain(model: string): Promise<void> {
     const id = this.hook().id;
     this.explaining.set(true);
     try {
-      const got = await jobResult<HookExplanation>(this.engine, 'hooks.explain', { id });
+      const got = await jobResult<HookExplanation>(this.engine, 'hooks.explain', { id, model });
       if (got.status !== 'done') {
         if (got.status !== 'cancelled')
           this.notify.error('Claude couldn’t explain this hook', got.error);

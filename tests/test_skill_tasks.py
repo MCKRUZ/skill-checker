@@ -70,7 +70,7 @@ class WriterTest(unittest.TestCase):
             return io.BytesIO(json.dumps(reply).encode())
 
         with mock.patch("urllib.request.urlopen", fake_urlopen):
-            return skill_tasks.write_tasks(self.folder, "my-skill", key, cancel)
+            return skill_tasks.write_tasks(self.folder, "my-skill", key, cancel, "claude-opus-5-5")
 
     def test_cancelling_drops_the_answer_and_never_asks_a_second_time(self):
         for reply in (answer(), {**answer(), "content": []}, OSError("reset")):     # good, falls short, cut off
@@ -219,7 +219,7 @@ class HandOverTest(unittest.TestCase):
             for i, g in enumerate(["learn", "gate", "exam", "learn", ""])]})
 
     def test_waza_gets_every_task_with_the_same_checks_for_both_halves(self):
-        files = skill_tasks.waza_files(self.tasks, "my-skill")
+        files = skill_tasks.waza_files(self.tasks, "my-skill", "claude-sonnet-5-5")
         self.assertEqual(len([f for f in files if f.startswith("tasks/")]), 5)
         spec = json.loads(files["eval.yaml"])
         self.assertEqual((spec["skill"], spec["config"]["skill_directories"]), ("my-skill", ["skills"]))
@@ -231,7 +231,7 @@ class HandOverTest(unittest.TestCase):
 
     def test_waza_files_are_json_that_yaml_also_reads(self):
         """JSON is YAML except for split emoji escapes and control characters."""
-        text = skill_tasks.waza_files(self.tasks, "my-skill")["tasks/t00.yaml"].decode()
+        text = skill_tasks.waza_files(self.tasks, "my-skill", "claude-sonnet-5-5")["tasks/t00.yaml"].decode()
         self.assertIn("😀", text)
         self.assertNotIn("\\u0007", text)
         self.assertIn("\\n", text)

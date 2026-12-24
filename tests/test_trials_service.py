@@ -185,7 +185,7 @@ class TrialsTest(unittest.TestCase):
         self.ready()
         before, steps = self.look()["tasks"], []
 
-        def cancelled(_folder, _name, _key, cancel):
+        def cancelled(_folder, _name, _key, cancel, model):
             cancel.set()
             raise TasksNotWritten("Cancelled (about $0.12 was spent)", final=True)
 

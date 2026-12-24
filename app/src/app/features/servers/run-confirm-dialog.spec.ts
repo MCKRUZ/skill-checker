@@ -51,7 +51,7 @@ describe('RunConfirmDialog', () => {
 
   it('should show what would run and focus Cancel, not Run it', async () => {
     const fixture = setup();
-    fixture.componentInstance.open({ server: SERVER, opener: opener() }, CONFIRM);
+    fixture.componentInstance.open({ server: SERVER, opener: opener(), model: 'claude-haiku-5-5' }, CONFIRM);
     await fixture.whenStable();
 
     expect(fixture.nativeElement.querySelector('.runs').textContent).toBe(CONFIRM.runs);
@@ -64,7 +64,7 @@ describe('RunConfirmDialog', () => {
     const asked: TestAsk[] = [];
     fixture.componentInstance.confirmed.subscribe((a) => asked.push(a));
     const from = opener();
-    fixture.componentInstance.open({ server: SERVER, opener: from }, CONFIRM);
+    fixture.componentInstance.open({ server: SERVER, opener: from, model: 'claude-haiku-5-5' }, CONFIRM);
     await fixture.whenStable();
 
     button(fixture, 'Run it').click();
@@ -77,7 +77,7 @@ describe('RunConfirmDialog', () => {
     const fixture = setup();
     let asked = 0;
     fixture.componentInstance.confirmed.subscribe(() => asked++);
-    fixture.componentInstance.open({ server: SERVER, opener: opener() }, CONFIRM);
+    fixture.componentInstance.open({ server: SERVER, opener: opener(), model: 'claude-haiku-5-5' }, CONFIRM);
     await fixture.whenStable();
 
     button(fixture, 'Cancel').click();

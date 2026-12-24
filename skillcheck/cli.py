@@ -18,7 +18,7 @@ import webbrowser
 from datetime import datetime
 from pathlib import Path
 
-from . import __version__
+from . import __version__, claude_models
 from .adapters import ALL_ADAPTERS, Context
 from .ai_keys import anthropic_key, openrouter_key
 from .engine import run_check
@@ -29,6 +29,8 @@ from .runner import NO_WINDOW
 from .service.workspace import app_home
 from .targets import TargetError
 
+# Outside the app there are no settings, so its own Claude checks ask the model the app starts at.
+CHECKS_MODEL = claude_models.feature("checks").default
 VERDICT_COLOR = {"PASS": "\033[32m", "REVIEW": "\033[33m", "BLOCK": "\033[31m", "INCOMPLETE": "\033[36m"}
 
 # Python tools we can install for the user, each into its own isolated environment (their deps conflict).
@@ -71,6 +73,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     out = Path(args.out or Path.home() / ".skillcheck" / "reports" / f"{stamp}-{slug}").expanduser()
     out.mkdir(parents=True, exist_ok=True)
     ctx = Context(out_dir=out, llm=args.llm, live=args.live, upload=args.allow_upload, timeout=args.timeout,
+                  llm_model=CHECKS_MODEL,
                   anthropic_key=anthropic_key() if args.llm or args.live else "",
                   openrouter_key=openrouter_key() if args.llm or args.live else "",
                   only=set(filter(None, (args.only or "").split(","))),
@@ -103,7 +106,8 @@ def cmd_check(args: argparse.Namespace) -> int:
 
 
 def cmd_tools(args: argparse.Namespace) -> int:
-    ctx = Context(out_dir=Path("."), llm=True, live=True, upload=True, anthropic_key=anthropic_key(),
+    ctx = Context(out_dir=Path("."), llm=True, live=True, upload=True, llm_model=CHECKS_MODEL,
+                  anthropic_key=anthropic_key(),
                   openrouter_key=openrouter_key())
     rows = []
     builtin = {cls.id for cls in ALL_ADAPTERS}

@@ -67,10 +67,10 @@ class SessionGrades:
         self.settings = settings
         self.jobs = jobs
         self.judged = judged        # sessions /insights already graded, by id
-        self.ask = ask or (lambda text, cancel, budget: ask_claude(text, cancel, budget))
+        self.ask = ask or (lambda text, cancel, budget, model: ask_claude(text, cancel, budget, model=model))
 
     def handlers(self) -> dict[str, Callable[[dict], object]]:
-        return {"grading.estimate": lambda _p: self.estimate(), "grading.run": lambda _p: self.start()}
+        return {"grading.estimate": lambda _p: self.estimate(), "grading.run": lambda p: self.start(self.settings.model("grade", p.get("model")))}
 
     def grades(self) -> dict[str, dict]:
         return {r["session"]: {"outcome": r["outcome"], "friction": r["friction"]}
@@ -103,12 +103,13 @@ class SessionGrades:
         return {"enabled": bool(self.settings.get("grading")), "limit_usd": limit,
                 "ungraded": len(self.candidates()), "each_usd": round(most, 2), "per_run": int(limit // most)}
 
-    def start(self) -> dict:
+    def start(self, model: str) -> dict:
         if not self.settings.get("grading"):
             raise ApiError("Grading is switched off in Settings")
-        return self.jobs.start("grade", "Grade past sessions", "grading", self.run, claims=["grading"]).view()
+        return self.jobs.start("grade", "Grade past sessions", "grading", lambda job: self.run(job, model),
+                               claims=["grading"]).view()
 
-    def run(self, job) -> dict:
+    def run(self, job, model: str) -> dict:
         limit = float(self.settings.get("grading_limit_usd"))
         spent, graded, full = 0.0, 0, False
         for session, log in self.candidates():
@@ -121,7 +122,7 @@ class SessionGrades:
                 break
             job.step(f"Grading session {graded + 1}", spent_usd=round(spent, 4))
             try:
-                reply = self.ask(text, job.cancel, limit - spent)
+                reply = self.ask(text, job.cancel, limit - spent, model)
             except LookError:
                 self._keep(session, UNGRADED, "none", guess)
                 spent += guess

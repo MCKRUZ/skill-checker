@@ -142,6 +142,7 @@ class McpApi:
         """Start the server (or call it), list its tools, end it; the latest result is kept per server. Returns
         {needs_confirm, runs} instead, starting nothing, for a project's server not approved, until `confirmed`."""
         key = _need(p, "key")
+        model = self.settings.model("mcp_summary", p.get("model"))
         inv = mcp_servers.inventory(self.home)
         server = next((s for s in inv.servers if s.key == key), None)
         if server is None:
@@ -160,7 +161,7 @@ class McpApi:
             result = mcp_probe.probe(_plain(server.spec), cwd=str(server.project or self.home))
             record = _record(result, server, self._tool_search())
             if result.status == mcp_probe.OK and self.settings.get("llm"):
-                record.update(_summary(job, server, result))
+                record.update(_summary(job, server, result, model))
             self.store.delete("server_tests", key)
             self.store.insert("server_tests", {"id": key, "at": now(), "result": record})
             job.emit("servers.changed", {"key": key})
@@ -206,14 +207,14 @@ def _about(server: mcp_servers.Server, test: dict | None, npm: dict[str, str],
     return about
 
 
-def _summary(job: Job, server: mcp_servers.Server, result: mcp_probe.ProbeResult) -> dict:
+def _summary(job: Job, server: mcp_servers.Server, result: mcp_probe.ProbeResult, model: str) -> dict:
     """Claude's one-sentence summary of a tested server's tools. It sees the server's name, instructions and tools,
     never its command, arguments or env."""
     job.step("Asking Claude what it does")
     prompt = mcp_about.summary_prompt(server.name, result.instructions,
                                       [(t.name, t.description) for t in result.tools])
     try:
-        text = mcp_about.clean_summary(mcp_about.ask_claude(prompt))
+        text = mcp_about.clean_summary(mcp_about.ask_claude(prompt, model))
     except (RuntimeError, OSError, ValueError) as e:
         return {"summary_error": mcp_risks.scrub(str(e), server.public())[:300]}
     return {"summary": mcp_risks.scrub(text, server.public())} if text else {}
