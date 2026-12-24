@@ -17,6 +17,7 @@ from .skill_tasks import SkillTasks, skillopt_files
 
 TRIES = 3                                    # matches sandbox/lesson.py
 MARGIN = 0.1                                 # of 1: how much better the exam must go; less is within what chance does
+WORSE = 0.25                                 # of 1: a fall on one exam task that is named (acumen's level); never refuses
 MAX_RULES, MAX_RULE_CHARS = 30, 6000
 START, END = "<!-- SKILLOPT-SLEEP:LEARNED START -->", "<!-- SKILLOPT-SLEEP:LEARNED END -->"
 _LEARNED = re.compile(rf"\s*{START}(.*?){END}\s*", re.DOTALL)
@@ -52,7 +53,7 @@ def improve(folder: Path, tasks: SkillTasks, *, model: str, key: str, limit_usd:
     if grades is None:
         return Outcome(False, "SkillOpt found no rule that made the answers better, so the skill is unchanged.",
                        result.spent_usd)
-    old, new = grades
+    old, new = _average(grades[0], tasks), _average(grades[1], tasks)
     exam = sum(t.group == "exam" for t in tasks.tasks)
     score = (f"On {exam} task{'s' if exam != 1 else ''} SkillOpt had never seen, the new version averaged "
              f"{round(new * 100)} out of 100 and the old one {round(old * 100)}")
@@ -65,7 +66,7 @@ def improve(folder: Path, tasks: SkillTasks, *, model: str, key: str, limit_usd:
         raise result.error(f"SkillOpt's proposal was dropped: {e}") from e
     text = _with_rules(ours, rules)
     skill.write_bytes((text.replace("\n", "\r\n") if "\r\n" in original else text).encode())
-    return Outcome(True, f"{score}.", result.spent_usd)
+    return Outcome(True, f"{score}.{_worse(grades, tasks)}", result.spent_usd)
 
 
 def _rules(proposal: str, original: str) -> list[str]:
@@ -97,8 +98,8 @@ def _with_rules(original: str, rules: list[str]) -> str:
             f"_Added by SkillOpt. It may rewrite this section, and never the text outside it._\n\n{listed}\n{END}\n")
 
 
-def _read(result: box.BoxResult, tasks: SkillTasks) -> tuple[float, float] | None:
-    """The exam averages of the original and the proposal, or None if nothing was proposed."""
+def _read(result: box.BoxResult, tasks: SkillTasks) -> tuple[dict, dict] | None:
+    """The exam grades of the original and the proposal, task by task, or None if nothing was proposed."""
     if result.stopped:
         raise result.error(f"SkillOpt was stopped: {result.stopped}")
     try:
@@ -107,7 +108,8 @@ def _read(result: box.BoxResult, tasks: SkillTasks) -> tuple[float, float] | Non
             raise ValueError("no finished run")
         errors, proposed, grades = list(data["errors"]), data["proposed"] is True, data["grades"]
         if not errors and proposed:
-            return _average(grades["original"], tasks), _average(grades["proposal"], tasks)
+            _average(grades["original"], tasks), _average(grades["proposal"], tasks)   # raises if incomplete
+            return grades["original"], grades["proposal"]
     except (KeyError, ValueError, TypeError, AttributeError) as e:
         raise result.error("SkillOpt's run didn't finish properly") from e
     if errors:
@@ -124,3 +126,20 @@ def _average(grades: dict[str, list[float]], tasks: SkillTasks) -> float:
                 raise ValueError("incomplete exam")
             found += tries
     return sum(found) / len(found)
+
+
+def _worse(grades: tuple[dict, dict], tasks: SkillTasks) -> str:
+    """Names each exam task the proposal made clearly worse, even when the average rose. With three tries per task
+    one task's score is noisy, so this only tells; it never refuses a rewrite."""
+    fell = []
+    for task in tasks.tasks:
+        if task.group == "exam":
+            old, new = (sum(map(float, g[task.id])) / TRIES for g in grades)
+            if old - new >= WORSE:
+                request = " ".join(task.prompt.split())
+                fell.append(f"\"{request[:60]}{'…' if len(request) > 60 else ''}\" fell from {round(old * 100)} "
+                            f"to {round(new * 100)}")
+    if not fell:
+        return ""
+    return (f" {'One task' if len(fell) == 1 else f'{len(fell)} tasks'} got clearly worse, so check "
+            f"{'it' if len(fell) == 1 else 'them'} before keeping this version: {'; '.join(fell)}.")

@@ -306,6 +306,34 @@ class SkillOptTest(ToolTest):
         self.assertIn("50", out.summary)
         self.assertEqual(out.cost_usd, 0.4)
 
+    def improve_three(self, original: dict, proposal: dict):
+        """A run whose exam has three tasks, so one can get worse while the average rises."""
+        tasks = SkillTasks(tuple(
+            [SkillTask("t01", "Do 1", "Done", ("The answer is done",), True, "learn"),
+             SkillTask("t02", "Do 2", "Done", ("The answer is done",), True, "gate")]
+            + [SkillTask(t, f"Write the {name} report", "Done", ("The answer is done",), True, "exam")
+               for t, name in (("t03", "sales"), ("t05", "travel"), ("t06", "budget"))]))
+        data = {"learn_rc": 0, "errors": [], "reports": 1, "proposed": True,
+                "grades": {"original": {t: [g] * 3 for t, g in original.items()},
+                           "proposal": {t: [g] * 3 for t, g in proposal.items()}}}
+        fake = self.use(FakeBox({"lesson.json": data, "proposal.md": (SKILL + LEARNED).encode()}, rc=0))
+        fake.rehearsal = {"rc": 0, "files": {"lesson.json": data}}
+        return skillopt.improve(self.folder, tasks, key="sk", model="claude-sonnet-5-5", limit_usd=2.0,
+                                cancel=threading.Event(), step=self.steps.append)
+
+    def test_a_kept_rewrite_names_any_exam_task_it_made_clearly_worse(self):
+        out = self.improve_three({"t03": 0.2, "t05": 0.9, "t06": 0.2}, {"t03": 0.9, "t05": 0.5, "t06": 0.9})
+        self.assertTrue(out.changed, "a flag, never a refusal")
+        self.assertIn("travel report", out.summary)
+        self.assertIn("90", out.summary)
+        self.assertIn("50", out.summary)
+        self.assertNotIn("sales report", out.summary)
+
+    def test_a_small_drop_on_one_task_is_not_flagged(self):
+        out = self.improve_three({"t03": 0.2, "t05": 0.9, "t06": 0.2}, {"t03": 0.9, "t05": 0.7, "t06": 0.9})
+        self.assertTrue(out.changed)
+        self.assertNotIn("worse", out.summary)
+
     def test_a_proposal_that_is_no_better_on_unseen_tasks_changes_nothing(self):
         for new in (0.3, 0.5, 0.55):
             self.assertFalse(self.improve(lesson(0.5, new)).changed)
