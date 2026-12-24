@@ -4,12 +4,14 @@ import {
   featureGroups,
   modelOption,
   neverText,
+  PriceCheck,
 } from '../../core/claude-model-models';
 import { ClaudeModelsStore } from '../../core/claude-models.store';
 import { Engine } from '../../core/engine';
 import { Settings } from '../../core/models';
 import { SetupCheck } from '../../core/setup-models';
 import { Notifier } from '../../core/notifier';
+import { PriceLine, priceCheckLines } from './price-check-words';
 import { BoxStatusView } from '../../shared/box-status';
 
 interface Toggle {
@@ -81,6 +83,8 @@ export class SettingsPage {
   protected readonly modelGroups = computed(() => featureGroups(this.models.view()?.features ?? []));
   protected readonly modelOption = (id: string) => modelOption(this.models.view()?.models ?? [], id);
   protected readonly neverText = (f: ClaudeFeature) => neverText(this.models.view()?.models ?? [], f);
+  protected readonly priceLines = signal<readonly PriceLine[]>([]);
+  protected readonly checkingPrices = signal(false);
 
   constructor() {
     void this.models.load();
@@ -97,6 +101,19 @@ export class SettingsPage {
       this.notify.error('Model not saved', e);
     }
     await this.models.refresh();
+  }
+
+  /** Compare skillcheck's prices with Anthropic's pricing page. Changes nothing. */
+  protected async checkPrices(): Promise<void> {
+    this.checkingPrices.set(true);
+    try {
+      this.priceLines.set(priceCheckLines(await this.engine.call<PriceCheck>('claude.check_prices')));
+    } catch (e) {
+      this.priceLines.set([]);
+      this.notify.error('Prices not checked', e);
+    } finally {
+      this.checkingPrices.set(false);
+    }
   }
 
   protected async save(changes: Partial<Settings>): Promise<void> {

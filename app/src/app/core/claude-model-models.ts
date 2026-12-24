@@ -113,3 +113,26 @@ export function neverText(models: readonly ClaudeModel[], f: ClaudeFeature): str
   const names = f.never.map((id) => modelLabel(models, id)).join(' and ');
   return `${names} isn’t offered here: ${f.never_why}.`;
 }
+
+/** One rate that differs between skillcheck and Anthropic's pricing page (engine: skillcheck/price_feed.py). */
+export interface PriceDifference {
+  /** "app": the price list the screens use; "relay": the sealed box's, which enforces the spending cap. */
+  readonly table: 'app' | 'relay';
+  readonly model: string;
+  /** "" for normal prompts, or "long prompts" for a model that costs more above a prompt size. */
+  readonly band: string;
+  readonly field: 'input' | 'write_5m' | 'write_1h' | 'cache_read' | 'output';
+  readonly ours: number;
+  readonly page: number;
+}
+
+export interface PriceCheck {
+  readonly differ: readonly PriceDifference[];
+  /** Models the page prices that skillcheck doesn't know, leaving out ones the page calls retired. */
+  readonly new_on_page: readonly string[];
+  /** Models skillcheck prices that the page no longer lists. */
+  readonly gone_from_page: readonly string[];
+  /** When skillcheck's prices were last copied from the page by hand. */
+  readonly prices_as_of: string;
+  readonly page: string;
+}

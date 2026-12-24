@@ -31,7 +31,8 @@
     <section class="card">
       <h2>Claude models</h2>
       <p class="sub">
-        Which Claude model each action uses. Prices are dollars per million tokens, read in and written out.
+        Which Claude model each action uses. Prices are dollars per million tokens, read in and
+        written out.
       </p>
       @for (g of modelGroups(); track g.title) {
         <h3>{{ g.title }}</h3>
@@ -51,6 +52,24 @@
             </label>
           }
         </div>
+      }
+    </section>
+
+    <section class="card">
+      <h2>Prices</h2>
+      <p class="sub">
+        skillcheck copies Anthropic’s prices by hand, so they can fall behind. This reads
+        Anthropic’s pricing page and lists what differs. It changes nothing.
+      </p>
+      <button type="button" [disabled]="checkingPrices()" (click)="checkPrices()">
+        {{ checkingPrices() ? 'Checking…' : 'Check prices against Anthropic' }}
+      </button>
+      @if (priceLines().length) {
+        <ul class="price-lines">
+          @for (l of priceLines(); track $index) {
+            <li [attr.data-tone]="l.tone">{{ l.text }}</li>
+          }
+        </ul>
       }
     </section>
 
@@ -186,7 +205,8 @@
             (change)="saveNumber('review_limit_usd', $any($event.target).value)"
           />
           <small class="faint"
-            >Covers the research, the review and its check together. It stops before passing this.</small
+            >Covers the research, the review and its check together. It stops before passing
+            this.</small
           >
         </label>
         <label>
@@ -313,7 +333,8 @@
 
     <p class="faint small">
       skillcheck keeps its workspace, reports and database in
-      <span class="mono">{{ home() }}</span>.
+      <span class="mono">{{ home() }}</span
+      >.
     </p>
   }
 </div>

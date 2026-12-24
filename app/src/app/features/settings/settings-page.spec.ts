@@ -35,6 +35,7 @@ class FakeEngine {
       })),
     };
   }
+  readonly calls: string[] = [];
   call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
     if (method === 'settings.update') {
       const changes = params['changes'] as Partial<Settings>;
@@ -48,7 +49,15 @@ class FakeEngine {
       'app.info': { home: '' },
       'jobs.list': [],
       'claude.models': this.models(),
+      'claude.check_prices': {
+        differ: [],
+        new_on_page: ['claude-opus-5-6'],
+        gone_from_page: [],
+        prices_as_of: '2026-12-16',
+        page: 'https://platform.claude.com/docs/en/about-claude/pricing.md',
+      },
     };
+    this.calls.push(method);
     return Promise.resolve((replies[method] ?? null) as T);
   }
 }
@@ -134,5 +143,19 @@ describe('the Claude models section in Settings', () => {
     await settle();
     expect(engine.saved).toEqual([{ model_explain_hook: 'claude-fable-5-2' }]);
     expect((el.querySelector('section select') as HTMLSelectElement).value).toBe('claude-fable-5-2');
+  });
+});
+
+describe('the Prices section in Settings', () => {
+  it('should check prices only when asked, and list what the check found', async () => {
+    const { engine, el, settle } = await setup();
+    expect(engine.calls).not.toContain('claude.check_prices');
+    const card = [...el.querySelectorAll('section')].find((c) => c.querySelector('h2')?.textContent === 'Prices')!;
+    card.querySelector<HTMLButtonElement>('button')!.click();
+    await settle();
+    expect(engine.calls).toContain('claude.check_prices');
+    const lines = [...card.querySelectorAll('.price-lines li')].map((l) => l.textContent!.trim());
+    expect(lines[0]).toContain('Opus 5.6');
+    expect(lines.at(-1)).toContain('Nothing was changed');
   });
 });

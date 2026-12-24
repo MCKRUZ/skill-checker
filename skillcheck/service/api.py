@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 from typing import Any, Callable
 
-from .. import __version__, claude_code
+from .. import __version__, claude_code, price_feed
 from ..adapters import ALL_ADAPTERS, Context
 from ..ai_keys import anthropic_key, openrouter_key
 from .checks import Checks
@@ -98,6 +98,14 @@ def _optional_text(params: dict, key: str) -> str | None:
     return value
 
 
+def _check_prices() -> dict:
+    """skillcheck's price lists against Anthropic's pricing page; changes nothing."""
+    try:
+        return price_feed.check()
+    except price_feed.PriceCheckError as e:
+        raise ApiError(str(e)) from e
+
+
 class Service:
     def __init__(self, channel: Channel, home: Path | None = None, makers: list[Maker] | None = None,
                  claude_home: Path | None = None, plugin_cli=None) -> None:
@@ -168,6 +176,7 @@ class Service:
             "settings.get": lambda p: self.settings.all(),
             "settings.update": lambda p: self.settings.update(need(p, "changes", dict)),
             "claude.models": lambda p: self.settings.models(),
+            "claude.check_prices": lambda p: _check_prices(),
             "tools.list": self.tools_list,
             "tools.install": self.tools_install,
             "skills.list": self.skills_list,
