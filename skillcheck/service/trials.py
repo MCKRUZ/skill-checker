@@ -115,7 +115,8 @@ class Trials:
         def work(job: Job) -> dict:
             job.step("Claude is writing the test tasks")
             try:
-                tasks = write_tasks(self.workspace.version_dir(version), skill["name"], key, job.cancel, model)
+                tasks = write_tasks(self.workspace.version_dir(version), skill["name"], key, job.cancel, model,
+                                    matched=bool(self.settings.get("matched_tasks")))
             except TasksNotWritten as e:
                 if job.cancelled():
                     job.step(str(e))         # a cancelled job has no error line, and this may say what was spent

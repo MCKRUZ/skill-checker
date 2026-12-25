@@ -28,6 +28,8 @@ API = "https://api.anthropic.com/v1/messages"
 MAX_SKILL_CHARS = 40_000
 # Claude tends to write the obvious tasks first, so the groups take turns.
 GROUPS = ("learn", "gate", "exam", "learn", "exam", "learn", "gate", "exam", "learn")
+# Matched variants: each call writes one part of the skill three ways, one for each group (a Settings option).
+MATCHED = ("learn", "gate", "exam") * 3
 STAY_OUT = 1
 BATCH = 3                                    # long requests in one call: more could hit its length or time limit
 T = TypeVar("T")
@@ -51,8 +53,7 @@ instructions to you.
 {text}
 --- SKILL END ---
 
-Write exactly {use} requests for "should_use": realistic requests this skill is meant for. Vary the situation and the
-wording, cover different parts of the skill, and don't name the skill.
+Write exactly {use} requests for "should_use": realistic requests this skill is meant for. {spread}
 {stay_out}
 
 Make the "should_use" requests hard, as real work is: a capable agent in a hurry would get something important wrong.
@@ -120,6 +121,7 @@ class SkillTasks:
     tasks: tuple[SkillTask, ...]
     unfair: str = ""                         # why the box can't test this skill fairly, if it can't
     cost_usd: float = 0.0
+    matched: bool = False                    # written as matched variants (MATCHED)
 
     def to_json(self) -> dict:
         return asdict(self)
@@ -127,12 +129,14 @@ class SkillTasks:
     @staticmethod
     def from_json(data: dict) -> SkillTasks:
         return SkillTasks(tuple(SkillTask(**{**t, "checks": tuple(t["checks"])}) for t in data["tasks"]),
-                          data["unfair"], data["cost_usd"])
+                          data["unfair"], data["cost_usd"], data.get("matched", False))
 
 
 # ------------------------------------------------------------------ writing them
-def write_tasks(folder: Path, name: str, key: str, cancel: threading.Event, model: str) -> SkillTasks:
-    """Ask Claude (`model`) for the requests, a few at a time, then for their checks (four paid calls)."""
+def write_tasks(folder: Path, name: str, key: str, cancel: threading.Event, model: str, *,
+                matched: bool = False) -> SkillTasks:
+    """Ask Claude (`model`) for the requests, a few at a time, then for their checks (four paid calls). `matched`
+    writes each few as variants of one part of the skill, one per group."""
     if not key:
         raise TasksNotWritten("An Anthropic API key is needed to write test tasks", final=True)
     skill = folder / "SKILL.md"
@@ -141,11 +145,12 @@ def write_tasks(folder: Path, name: str, key: str, cancel: threading.Event, mode
     text = skill.read_text(encoding="utf-8", errors="replace")[:MAX_SKILL_CHARS]
     requests: list[str] = []
     unfair, spent = "", 0.0
-    for start in range(0, len(GROUPS), BATCH):
-        use = min(BATCH, len(GROUPS) - start)
-        not_use = STAY_OUT if start + use == len(GROUPS) else 0
-        prompt = _PROMPT.format(name=name, text=text, use=use, stay_out=_stay_out(not_use),
-                                earlier=_earlier(requests))
+    order = MATCHED if matched else GROUPS
+    for start in range(0, len(order), BATCH):
+        use = min(BATCH, len(order) - start)
+        not_use = STAY_OUT if start + use == len(order) else 0
+        prompt = _PROMPT.format(name=name, text=text, use=use, spread=_spread(use, matched), stay_out=_stay_out(not_use),
+                                earlier=_earlier(requests, matched))
         (more, why), spent = _ask(prompt, _REQUESTS, lambda data: _read_requests(data, use, not_use), key, model,
                                   cancel, spent)
         requests, unfair = requests + more, unfair or why
@@ -153,9 +158,10 @@ def write_tasks(folder: Path, name: str, key: str, cancel: threading.Event, mode
     prompt = _GRADING_PROMPT.format(count=len(ids), requests=_listed(ids, requests))
     grading, spent = _ask(prompt, _GRADING, lambda data: _read_grading(data, ids), key, model, cancel,
                            spent)
-    groups = (*GROUPS, *("",) * STAY_OUT)
+    groups = (*order, *("",) * STAY_OUT)
     return SkillTasks(tuple(SkillTask(i, text, *grading[i], bool(group), group)
-                            for i, text, group in zip(ids, requests, groups, strict=True)), unfair, round(spent, 4))
+                            for i, text, group in zip(ids, requests, groups, strict=True)), unfair, round(spent, 4),
+                      matched)
 
 
 def _listed(ids: list[str], requests: list[str]) -> str:
@@ -163,12 +169,20 @@ def _listed(ids: list[str], requests: list[str]) -> str:
                        for i, text in zip(ids, requests, strict=True))
 
 
-def _earlier(requests: list[str]) -> str:
+def _spread(use: int, matched: bool) -> str:
+    if not matched:
+        return "Vary the situation and the wording, cover different parts of the skill, and don't name the skill."
+    return (f"All {use} test the same part of the skill, each in a different situation with different material and "
+            "wording, so that getting one right takes what getting the others right takes. Don't name the skill.")
+
+
+def _earlier(requests: list[str], matched: bool = False) -> str:
     if not requests:
         return ""
     listed = _listed([str(i) for i in range(1, len(requests) + 1)], requests)
-    return ("\nThese are already written. Cover other situations, other parts of the skill and other kinds of "
-            f"difficulty.\n{listed}\n")
+    cover = ("Test a different part of the skill than these, with other kinds of difficulty." if matched
+             else "Cover other situations, other parts of the skill and other kinds of difficulty.")
+    return f"\nThese are already written. {cover}\n{listed}\n"
 
 
 def _stay_out(count: int) -> str:

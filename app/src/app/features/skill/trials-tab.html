@@ -104,6 +104,9 @@
       <p class="faint small">
         Written by Claude {{ set.written_at | ago }}, cost {{ cost(set.cost_usd) }}. Every version
         of this skill gets the same tasks.
+        @if (set.matched) {
+          Written as matched variants: each three in a row test one part of the skill.
+        }
       </p>
       @if (set.unfair) {
         <p class="warn">The box can't test this skill fairly. {{ set.unfair }}</p>

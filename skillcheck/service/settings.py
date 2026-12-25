@@ -24,6 +24,7 @@ DEFAULTS: dict[str, Any] = {
     "maker_timeout": 900,         # seconds a maker may run
     "maker_budget_usd": 1.0,      # spending cap per maker run (claude --max-budget-usd)
     "box_limit_usd": 2.0,         # spending cap per waza or SkillOpt run
+    "matched_tasks": False,       # write test tasks as matched variants, one part of the skill per learn/gate/exam trio
     "github_names": [],           # your GitHub accounts, for "made by you"; empty = git's user.name
     "setup_off": [],              # Your setup page items not to show
     "grading": False,             # grade past sessions with Claude when asked (sends a short summary to Anthropic)
@@ -38,7 +39,8 @@ DEFAULTS: dict[str, Any] = {
 }
 MODELS = {f.setting: f.key for f in claude_models.FEATURES}
 
-BOOLS = {"llm", "live", "upload", "second_look_auto", "auto_improve", "auto_install", "grading", "hook_explain_auto"}
+BOOLS = {"llm", "live", "upload", "second_look_auto", "auto_improve", "auto_install", "grading", "hook_explain_auto",
+         "matched_tasks"}
 INTS = {"workers": (1, 16), "timeout": (30, 3600), "max_improve_attempts": (0, 5), "maker_timeout": (60, 7200)}
 FLOATS = {"maker_budget_usd": (0.05, 25.0), "box_limit_usd": (0.5, 25.0), "grading_limit_usd": (0.25, 25.0),
           "hook_explain_limit_usd": (0.25, 25.0), "review_limit_usd": (0.5, 50.0),

@@ -58,7 +58,7 @@ class WriterTest(unittest.TestCase):
         self.requests: list = []
 
     def write(self, *replies, key: str = "sk-test", cancel: threading.Event | None = None,
-              during=lambda: None) -> SkillTasks:
+              during=lambda: None, matched: bool = False) -> SkillTasks:
         queue, cancel = list(replies), cancel or threading.Event()
 
         def fake_urlopen(req, timeout=None):
@@ -70,7 +70,7 @@ class WriterTest(unittest.TestCase):
             return io.BytesIO(json.dumps(reply).encode())
 
         with mock.patch("urllib.request.urlopen", fake_urlopen):
-            return skill_tasks.write_tasks(self.folder, "my-skill", key, cancel, "claude-opus-5-5")
+            return skill_tasks.write_tasks(self.folder, "my-skill", key, cancel, "claude-opus-5-5", matched=matched)
 
     def test_cancelling_drops_the_answer_and_never_asks_a_second_time(self):
         for reply in (answer(), {**answer(), "content": []}, OSError("reset")):     # good, falls short, cut off
@@ -146,6 +146,22 @@ class WriterTest(unittest.TestCase):
         self.assertEqual([groups.count(g) for g in ("learn", "gate", "exam", "")], [4, 2, 3, 1])
         self.assertEqual(groups[-1], "")                    # a task the skill should stay out of teaches it nothing
 
+    def test_matched_variants_test_one_part_of_the_skill_per_call_across_learn_gate_and_exam(self):
+        """So a rule SkillOpt learns from one variant is examined on another of the same part, not on a part it never
+        practised. Off by default: it changes every new task set."""
+        tasks = self.write(*answers(), checks(), matched=True)
+        self.assertTrue(tasks.matched)
+        self.assertEqual([t.group for t in tasks.tasks], ["learn", "gate", "exam"] * 3 + [""])
+        first, second, third = (sent(r) for r in self.requests[:3])
+        for writer in (first, second, third):
+            self.assertIn("same part of the skill", writer)
+        for later in (second, third):
+            self.assertIn("a different part of the skill", later)
+        self.requests = []
+        plain = self.write(*answers(), checks())
+        self.assertFalse(plain.matched)
+        self.assertNotIn("same part of the skill", sent(self.requests[0]))
+
     def test_the_skill_folder_is_left_exactly_as_it_was(self):
         self.write(*answers(), checks())
         self.assertEqual([p.name for p in self.folder.iterdir()], ["SKILL.md"])
@@ -209,6 +225,10 @@ class WriterTest(unittest.TestCase):
     def test_tasks_survive_being_saved(self):
         written = self.write(*answers(), checks())
         self.assertEqual(SkillTasks.from_json(json.loads(json.dumps(written.to_json()))), written)
+        matched = self.write(*answers(), checks(), matched=True)
+        self.assertEqual(SkillTasks.from_json(json.loads(json.dumps(matched.to_json()))), matched)
+        older = {k: v for k, v in written.to_json().items() if k != "matched"}
+        self.assertFalse(SkillTasks.from_json(older).matched, "sets saved before the option are the usual kind")
 
 
 class HandOverTest(unittest.TestCase):

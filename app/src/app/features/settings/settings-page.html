@@ -157,6 +157,22 @@
           </small>
         </label>
       </div>
+      <label class="toggle">
+        <input
+          type="checkbox"
+          name="matched_tasks"
+          [checked]="s.matched_tasks"
+          (change)="setFlag('matched_tasks', $any($event.target).checked)"
+        />
+        <span>
+          <strong>Write test tasks as matched variants</strong>
+          <span class="detail"
+            >Each part of the skill gets three tasks, one each for SkillOpt to practise on, to pick
+            its best rule with, and for the final exam. A rule is then examined on the part it was
+            learned from. Applies to tasks written from now on.</span
+          >
+        </span>
+      </label>
     </section>
 
     <section class="card">

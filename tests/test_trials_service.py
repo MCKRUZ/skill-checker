@@ -48,7 +48,7 @@ class TrialsTest(unittest.TestCase):
         self.paid: list[str] = []
         self.score = self.fake(waza, "score", lambda *a, **k: self.paid.append("waza") or SCORE)
         self.improve = self.fake(skillopt, "improve", self._improve)
-        self.fake(trials, "write_tasks", lambda *a: self.paid.append("write") or TASKS)
+        self.writer = self.fake(trials, "write_tasks", lambda *a, **k: self.paid.append("write") or TASKS)
         self.fake(trials, "anthropic_key", lambda: "sk-test")
         self.fake(box, "available", lambda: (True, ""))
 
@@ -112,6 +112,13 @@ class TrialsTest(unittest.TestCase):
         with mock.patch.object(box, "available", lambda: (False, "Docker isn't running")), \
                 self.assertRaisesRegex(ApiError, "Docker isn't running"):
             self.api["trials.improve"]({"version_id": self.version()})
+
+    def test_matched_variants_are_written_only_when_settings_say_so(self):
+        self.ready()
+        self.assertEqual(self.writer.call_args.kwargs, {"matched": False})
+        self.service.settings.update({"matched_tasks": True})
+        self.done(self.api["trials.write_tasks"]({"skill_id": self.skill}))
+        self.assertEqual(self.writer.call_args.kwargs, {"matched": True})
 
     def test_the_tasks_can_be_read_before_anything_is_run(self):
         self.ready()
@@ -185,7 +192,7 @@ class TrialsTest(unittest.TestCase):
         self.ready()
         before, steps = self.look()["tasks"], []
 
-        def cancelled(_folder, _name, _key, cancel, model):
+        def cancelled(_folder, _name, _key, cancel, model, **_kwargs):
             cancel.set()
             raise TasksNotWritten("Cancelled (about $0.12 was spent)", final=True)
 

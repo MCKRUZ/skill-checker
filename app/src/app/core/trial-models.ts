@@ -20,6 +20,8 @@ export interface TestTasks {
   readonly unfair: string;
   readonly cost_usd: number;
   readonly written_at: string;
+  /** Written as matched variants; missing on sets written before the option. */
+  readonly matched?: boolean;
 }
 
 /** The judge's mark for one check: null when it gave none, or marked it both ways. */

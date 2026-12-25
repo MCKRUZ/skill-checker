@@ -458,6 +458,8 @@ export interface Settings {
   readonly maker_budget_usd: number;
   /** What one waza or SkillOpt run may cost. */
   readonly box_limit_usd: number;
+  /** Write test tasks as matched variants: each part of the skill once in learn, gate and exam. Off by default. */
+  readonly matched_tasks: boolean;
   /** Paid grading of past sessions; off until switched on. */
   readonly grading: boolean;
   /** What one press of Grade may spend across all the sessions it grades. */

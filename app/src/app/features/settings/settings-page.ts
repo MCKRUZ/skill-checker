@@ -125,7 +125,10 @@ export class SettingsPage {
     }
   }
 
-  protected setFlag(key: Toggle['key'] | 'grading' | 'hook_explain_auto', value: boolean): void {
+  protected setFlag(
+    key: Toggle['key'] | 'grading' | 'hook_explain_auto' | 'matched_tasks',
+    value: boolean,
+  ): void {
     void this.save({ [key]: value });
   }
 

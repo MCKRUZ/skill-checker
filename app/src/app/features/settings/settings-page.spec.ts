@@ -115,6 +115,18 @@ describe('the retired tools list in Settings', () => {
   });
 });
 
+describe('the matched task variants option in Settings', () => {
+  it('should start off and save the choice when switched on', async () => {
+    const { engine, el, settle } = await setup();
+    const box = el.querySelector<HTMLInputElement>('input[name="matched_tasks"]')!;
+    expect(box.checked).toBe(false);
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    await settle();
+    expect(engine.saved).toEqual([{ matched_tasks: true }]);
+  });
+});
+
 describe('the Claude models section in Settings', () => {
   it('should list the buttons and what runs on its own apart, each at its current model', async () => {
     const { el } = await setup();
