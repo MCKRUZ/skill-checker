@@ -88,6 +88,9 @@ def improve(folder: Path, tasks: SkillTasks, *, model: str, key: str, limit_usd:
 def _rules(proposal: str, original: str) -> list[str]:
     """The rules in SkillOpt's own section of its proposal. The file comes out of the box, so nothing else in it is
     used, and it must otherwise be the original: what was scored has to be what gets written."""
+    # Checked before any pattern runs: searching many markers takes time that grows with the square of their number.
+    if len(proposal) > len(original) + 4 * MAX_RULE_CHARS or (proposal.count(START), proposal.count(END)) != (1, 1):
+        raise ValueError("it changed more than its own section")
     section, header = _LEARNED.search(proposal), _HEADER.match(original)
     if (proposal.count(START), proposal.count(END)) != (1, 1) or not section \
             or not proposal[:section.start(1)].startswith(header.group() if header else "") \

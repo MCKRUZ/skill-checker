@@ -9,6 +9,7 @@ import pathlib
 import sys
 import tempfile
 import threading
+import time
 import types
 import unittest
 import urllib.error
@@ -306,6 +307,19 @@ class HostTest(tools.ToolTest):
             with self.subTest(stop):
                 self.assertTrue(self.improve(tools.lesson(0.1, 1.0, rounds=rounds_run, stop=stop)).changed)
                 (self.folder / "SKILL.md").write_bytes(tools.SKILL.encode())
+
+    def test_a_proposal_built_to_stall_the_rule_reader_is_refused_at_once(self):
+        """The box writes proposal.md, and reading many section markers once took 18 seconds for 8,000 of them."""
+        for name, sneaky in {"8,000 section starts and no end": tools.SKILL + skillopt.START * 8000,
+                             "a megabyte of padding": tools.SKILL + tools.LEARNED + " " * 1_000_000}.items():
+            fake = self.use(tools.FakeBox({"lesson.json": tools.lesson(0.1, 1.0), "proposal.md": sneaky.encode()},
+                                          rc=0))
+            fake.rehearsal = {"rc": 0, "files": {"lesson.json": tools.lesson(0.2, 1.0)}}
+            began = time.monotonic()
+            with self.subTest(name), self.assertRaisesRegex(box.BoxError, "its own section"):
+                skillopt.improve(self.folder, tools.TASKS, key="sk", model="claude-sonnet-5-5", limit_usd=2.0,
+                                 cancel=threading.Event(), step=self.steps.append)
+            self.assertLess(time.monotonic() - began, 1.0, name)
 
     def test_the_box_gets_the_rounds_and_time_for_them(self):
         self.improve(tools.lesson(0.5, 0.8))
