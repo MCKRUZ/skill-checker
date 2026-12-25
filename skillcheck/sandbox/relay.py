@@ -24,11 +24,12 @@ HOST = "api.anthropic.com"
 MAX_BODY = 32 * 1024 * 1024
 MAX_REFUSALS = 50
 LAST_CALL_WAIT = 30           # seconds a call still running gets to finish, and be counted, when the run ends
-MAX_LIFE = 2 * 60 * 60        # seconds; longer than any run is allowed
+MAX_LIFE = 3 * 60 * 60        # seconds; longer than any run is allowed, SkillOpt's rounds included
 HIDDEN_INPUT = 2000           # tokens Claude's side may add to a request, such as its own words about tools
 JUDGES_TOOL = "set_waza_grade_pass"
 SHORTEST_ANSWER = 1000        # tokens; with money for less than this, the run ends instead
 PATHS = ("/v1/messages", "/v1/messages?beta=true")
+SPENT_PATH = "/skillcheck/spent"   # what the run has spent and its limit, so the box can keep money for SkillOpt's exam
 FORWARDED = ("anthropic-version", "content-type")
 # The beta switches waza's agent and Claude Code send. Any other is left out, since it could turn on something new.
 BETAS = ("claude-code-", "context-management-", "effort-", "interleaved-thinking-", "per-turn-control-",
@@ -134,9 +135,9 @@ class Ledger:
         if usage is None:
             self.stopped = "a reply's usage couldn't be read, so its cost is unknown"
         else:
-            self.unsettled = 0.0
             spent = cost(model, usage)
-            self.spent += spent
+            self.spent += spent              # before the worst case is let go, so a read never comes out low
+            self.unsettled = 0.0
             if half:
                 self.halves[half] += spent
             if self.spent >= self.limit:
@@ -290,7 +291,20 @@ def make_server(address: tuple[str, int], token: str, key: str, ledger: Ledger, 
             self.wfile.write(text)
 
         def do_GET(self) -> None:
-            self._fail(404, "only Claude's messages address is available in the sealed box")
+            if self.path != SPENT_PATH:
+                return self._fail(404, "only Claude's messages address is available in the sealed box")
+            if not self._allowed():
+                return self._fail(401, "wrong token")
+            text = json.dumps({"spent_usd": round(ledger.spent + ledger.unsettled, 6), "limit_usd": ledger.limit})
+            self.send_response(200)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(text)))
+            self.end_headers()
+            self.wfile.write(text.encode())
+
+        def _allowed(self) -> bool:
+            bearer = (self.headers.get("authorization") or "").removeprefix("Bearer ")
+            return token in (self.headers.get("x-api-key"), bearer)
 
         def do_HEAD(self) -> None:
             self.send_response(404)
@@ -305,8 +319,7 @@ def make_server(address: tuple[str, int], token: str, key: str, ledger: Ledger, 
             raw = self.rfile.read(size)
             if self.path not in PATHS:
                 return self._fail(404, "only Claude's messages address is available in the sealed box")
-            bearer = (self.headers.get("authorization") or "").removeprefix("Bearer ")
-            if token not in (self.headers.get("x-api-key"), bearer):
+            if not self._allowed():
                 return self._fail(401, "wrong token")
             if ledger.stopped:
                 return self._fail(403, f"stopped: {ledger.stopped}")

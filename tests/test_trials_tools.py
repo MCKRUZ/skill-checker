@@ -283,8 +283,12 @@ LEARNED = ("\n<!-- SKILLOPT-SLEEP:LEARNED START -->\n## Learned preferences & pr
            "<!-- SKILLOPT-SLEEP:LEARNED END -->\n")
 
 
+ROUND = {"round": 1, "gate": 1.0, "kept": True, "failed": False}
+NO_GAIN = [{**ROUND, "gate": 0.4, "kept": False}, {**ROUND, "round": 2, "gate": None, "kept": False}]
+
+
 def lesson(old: float, new: float, **extra) -> dict:
-    return {"learn_rc": 0, "errors": [], "reports": 1, "proposed": True,
+    return {"errors": [], "rounds": [ROUND], "gate_original": 0.5, "stop": "perfect", "proposed": True,
             "grades": {"original": {"t03": [old] * 3}, "proposal": {"t03": [new] * 3}}, **extra}
 
 
@@ -313,9 +317,8 @@ class SkillOptTest(ToolTest):
              SkillTask("t02", "Do 2", "Done", ("The answer is done",), True, "gate")]
             + [SkillTask(t, f"Write the {name} report", "Done", ("The answer is done",), True, "exam")
                for t, name in (("t03", "sales"), ("t05", "travel"), ("t06", "budget"))]))
-        data = {"learn_rc": 0, "errors": [], "reports": 1, "proposed": True,
-                "grades": {"original": {t: [g] * 3 for t, g in original.items()},
-                           "proposal": {t: [g] * 3 for t, g in proposal.items()}}}
+        data = lesson(0, 0, grades={"original": {t: [g] * 3 for t, g in original.items()},
+                                    "proposal": {t: [g] * 3 for t, g in proposal.items()}})
         fake = self.use(FakeBox({"lesson.json": data, "proposal.md": (SKILL + LEARNED).encode()}, rc=0))
         fake.rehearsal = {"rc": 0, "files": {"lesson.json": data}}
         return skillopt.improve(self.folder, tasks, key="sk", model="claude-sonnet-5-5", limit_usd=2.0,
@@ -340,13 +343,13 @@ class SkillOptTest(ToolTest):
             self.assertEqual(self.skill_now(), SKILL)
 
     def test_no_proposal_is_an_answer_not_a_failure(self):
-        out = self.improve({**lesson(0, 0), "proposed": False, "grades": {}})
+        out = self.improve(lesson(0, 0, proposed=False, grades={}, rounds=NO_GAIN, stop="patience"))
         self.assertFalse(out.changed)
         self.assertIn("found no", out.summary)
 
     def test_a_run_with_failed_ai_calls_is_thrown_out_even_if_it_would_have_won(self):
-        for bad in (lesson(0.1, 1.0, errors=["API Error: 529"]), lesson(0.1, 1.0, learn_rc=2),
-                    lesson(0.1, 1.0, reports=0), lesson(0.1, 1.0, grades={"original": {"t03": [0.1]}, "proposal": {}}),
+        for bad in (lesson(0.1, 1.0, errors=["API Error: 529"]), lesson(0.1, 1.0, stop="whenever"),
+                    lesson(0.1, 1.0, rounds=[]), lesson(0.1, 1.0, grades={"original": {"t03": [0.1]}, "proposal": {}}),
                     lesson(0.1, float("nan")), lesson(0.1, 7), [], {"proposed": True}):
             with self.subTest(str(bad)[:70]), self.assertRaises(box.BoxError) as caught:
                 self.improve(bad)
