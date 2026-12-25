@@ -21,6 +21,8 @@ import {
   skillColumns,
   sourceLine,
   checkText,
+  switchedText,
+  userOnlySomewhere,
 } from './skill-words';
 import { skill } from './skill.rig';
 
@@ -32,7 +34,7 @@ const project = (name: string, projectName: string, state: 'on' | 'off' = 'on') 
     via: 'project',
     project: `C:\\R\\${projectName}`,
     project_name: projectName,
-    switch: { state, off_in: state === 'off' ? [projectName] : [], on_in: [] },
+    switch: { state, off_in: state === 'off' ? [projectName] : [], on_in: [], user_in: [] },
   });
 const plugin = (name: string, on: boolean, differs: string[] = []) =>
   skill(name, {
@@ -65,11 +67,12 @@ describe('skill words', () => {
   it('should say where a personal skill is on, naming up to two projects', () => {
     expect(onLine(skill('a'), 9)).toBe('On everywhere');
     const some = (off: string[]) =>
-      skill('a', { switch: { state: 'some', off_in: off, on_in: [] } });
+      skill('a', { switch: { state: 'some', off_in: off, on_in: [], user_in: [] } });
     expect(onLine(some(['web']), 9)).toBe('Off in web');
     expect(onLine(some(['web', 'api']), 9)).toBe('Off in web and api');
     expect(onLine(some(['web', 'api', 'docs']), 9)).toBe('Off in 3 of 9 projects');
-    const off = (on: string[]) => skill('a', { switch: { state: 'off', off_in: [], on_in: on } });
+    const off = (on: string[]) =>
+      skill('a', { switch: { state: 'off', off_in: [], on_in: on, user_in: [] } });
     expect(onLine(off([]), 9)).toBe('Off everywhere');
     expect(onLine(off(['web']), 9)).toBe('Off, except in web');
   });
@@ -87,8 +90,8 @@ describe('skill words', () => {
   });
 
   it('should tell off everywhere from off somewhere', () => {
-    const offAll = skill('a', { switch: { state: 'off', off_in: [], on_in: [] } });
-    const some = skill('a', { switch: { state: 'some', off_in: ['web'], on_in: [] } });
+    const offAll = skill('a', { switch: { state: 'off', off_in: [], on_in: [], user_in: [] } });
+    const some = skill('a', { switch: { state: 'some', off_in: ['web'], on_in: [], user_in: [] } });
     expect([isOff(offAll), offSomewhere(offAll)]).toEqual([true, true]);
     expect([isOff(some), offSomewhere(some)]).toEqual([false, true]);
     expect([isOff(skill('a')), offSomewhere(skill('a'))]).toEqual([false, false]);
@@ -156,10 +159,12 @@ describe('skill words', () => {
 
   it('should say whether a skill is on, off somewhere, or off', () => {
     expect(onState(skill('a'))).toBe('on');
-    expect(onState(skill('a', { switch: { state: 'some', off_in: ['web'], on_in: [] } }))).toBe(
-      'some',
-    );
-    expect(onState(skill('a', { switch: { state: 'off', off_in: [], on_in: [] } }))).toBe('off');
+    expect(
+      onState(skill('a', { switch: { state: 'some', off_in: ['web'], on_in: [], user_in: [] } })),
+    ).toBe('some');
+    expect(
+      onState(skill('a', { switch: { state: 'off', off_in: [], on_in: [], user_in: [] } })),
+    ).toBe('off');
     expect(onState(plugin('c', false))).toBe('off');
   });
 
@@ -206,14 +211,14 @@ describe('skill words', () => {
         tokens: 10,
         usage: ran(9),
         verdict: 'PASS',
-        switch: { state: 'off', off_in: [], on_in: [] },
+        switch: { state: 'off', off_in: [], on_in: [], user_in: [] },
       }),
       skill('c', { tokens: 20, board_id: null, usage: null }),
       skill('d', {
         tokens: 20,
         usage: ran(5),
         verdict: 'REVIEW',
-        switch: { state: 'some', off_in: ['web'], on_in: [] },
+        switch: { state: 'some', off_in: ['web'], on_in: [], user_in: [] },
       }),
       project('e', 'api'),
     ];
@@ -333,5 +338,33 @@ describe('what Claude sees', () => {
       .map((listed) => skill(listed, { listed }))
       .sort((a, b) => Number(column.value(a)) - Number(column.value(b)));
     expect(order.map((s) => s.name)).toEqual(['name', 'cut', 'full']);
+  });
+
+  it('should name user-only apart from off, and count nothing for it in every session', () => {
+    const at = (over: object) =>
+      skill('a', { switch: { state: 'user', off_in: [], on_in: [], user_in: [], ...over } });
+    expect(onLine(at({}), 9)).toBe('User-only everywhere');
+    expect(onLine(at({ on_in: ['web'] }), 9)).toBe('User-only, except in web');
+    expect(onLine(at({ state: 'some', off_in: ['web'], user_in: ['api'] }), 9)).toBe(
+      'Off in web, user-only in api',
+    );
+    expect(
+      [at({}), at({ on_in: ['web'] }), at({ state: 'off', user_in: ['web'] })].map(onState),
+    ).toEqual(['user', 'some', 'some']);
+    expect([isOff(at({})), offSomewhere(at({})), userOnlySomewhere(at({}))]).toEqual([
+      false,
+      false,
+      true,
+    ]);
+    expect(loadsEverywhere(at({ on_in: ['web'] }))).toBe(false);
+  });
+
+  it('should count the skills switched off and the user-only ones apart', () => {
+    const at = (state: 'on' | 'off' | 'user') =>
+      skill(state, { switch: { state, off_in: [], on_in: [], user_in: [] } });
+    expect(switchedText([at('on')])).toBe('none is switched off anywhere.');
+    expect(switchedText([at('off'), at('user'), at('user')])).toBe(
+      '1 is switched off somewhere and 2 are user-only somewhere.',
+    );
   });
 });

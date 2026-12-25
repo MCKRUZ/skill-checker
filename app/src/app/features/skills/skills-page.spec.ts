@@ -11,8 +11,11 @@ const MINE = skill('alpha', {
   install: { id: 'inst1', installed_at: '2026-12-15T09:00:00', verdict: 'PASS' },
   verdict: 'PASS',
 });
-const OFF = skill('beta', { switch: { state: 'some', off_in: ['web'], on_in: [] } });
-const NEW = skill('gamma', { board_id: null, switch: { state: 'on', off_in: [], on_in: [] } });
+const OFF = skill('beta', { switch: { state: 'some', off_in: ['web'], on_in: [], user_in: [] } });
+const NEW = skill('gamma', {
+  board_id: null,
+  switch: { state: 'on', off_in: [], on_in: [], user_in: [] },
+});
 const PROJECT = skill('delta', {
   applies: 'project',
   via: 'project',

@@ -1,6 +1,6 @@
-"""The engine's switch requests: where a skill is on (on or off everywhere, the other way round in the projects
-picked), plugins on or off (everywhere or in one project), undo, the Plugins page, and the copies of a skill that
-share its name."""
+"""The engine's switch requests: where a skill is on (on or not everywhere, the other way round in the projects
+picked, and off or user-only where it isn't on), plugins on or off (everywhere or in one project), undo, the Plugins page,
+and the copies of a skill that share its name."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -10,7 +10,7 @@ from .. import claude_code, switches
 from .jobs import Jobs
 from .plugin_switch import PluginSwitch
 from .protocol import ApiError
-from .skill_switch import EVERYWHERE, TURNS, SkillSwitch, is_personal, project_of_row
+from .skill_switch import EVERYWHERE, OFF, RESTS, TURNS, SkillSwitch, is_personal, project_of_row
 from .store import Store
 from .switch_log import SwitchLog
 from .workspace import Workspace
@@ -30,13 +30,15 @@ def _switch(p: dict) -> tuple[str, str]:
     return turn, scope
 
 
-def _choice(p: dict) -> tuple[str, list[str]]:
-    base, except_in = need(p, "base"), p.get("except_in", [])
+def _choice(p: dict) -> tuple[str, list[str], str]:
+    base, except_in, rest = need(p, "base"), p.get("except_in", []), p.get("rest", OFF)
     if base not in TURNS:
         raise ApiError("base must be on or off")
+    if rest not in RESTS:
+        raise ApiError("rest must be off or user")
     if not isinstance(except_in, list) or not all(isinstance(x, str) and x for x in except_in):
         raise ApiError("except_in must be a list of project folders")
-    return base, except_in
+    return base, except_in, rest
 
 
 class SwitchApi:
@@ -54,8 +56,7 @@ class SwitchApi:
     def handlers(self) -> dict[str, Callable[[dict], Any]]:
         return {
             "switch.skill.where": lambda p: self.skills.where(self.workspace.skill(need(p, "skill_id"))),
-            "switch.skill.set.preview": lambda p: self.skills.set_preview(
-                self.workspace.skill(need(p, "skill_id")), *_choice(p), self.rows()),
+            "switch.skill.set.preview": self.skill_set_preview,
             "switch.skill.set.apply": self.skill_set_apply,
             "switch.plugin.preview": lambda p: self.plugins.preview(need(p, "plugin_id"), *_switch(p)),
             "switch.plugin.apply": self.plugin_apply,
@@ -105,13 +106,17 @@ class SwitchApi:
     def changes(self, row: dict) -> list[dict]:
         return self.skills.changes(row)
 
+    def skill_set_preview(self, p: dict) -> dict:
+        base, except_in, rest = _choice(p)
+        return self.skills.set_preview(self.workspace.skill(need(p, "skill_id")), base, except_in, self.rows(), rest)
+
     # ------------------------------------------------------------------ changes, as jobs
     def skill_set_apply(self, p: dict) -> dict:
         row = self.workspace.skill(need(p, "skill_id"))
-        base, except_in = _choice(p)
+        base, except_in, rest = _choice(p)
 
         def work(job):
-            changes = self.skills.set_apply(job, row, base, except_in, self.rows())
+            changes = self.skills.set_apply(job, row, base, except_in, self.rows(), rest)
             for r in self.rows():
                 if r["name"] == row["name"]:
                     job.emit("skill.changed", {"skill_id": r["id"]})

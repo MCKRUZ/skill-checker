@@ -1,4 +1,4 @@
-"""Switch a personal or project skill on or off with Claude Code's own skillOverrides setting.
+"""Switch a personal or project skill on, off or user-only with Claude Code's own skillOverrides setting.
 
 Everywhere is the user's ~/.claude/settings.json; one project is that project's .claude/settings.local.json, which
 stays on this machine. No skill folder moves, and a project's committed .claude/settings.json is never written.
@@ -6,9 +6,13 @@ Claude Code merges the entries skill by skill and the most specific file wins, s
 a skill that is off everywhere, and only that skill (checked live on Claude Code 2.1.329, 22 Dec 2026). The setting
 matches by name, so every copy with that name in the chosen place switches together; the preview lists them.
 
-A switch is either one turn in one place (the profiles use these), or a choice of where the skill is on: on or off
-everywhere, except in the projects picked. A choice can write several files; they are written as one batch, and
-undone as one. Plugin skills are switched with their plugin, and skills synced from Claude.ai in Claude.ai.
+User-only ("user-invocable-only" in the setting) hides a skill from Claude while typing its name still runs it; an
+"off" skill does neither (both checked live on Claude Code 2.1.355, 24 Dec 2026).
+
+A switch is either one turn in one place (the profiles use these), or a choice of where the skill is on: on or not
+everywhere, the other way round in the projects picked, and `rest` says what it is where it isn't on: off or
+user-only. A choice can write several files; they are written as one batch, and undone as one.
+Plugin skills are switched with their plugin, and skills synced from Claude.ai in Claude.ai.
 """
 from __future__ import annotations
 
@@ -22,7 +26,13 @@ from .switch_log import SwitchLog
 
 EVERYWHERE = "everywhere"
 TURNS = ("off", "on")
+ON = "on"
 OFF = "off"
+USER = "user"                       # the state's name here; the setting's own word for it is below
+RESTS = (OFF, USER)
+MIXED = "mixed"                     # off in some places and user-only in others (a project's profile can do it)
+VALUES = {ON: "on", OFF: "off", USER: "user-invocable-only"}
+WORDS = {ON: "on", OFF: "off", USER: "user-only"}
 REOPEN = ("Claude Code sessions that are already open may keep their skill list until you restart them or run "
           "/reload-plugins.")
 UNDO = "No skill folder moves or changes; Undo puts every setting back as it was."
@@ -51,24 +61,25 @@ def same_key(a: Path | str, b: Path | str) -> bool:
     return claude_code.project_key(Path(a)) == claude_code.project_key(Path(b))
 
 
-def is_on(value) -> bool:
-    """Only "off" hides a skill; "on", "name-only" and "user-invocable-only" (or no entry) leave it loaded."""
-    return value != OFF
+def state_of(value) -> str:
+    """The state a setting's value puts a skill in; "on", "name-only" and no entry all let Claude pick it."""
+    return next((s for s in RESTS if value == VALUES[s]), ON)
 
 
-def global_value(now, on: bool):
-    """The user's entry for on or off everywhere; an entry that already leaves it on (such as "name-only") is kept."""
-    if on:
-        return now if now is not None and is_on(now) else None
-    return OFF
+def global_value(now, want: str):
+    """The user's entry for one state everywhere; an entry that already leaves it on (such as "name-only") is kept."""
+    if want == ON:
+        return now if now is not None and state_of(now) == ON else None
+    return VALUES[want]
 
 
-def local_value(wider, on: bool, now):
-    """The project's local entry that makes the skill on there exactly when `on`: none when the wider files already
-    agree, else "on" or "off". An entry already doing the job that says more than on or off is kept."""
-    if now is not None and is_on(now) == on and (now not in ("on", OFF) or is_on(wider) != on):
+def local_value(wider, want: str, now):
+    """The project's local entry that puts the skill in the state `want` there: none when the wider files already
+    agree, else that state's value. An entry already doing the job that says more (such as "name-only") is kept."""
+    agrees = state_of(wider) == want
+    if now is not None and state_of(now) == want and (now not in VALUES.values() or not agrees):
         return now
-    return None if is_on(wider) == on else ("on" if on else OFF)
+    return None if agrees else VALUES[want]
 
 
 class SkillSwitch:
@@ -84,36 +95,46 @@ class SkillSwitch:
 
     # ------------------------------------------------------------------ what the board shows
     def info(self, row: dict, snap: switches.Snapshot) -> dict | None:
-        """Where the skill is switched off, for a personal or project skill; None for the rest."""
+        """Where the skill is on, off or user-only, for a personal or project skill; None for the rest. `state` is
+        how it is everywhere ("some": on, but not in every project); the lists name the projects that differ."""
         if row.get("origin_type") != claude_code.SOURCE:
             return None
         name = row["name"]
         own = project_of_row(row)
         if own is not None:
-            off = snap.effective(own, switches.SKILLS, name) == OFF
-            return {"state": "off" if off else "on", "off_in": [claude_code.project_label(own)] if off else [], "on_in": []}
+            state, label = state_of(snap.effective(own, switches.SKILLS, name)), claude_code.project_label(own)
+            return {"state": state, "off_in": [label] if state == OFF else [], "on_in": [],
+                    "user_in": [label] if state == USER else []}
         if not is_personal(row):
             return None
-        everywhere = snap.value(snap.user, switches.SKILLS, name) == OFF
+        everywhere = state_of(snap.value(snap.user, switches.SKILLS, name))
         labels = claude_code.project_labels(snap.projects)
-        off_in = [labels[p] for p in snap.projects if snap.effective(p, switches.SKILLS, name) == OFF]
-        on_in = [labels[p] for p in snap.projects if snap.effective(p, switches.SKILLS, name) != OFF]
-        if everywhere:
-            return {"state": "off", "off_in": [], "on_in": on_in}
-        return {"state": "some" if off_in else "on", "off_in": off_in, "on_in": []}
+        differ: dict[str, list[str]] = {ON: [], OFF: [], USER: []}
+        for p in snap.projects:
+            state = state_of(snap.effective(p, switches.SKILLS, name))
+            if state != everywhere:
+                differ[state].append(labels[p])
+        some = everywhere == ON and any(differ.values())
+        return {"state": "some" if some else everywhere, "off_in": differ[OFF], "on_in": differ[ON],
+                "user_in": differ[USER]}
 
     def where(self, row: dict) -> dict:
-        """Where the skill is on now, as a base (on or off everywhere) and the projects that differ from it, with
-        the projects to pick from. A project skill has only its own project, so no list."""
+        """Where the skill is on now, as a base (on or off everywhere), the projects that differ from it, and what it
+        is where it isn't on, with the projects to pick from. A project skill has only its own project, so no list."""
         own = self._kind(row)
         snap = self.snapshot()
         name = row["name"]
         if own is not None:
-            on = is_on(snap.effective(own, switches.SKILLS, name))
-            return {"base": "on" if on else OFF, "except_in": [], "projects": []}
-        base_on = is_on(snap.value(snap.user, switches.SKILLS, name))
-        differ = [str(p) for p in snap.projects if is_on(snap.effective(p, switches.SKILLS, name)) != base_on]
-        return {"base": "on" if base_on else OFF, "except_in": differ, "projects": claude_code.project_choices(self.home)}
+            state = state_of(snap.effective(own, switches.SKILLS, name))
+            return {"base": ON if state == ON else OFF, "except_in": [], "rest": USER if state == USER else OFF,
+                    "projects": []}
+        everywhere = state_of(snap.value(snap.user, switches.SKILLS, name))
+        states = {p: state_of(snap.effective(p, switches.SKILLS, name)) for p in snap.projects}
+        differ = [str(p) for p, s in states.items() if (s == ON) != (everywhere == ON)]
+        rests = {everywhere, *states.values()} - {ON}
+        rest = MIXED if len(rests) > 1 else next(iter(rests), OFF)
+        return {"base": ON if everywhere == ON else OFF, "except_in": differ, "rest": rest,
+                "projects": claude_code.project_choices(self.home)}
 
     # ------------------------------------------------------------------ checks
     def _project(self, scope: str, known: list[Path] | None = None) -> Path:
@@ -127,7 +148,7 @@ class SkillSwitch:
         """The project a project skill belongs to (None: a personal skill), or why it can't be switched here."""
         o = _origin(row)
         if row.get("origin_type") != claude_code.SOURCE:
-            raise ApiError("Only skills imported from Claude Code can be switched on or off here.")
+            raise ApiError("Only skills imported from Claude Code can be switched here.")
         if o.get("via") == "plugin":
             raise ApiError(f"This skill comes from the plugin {o.get('plugin')}. Claude Code switches plugin skills "
                            "with their plugin, so switch the plugin on the Plugins page.")
@@ -155,21 +176,21 @@ class SkillSwitch:
             raise ApiError(str(e)) from e
 
     # ------------------------------------------------------------------ planning
-    def _local(self, snap: switches.Snapshot, project: Path, name: str, on: bool, user_after) -> dict | None:
-        """The write that makes the skill on (or off) in `project`, or None when its local file already does."""
+    def _local(self, snap: switches.Snapshot, project: Path, name: str, want: str, user_after) -> dict | None:
+        """The write that puts the skill in the state `want` in `project`, or None when its local file already does."""
         shared, local = switches.project_files(project)
         wider = snap.value(shared, switches.SKILLS, name)
         wider = user_after if wider is None else wider
         now = snap.value(local, switches.SKILLS, name)
-        value = local_value(wider, on, now)
+        value = local_value(wider, want, now)
         if value == now:
             return None
         self._readable(local)
         return {"file": local, "project": project, "value": value, "expect": now}
 
     def plan(self, row: dict, turn: str, scope: str, rows: list[dict]) -> dict:
-        """One turn in one place: on or off everywhere (the user's file), or in one project (its local file)."""
-        if turn not in TURNS:
+        """One turn in one place: on, off or user-only everywhere (the user's file), or in one project (its local file)."""
+        if turn not in VALUES:
             raise ApiError("Unknown switch")
         project = self._check(row, scope)
         snap = self.snapshot()
@@ -178,24 +199,25 @@ class SkillSwitch:
         user_now = snap.value(user, switches.SKILLS, name)
         where = "everywhere" if project is None else f"in {claude_code.project_label(project)}"
         if project is None:
-            value = global_value(user_now, turn == "on")
+            value = global_value(user_now, turn)
             self._readable(user)
             write = None if value == user_now else {"file": user, "project": None, "value": value, "expect": user_now}
         else:
-            write = self._local(snap, project, name, turn == "on", user_now)
+            write = self._local(snap, project, name, turn, user_now)
         if write is None:
-            raise ApiError(f"{name} is already {turn} {where}.")
-        texts = [self._say(name, write), f"This switches {turn} every skill named {name} {where}: "
+            raise ApiError(f"{name} is already {WORDS[turn]} {where}.")
+        texts = [self._say(name, write), f"This makes every skill named {name} {WORDS[turn]} {where}: "
                  + "; ".join(self._place(r) for r in self._copies(name, project, rows)) + "."]
         notes = [REOPEN, UNDO] + self._git_notes([write])
         if project is None:
-            notes += self._kept(snap, name, turn == "on")
+            notes += self._kept(snap, name, turn)
         return {"writes": [write], "texts": texts, "notes": notes}
 
-    def plan_set(self, row: dict, base: str, except_in: list[str], rows: list[dict]) -> dict:
-        """A choice of where the skill is on: `base` everywhere, the other way round in the projects `except_in`."""
-        if base not in TURNS:
-            raise ApiError("base must be on or off")
+    def plan_set(self, row: dict, base: str, except_in: list[str], rows: list[dict], rest: str = OFF) -> dict:
+        """A choice of where the skill is on: `base` everywhere, the other way round in the projects `except_in`,
+        and `rest` (off or user-only) wherever that leaves it not on."""
+        if base not in TURNS or rest not in RESTS:
+            raise ApiError("base must be on or off, and rest off or user")
         own = self._kind(row)
         known = self.projects()
         picked = [self._project(p, known) for p in except_in]
@@ -208,7 +230,7 @@ class SkillSwitch:
         user_now = snap.value(user, switches.SKILLS, name)
         writes: list[dict] = []
         if own is None:
-            user_after = global_value(user_now, base == "on")
+            user_after = global_value(user_now, ON if base == ON else rest)
             self._readable(user)
             if user_after != user_now:
                 writes.append({"file": user, "project": None, "value": user_after, "expect": user_now})
@@ -216,12 +238,12 @@ class SkillSwitch:
         else:
             user_after, places = user_now, [own]
         for p in places:
-            on = (base == "on") != (claude_code.project_key(p) in keys)
-            write = self._local(snap, p, name, on, user_after)
+            on = (base == ON) != (claude_code.project_key(p) in keys)
+            write = self._local(snap, p, name, ON if on else rest, user_after)
             writes += [write] if write else []
         if not writes:
             raise ApiError(f"{name} is already set that way.")
-        texts = [self._choice(name, base, picked, own)] + [self._say(name, w) for w in writes]
+        texts = [self._choice(name, base, picked, own, rest)] + [self._say(name, w) for w in writes]
         texts.append(f"It covers every skill named {name}: "
                      + "; ".join(self._place(r) for r in self._copies(name, own, rows)) + ".")
         return {"writes": writes, "texts": texts, "notes": [REOPEN, UNDO] + self._git_notes(writes)}
@@ -234,17 +256,18 @@ class SkillSwitch:
         return f'Set "{name}": "{write["value"]}" under skillOverrides in {write["file"]}.'
 
     @staticmethod
-    def _choice(name: str, base: str, picked: list[Path], own: Path | None) -> str:
+    def _choice(name: str, base: str, picked: list[Path], own: Path | None, rest: str) -> str:
         if own is not None:
-            on = (base == "on") != bool(picked)
-            return f"{name} will be {'on' if on else 'off'} in {claude_code.project_label(own)}."
+            on = (base == ON) != bool(picked)
+            return f"{name} will be {WORDS[ON if on else rest]} in {claude_code.project_label(own)}."
         labels = claude_code.project_labels(picked)
         listed = ", ".join(sorted(labels.values(), key=str.lower))
         if not picked:
-            return f"{name} will be {base} everywhere."
-        if base == "on":
-            return f"{name} will be on everywhere except {listed}."
-        return f"{name} will be on only in {listed}, and off everywhere else."
+            return f"{name} will be {WORDS[ON if base == ON else rest]} everywhere."
+        if base == ON:
+            but = f", where it will be {WORDS[rest]}" if rest == USER else ""
+            return f"{name} will be on everywhere except {listed}{but}."
+        return f"{name} will be on only in {listed}, and {WORDS[rest]} everywhere else."
 
     @staticmethod
     def _git_notes(writes: list[dict]) -> list[str]:
@@ -256,16 +279,16 @@ class SkillSwitch:
                 "computer alone to ignore it (.git/info/exclude). Nothing committed changes."]
 
     @staticmethod
-    def _kept(snap: switches.Snapshot, name: str, on: bool) -> list[str]:
-        """After a switch everywhere: the projects whose own settings keep it the other way."""
+    def _kept(snap: switches.Snapshot, name: str, want: str) -> list[str]:
+        """After a switch everywhere: the projects whose own settings keep it another way."""
         labels = claude_code.project_labels(snap.projects)
-        kept = [labels[p] for p in snap.projects if any(
-            (v := snap.value(f, switches.SKILLS, name)) is not None and is_on(v) != on
-            for f in switches.project_files(p))]
-        if not kept:
-            return []
-        how = "off" if on else "on"
-        return [f"It stays {how} in {', '.join(kept)}, where the project's own settings switch it {how}."]
+        kept: dict[str, list[str]] = {}
+        for p in snap.projects:
+            if any(snap.value(f, switches.SKILLS, name) is not None for f in switches.project_files(p)):
+                state = state_of(snap.effective(p, switches.SKILLS, name))
+                kept.setdefault(state, []).append(labels[p])
+        return [f"It stays {WORDS[s]} in {', '.join(places)}, where the project's own settings say so."
+                for s, places in kept.items() if s != want]
 
     @staticmethod
     def _copies(name: str, project: Path | None, rows: list[dict]) -> list[dict]:
@@ -296,15 +319,16 @@ class SkillSwitch:
         return self._preview({"skill_id": row["id"], "turn": turn, "scope": scope},
                              lambda: self.plan(row, turn, scope, rows))
 
-    def set_preview(self, row: dict, base: str, except_in: list[str], rows: list[dict]) -> dict:
-        return self._preview({"skill_id": row["id"], "base": base, "except_in": except_in},
-                             lambda: self.plan_set(row, base, except_in, rows))
+    def set_preview(self, row: dict, base: str, except_in: list[str], rows: list[dict], rest: str = OFF) -> dict:
+        return self._preview({"skill_id": row["id"], "base": base, "except_in": except_in, "rest": rest},
+                             lambda: self.plan_set(row, base, except_in, rows, rest))
 
     def apply(self, job, row: dict, turn: str, scope: str, rows: list[dict], batch: str | None = None) -> dict:
         return self._write(job, row["name"], self.plan(row, turn, scope, rows), batch)[0]
 
-    def set_apply(self, job, row: dict, base: str, except_in: list[str], rows: list[dict]) -> list[dict]:
-        return self._write(job, row["name"], self.plan_set(row, base, except_in, rows), None)
+    def set_apply(self, job, row: dict, base: str, except_in: list[str], rows: list[dict],
+                  rest: str = OFF) -> list[dict]:
+        return self._write(job, row["name"], self.plan_set(row, base, except_in, rows, rest), None)
 
     def _write(self, job, name: str, plan: dict, batch: str | None) -> list[dict]:
         for text in plan["texts"]:

@@ -2,7 +2,8 @@
 
 Two keys matter (code.claude.com/docs, settings reference and plugin loading):
 
-  * skillOverrides: {"<skill name>": "off"} hides a personal or project skill from Claude and from the / menu.
+  * skillOverrides: {"<skill name>": "off"} hides a personal or project skill from Claude and from the / menu;
+    "user-invocable-only" hides it from Claude alone, so typing its name still runs it.
     Entries match skill names only, so one entry covers every copy with that name. Plugin skills ignore it.
   * enabledPlugins: {"<plugin id>": true | false} switches a whole plugin.
 

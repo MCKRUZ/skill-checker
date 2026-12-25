@@ -98,6 +98,9 @@
                     @for (s of p.skills_off; track s) {
                       <li>{{ s }} <span class="tag">skill off here</span></li>
                     }
+                    @for (s of p.skills_user; track s) {
+                      <li>{{ s }} <span class="tag">skill user-only here</span></li>
+                    }
                     @for (d of p.plugins_differ; track d.id) {
                       <li>
                         {{ d.id }} <span class="tag">plugin {{ d.on ? 'on' : 'off' }} here</span>
@@ -106,7 +109,7 @@
                   </ul>
                 } @else {
                   <p class="quiet">
-                    Nothing: your skills and plugins are on or off here as everywhere else.
+                    Nothing: your skills and plugins are switched here as everywhere else.
                   </p>
                 }
                 @if (p.plugins_own.length) {

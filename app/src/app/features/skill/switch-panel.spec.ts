@@ -11,6 +11,7 @@ const B = 'C:\\R\\matthewkruczek-ai';
 const WHERE: SkillWhere = {
   base: 'off',
   except_in: [A],
+  rest: 'off',
   projects: [
     { path: A, name: 'executive-eye', parent: '~\\R' },
     { path: B, name: 'matthewkruczek-ai', parent: '~\\R' },
@@ -29,7 +30,7 @@ function skill(over: Partial<SkillDetail> = {}): SkillDetail {
     id: 's1',
     name: 'executive-eye',
     origin: { applies: 'global', via: 'own' },
-    switch: { state: 'off', off_in: [], on_in: ['executive-eye'] },
+    switch: { state: 'off', off_in: [], on_in: ['executive-eye'], user_in: [] },
     switch_changes: [] as SwitchChange[],
     ...over,
   } as SkillDetail;
@@ -88,11 +89,59 @@ describe('SwitchPanel', () => {
     await press("Choose where it's on");
     box('matthewkruczek-ai')!.click();
     await settle();
-    const want = { skill_id: 's1', base: 'off', except_in: [A, B] };
+    const want = { skill_id: 's1', base: 'off', except_in: [A, B], rest: 'off' };
     expect(sent('switch.skill.set.preview').at(-1)).toEqual(want);
     await press('Save');
     expect(sent('switch.skill.set.apply')).toEqual([want]);
     expect(el.querySelector('[role=region]')).toBeNull();
+  });
+
+  it('should save user-only everywhere, saying the name still runs it', async () => {
+    const { el, press, radio, sent, settle } = await setup();
+    await press("Choose where it's on");
+    expect(el.textContent).toContain('typing /executive-eye still runs it');
+    radio('User-only everywhere').click();
+    await settle();
+    expect(el.querySelector('.rest')).toBeNull();
+    await press('Save');
+    expect(sent('switch.skill.set.apply')).toEqual([
+      { skill_id: 's1', base: 'off', except_in: [], rest: 'user' },
+    ]);
+  });
+
+  it('should let the places where it is not on be user-only instead of off', async () => {
+    const { el, press, sent, settle } = await setup();
+    await press("Choose where it's on");
+    const [off, user] = [...el.querySelectorAll<HTMLInputElement>('.rest input')];
+    expect([off.checked, user.checked]).toEqual([true, false]);
+    user.click();
+    await settle();
+    expect(el.textContent).not.toContain('This is how it is now');
+    expect(sent('switch.skill.set.preview')).toEqual([
+      { skill_id: 's1', base: 'off', except_in: [A], rest: 'user' },
+    ]);
+  });
+
+  it('should say when it is off in some places and user-only in others', async () => {
+    const { el, press, sent } = await setup(skill(), { ...WHERE, rest: 'mixed' });
+    await press("Choose where it's on");
+    expect(el.textContent).toContain('off in some places and user-only in others');
+    expect(el.textContent).not.toContain('This is how it is now');
+    expect(sent('switch.skill.set.preview')).toHaveLength(1);
+  });
+
+  it('should open a mix on what the skill is everywhere, so Save alone never turns it off', async () => {
+    const user = skill({ switch: { state: 'user', off_in: ['x'], on_in: [], user_in: [] } });
+    const all = await setup(user, { ...WHERE, except_in: [], rest: 'mixed' });
+    await all.press("Choose where it's on");
+    expect(all.radio('User-only everywhere').checked).toBe(true);
+    TestBed.resetTestingModule();
+    const some = await setup(user, { ...WHERE, rest: 'mixed' });
+    await some.press("Choose where it's on");
+    expect(some.radio('On only in').checked).toBe(true);
+    expect(some.sent('switch.skill.set.preview')).toEqual([
+      { skill_id: 's1', base: 'off', except_in: [A], rest: 'user' },
+    ]);
   });
 
   it('should keep the ticks of each mode apart, since they mean opposite things', async () => {
@@ -105,6 +154,7 @@ describe('SwitchPanel', () => {
       skill_id: 's1',
       base: 'on',
       except_in: [],
+      rest: 'off',
     });
     radio('Off everywhere').click();
     await settle();
@@ -132,15 +182,16 @@ describe('SwitchPanel', () => {
     expect(el.textContent).toContain('some may be hidden by the search');
   });
 
-  it("should offer a project's own skill only on or off there", async () => {
+  it("should offer a project's own skill only on, user-only or off there", async () => {
     const own = skill({
       origin: { applies: 'project', project: 'C:\\R\\proj-a' },
-      switch: { state: 'on', off_in: [], on_in: [] },
+      switch: { state: 'on', off_in: [], on_in: [], user_in: [] },
     });
-    const { el, press, radio } = await setup(own, { base: 'on', except_in: [], projects: [] });
+    const { el, press, radio } = await setup(own, { base: 'on', except_in: [], rest: 'off', projects: [] });
     await press("Choose where it's on");
     expect([...el.querySelectorAll('.modes label')].map((l) => l.textContent?.trim())).toEqual([
       'On in proj-a',
+      'User-only in proj-a',
       'Off in proj-a',
     ]);
     expect(radio('On in proj-a').checked).toBe(true);

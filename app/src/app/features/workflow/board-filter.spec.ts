@@ -122,7 +122,7 @@ describe('board filter', () => {
   });
 
   it('should keep skills by their switch, and names that more than one skill has', () => {
-    const on: SwitchInfo = { state: 'on', off_in: [], on_in: [] };
+    const on: SwitchInfo = { state: 'on', off_in: [], on_in: [], user_in: [] };
     const tidy = skill('tidy', { applies: 'global', via: 'own' }, null, { ...on, state: 'off' });
     const twin = skill('tidy', { applies: 'project', project: 'C:\\R\\a', via: 'project' }, null, {
       ...on,
@@ -130,17 +130,20 @@ describe('board filter', () => {
       off_in: ['a'],
     });
     const some = skill('some', { applies: 'global', via: 'own' }, null, { ...on, state: 'some' });
-    const board = [tidy, twin, some, plug];
+    const user = skill('mine', { applies: 'global', via: 'own' }, null, { ...on, state: 'user' });
+    const board = [tidy, twin, some, user, plug];
     const shared = sharedNames(board);
     const pick = (state: string) =>
       board.filter((s) => matches(s, { ...none, state }, NOW, shared));
-    expect(pick('switchable')).toEqual([tidy, twin, some]);
+    expect(pick('switchable')).toEqual([tidy, twin, some, user]);
     expect(pick('off')).toEqual([tidy, twin]);
+    expect(pick('user')).toEqual([user]);
     expect(pick('some')).toEqual([some]);
     expect(pick('multi')).toEqual([tidy, twin]);
     expect(stateOptions(board).map((o) => [o.value, o.count])).toEqual([
-      ['switchable', 3],
+      ['switchable', 4],
       ['off', 2],
+      ['user', 1],
       ['some', 1],
       ['multi', 2],
     ]);

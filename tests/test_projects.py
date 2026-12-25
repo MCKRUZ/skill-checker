@@ -58,6 +58,13 @@ class ProjectsTest(unittest.TestCase):
         self.assertEqual(listed["proj-b"]["skills_off"], ["own-a"])
         self.assertEqual(listed["proj-a"]["skills_off"], [])
 
+    def test_a_personal_skill_user_only_in_one_project_is_named_there_apart_from_off(self):
+        write_json(self.fake.proj_b / ".claude" / "settings.local.json",
+                   {"skillOverrides": {"own-a": "user-invocable-only"}})
+        listed = self.listed()
+        self.assertEqual((listed["proj-b"]["skills_user"], listed["proj-b"]["skills_off"]), (["own-a"], []))
+        self.assertEqual(listed["proj-a"]["skills_user"], [])
+
     def test_switches_match_the_name_in_the_skill_file_not_the_folder(self):
         folder = self.fake.home / ".claude" / "skills" / "folder-x"
         folder.mkdir(parents=True)

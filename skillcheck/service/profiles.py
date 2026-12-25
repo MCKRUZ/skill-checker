@@ -1,4 +1,5 @@
-"""Profiles: named sets of switches (skills, plugins, tool servers on or off) for one place, everywhere or one project.
+"""Profiles: named sets of switches (skills, plugins, tool servers on or off, and skills user-only) for one place,
+everywhere or one project.
 
 A profile is skillcheck's own record of what you want; the settings files stay the truth for what is on now. Saving
 one from what is on now ("capture") takes every switch that can be made at that place. Applying one changes only the
@@ -14,13 +15,23 @@ from .. import mcp_servers as m
 from .mcp_switch import McpSwitch
 from .plugin_switch import PluginSwitch
 from .protocol import ApiError
-from .skill_switch import EVERYWHERE, SkillSwitch, same_key
+from .skill_switch import EVERYWHERE, OFF, ON, USER, WORDS, SkillSwitch, same_key, state_of
 from .store import Store, new_id, now
 from .switch_log import SwitchLog
 
 KINDS = ("skill", "server", "plugin")      # the order a profile is applied in: the plugin command is slowest
 KIND_WORDS = {"skill": "skill", "server": "MCP server", "plugin": "plugin"}
 MIXED = "mixed"
+BAD_ITEM = "Each switch in a profile is a kind, a name, and on or off; only a skill can be user-only."
+
+
+def _turn(it: dict) -> str:
+    """The state a saved switch asks for."""
+    return ON if it["on"] else USER if it.get("user_only") else OFF
+
+
+def _item(kind: str, name: str, turn: str) -> dict:
+    return {"kind": kind, "name": name, "on": turn == ON, "user_only": turn == USER}
 
 
 class Profiles:
@@ -50,8 +61,8 @@ class Profiles:
         for it in p["items"]:
             live = now_.get((it["kind"], it["name"]))
             state = live["now"] if live else None
-            items.append({**it, "label": live["label"] if live else it["name"], "now": state,
-                          "change": state is not None and state != ("on" if it["on"] else "off")})
+            items.append({**_item(it["kind"], it["name"], _turn(it)), "label": live["label"] if live else it["name"], "now": state,
+                          "change": state is not None and state != _turn(it)})
         return {**self._summary(p), "items": items}
 
     def preview(self, profile_id: str) -> dict:
@@ -61,7 +72,7 @@ class Profiles:
         for it in sorted((i for i in view["items"] if i["change"]), key=lambda i: KINDS.index(i["kind"])):
             got = self._preview(it, view["scope"])
             out.append({"kind": it["kind"], "name": it["name"], "label": it["label"], "on": it["on"],
-                        "allowed": got["allowed"], "reason": got["reason"], "steps": got["steps"]})
+                        "user_only": it["user_only"], "allowed": got["allowed"], "reason": got["reason"], "steps": got["steps"]})
         missing = [i["label"] for i in view["items"] if i["now"] is None]
         return {"profile_id": profile_id, "changes": out, "missing": missing}
 
@@ -72,7 +83,7 @@ class Profiles:
         if not kinds or any(k not in KINDS for k in kinds):
             raise ApiError("Pick skills, plugins or MCP servers.")
         found = [i for i in self._switches(scope) if i["kind"] in kinds]
-        items = [{"kind": i["kind"], "name": i["name"], "on": i["now"] == "on"} for i in found if i["now"] != MIXED]
+        items = [_item(i["kind"], i["name"], i["now"]) for i in found if i["now"] != MIXED]
         row = self.store.insert("profiles", {"id": new_id("pf"), "name": self._name(name), "scope": scope,
                                              "items": items, "created_at": now(), "updated_at": now()})
         mixed = [i["label"] for i in found if i["now"] == MIXED]
@@ -87,7 +98,7 @@ class Profiles:
             changes["name"] = self._name(name, besides=profile_id)
         if items is not None:
             if not isinstance(items, list):
-                raise ApiError("Each switch in a profile is a kind, a name, and on or off.")
+                raise ApiError(BAD_ITEM)
             changes["items"] = _clean(items)
         self.store.update("profiles", p["id"], changes)
         return self.get(profile_id)
@@ -116,7 +127,7 @@ class Profiles:
             raise ApiError("Nothing to change: every switch in this profile is already as it says, or can't be made.")
         batch = new_id("batch")
         for c in todo:
-            job.step(f"Switch the {KIND_WORDS[c['kind']]} {c['label']} {'on' if c['on'] else 'off'}")
+            job.step(f"Make the {KIND_WORDS[c['kind']]} {c['label']} {WORDS[_turn(c)]}")
             try:
                 self._switch(job, c, p["scope"], batch)
             except ApiError as e:
@@ -147,7 +158,7 @@ class Profiles:
             self.log.undo(row["id"])
 
     def _switch(self, job, c: dict, scope: str, batch: str) -> None:
-        turn = "on" if c["on"] else "off"
+        turn = _turn(c)
         if c["kind"] == "skill":
             rows = self.rows()
             row = self._skill_row(rows, c["name"], scope)
@@ -158,7 +169,7 @@ class Profiles:
             self.servers.apply(job, c["name"], turn, scope, batch)
 
     def _preview(self, it: dict, scope: str) -> dict:
-        turn = "on" if it["on"] else "off"
+        turn = _turn(it)
         if it["kind"] == "skill":
             rows = self.rows()
             return self.skills.preview(self._skill_row(rows, it["name"], scope), turn, scope, rows)
@@ -168,8 +179,8 @@ class Profiles:
 
     # ------------------------------------------------------------------ what can be switched, and how it is now
     def _switches(self, scope: str) -> list[dict]:
-        """Every switch that can be made at the place, with how it is now: 'on', 'off' or 'mixed' (a server on in
-        some projects and off in others)."""
+        """Every switch that can be made at the place, with how it is now: 'on', 'off', 'user' (a skill that is
+        user-only) or 'mixed' (a server on in some projects and off in others)."""
         projects = claude_code.projects(self.home)
         project = None if scope == EVERYWHERE else next((p for p in projects if same_key(p, scope)), None)
         if scope != EVERYWHERE and project is None:
@@ -177,8 +188,8 @@ class Profiles:
         snap = switches.Snapshot(self.home, projects)
         out = []
         for row in self._skill_rows(scope):
-            off = snap.effective(project, switches.SKILLS, row["name"]) == "off"
-            out.append({"kind": "skill", "name": row["name"], "label": row["name"], "now": "off" if off else "on"})
+            out.append({"kind": "skill", "name": row["name"], "label": row["name"],
+                        "now": state_of(snap.effective(project, switches.SKILLS, row["name"]))})
         for p in claude_code.plugins(self.home):
             if p.project is None or (project is not None and same_key(p.project, project)):
                 on = snap.effective(project, switches.PLUGINS, p.id, p.on_by_default()) is True
@@ -255,14 +266,18 @@ class Profiles:
 
 
 def _clean(items: list) -> list[dict]:
-    """Items as the page sends them, checked: each a known kind, a name, and on or off, each listed once."""
+    """Items as the page sends them, checked: each a known kind, a name, and on, off or (a skill) user-only, each listed
+    once."""
     out: list[dict] = []
     seen: set[tuple[str, str]] = set()
     for it in items:
         if not (isinstance(it, dict) and it.get("kind") in KINDS and isinstance(it.get("name"), str)
                 and it["name"] and isinstance(it.get("on"), bool)):
-            raise ApiError("Each switch in a profile is a kind, a name, and on or off.")
+            raise ApiError(BAD_ITEM)
+        user_only = it.get("user_only", False)
+        if not isinstance(user_only, bool) or (user_only and (it["on"] or it["kind"] != "skill")):
+            raise ApiError(BAD_ITEM)
         if (it["kind"], it["name"]) not in seen:
             seen.add((it["kind"], it["name"]))
-            out.append({"kind": it["kind"], "name": it["name"], "on": it["on"]})
+            out.append(_item(it["kind"], it["name"], _turn(it)))
     return out

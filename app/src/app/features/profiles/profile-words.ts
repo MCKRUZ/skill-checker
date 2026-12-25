@@ -1,5 +1,6 @@
 import {
   ProfileChange,
+  ProfileItem,
   ProfileItemView,
   ProfileKind,
   ProfileSummary,
@@ -39,17 +40,44 @@ export function placeText(p: Pick<ProfileSummary, 'scope' | 'place'>): string {
   return p.scope === EVERYWHERE ? 'Everywhere' : `In ${p.place}`;
 }
 
+export type Turn = 'on' | 'user' | 'off';
+
+export const TURN_WORDS: Readonly<Record<Turn, string>> = {
+  on: 'On',
+  user: 'User-only',
+  off: 'Off',
+};
+
+/** The state a profile's switch asks for. */
+export function turnOf(i: Pick<ProfileItem, 'on' | 'user_only'>): Turn {
+  return i.on ? 'on' : i.user_only ? 'user' : 'off';
+}
+
+/** The switch one press on: a skill goes on, user-only, off; a plugin or server has only on and off. */
+export function turned(i: ProfileItemView): ProfileItemView {
+  const now = turnOf(i);
+  const next: Turn = now === 'off' ? 'on' : now === 'on' && i.kind === 'skill' ? 'user' : 'off';
+  return {
+    ...i,
+    on: next === 'on',
+    user_only: next === 'user',
+    change: i.now !== null && i.now !== next,
+  };
+}
+
 /** How a switch stands against the profile: matches, differs now, or can't be found. */
 export function itemState(i: ProfileItemView): { tone: string; text: string } {
   if (i.now === null) return { tone: 'warn', text: 'Not found now' };
   if (i.now === 'mixed') return { tone: 'warn', text: 'Now on in some projects only' };
-  if (i.change) return { tone: 'warn', text: `Now ${i.now}` };
+  if (i.change) return { tone: 'warn', text: `Now ${TURN_WORDS[i.now].toLowerCase()}` };
   return { tone: 'quiet', text: '' };
 }
 
 /** What one change does, in words. */
-export function changeText(c: Pick<ProfileChange, 'kind' | 'label' | 'on'>): string {
-  return `Switch the ${KIND_WORDS[c.kind].one} ${c.label} ${c.on ? 'on' : 'off'}`;
+export function changeText(c: Pick<ProfileChange, 'kind' | 'label' | 'on' | 'user_only'>): string {
+  const turn = turnOf(c);
+  const to = turn === 'user' ? 'to user-only' : turn;
+  return `Switch the ${KIND_WORDS[c.kind].one} ${c.label} ${to}`;
 }
 
 export interface KindSection {

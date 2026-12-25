@@ -12,7 +12,7 @@ import { KindWords } from '../parts/part-words';
 import { differsLine, recency } from '../projects/project-words';
 import { problems, reviewCount, tokenText } from '../servers/server-words';
 import { alerts } from '../setup/setup-words';
-import { loadsEverywhere, offSomewhere } from '../skills/skill-words';
+import { loadsEverywhere, offSomewhere, userOnlySomewhere } from '../skills/skill-words';
 
 /** One line on a card; 'look' lines are the ones that ask for attention. */
 export interface CardLine {
@@ -68,6 +68,7 @@ export function skillsCard(inv: SkillInventory): Card {
   const all = inv.skills;
   const missing = all.filter((s) => !s.board_id).length;
   const off = all.filter(offSomewhere).length;
+  const user = all.filter(userOnlySomewhere).length;
   const tokens = all.filter(loadsEverywhere).reduce((n, s) => n + s.tokens, 0);
   return {
     count: all.length,
@@ -75,6 +76,7 @@ export function skillsCard(inv: SkillInventory): Card {
     lines: [
       ...some(missing, `${plural(missing, 'isn’t', 'aren’t')} on the Workflow board yet`, true),
       ...some(off, `${plural(off, 'is', 'are')} switched off somewhere`),
+      ...some(user, `${plural(user, 'is', 'are')} user-only somewhere`),
       ...listingLines(inv),
       line(`Names and descriptions add up to ${tokenText(tokens)}`),
     ],

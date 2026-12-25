@@ -34,10 +34,10 @@ import {
   isOff,
   loadsEverywhere,
   matchesSearch,
-  offSomewhere,
   onLine,
   runsText,
   skillColumns,
+  switchedText,
 } from './skill-words';
 
 /** Every skill Claude Code loads on this computer now: where it comes from, where it's on, its check and runs. */
@@ -108,7 +108,7 @@ export class SkillsPage {
     const all = this.list()?.skills ?? [];
     return {
       all: all.length,
-      off: all.filter(offSomewhere).length,
+      switched: switchedText(all),
       everywhere: tokenText(all.filter(loadsEverywhere).reduce((n, s) => n + s.tokens, 0)),
       missing: all.filter((s) => !s.board_id).length,
     };

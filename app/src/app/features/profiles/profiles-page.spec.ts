@@ -24,6 +24,7 @@ const PREVIEW: ProfilePreview = {
       name: 'docs',
       label: 'docs',
       on: false,
+      user_only: false,
       allowed: true,
       reason: '',
       steps: ['x'],
@@ -33,6 +34,7 @@ const PREVIEW: ProfilePreview = {
       name: 'p1@m',
       label: 'p1@m',
       on: false,
+      user_only: false,
       allowed: false,
       reason: 'It belongs to another project.',
       steps: [],
@@ -156,7 +158,10 @@ describe('ProfilesPage', () => {
     const { el, settle, button, engine } = await setup();
     el().querySelector<HTMLButtonElement>('[aria-label="tdd: on in this profile"]')!.click();
     await settle();
-    expect(el().querySelector('[aria-label="tdd: off in this profile"]')).not.toBeNull();
+    expect(el().querySelector('[aria-label="tdd: user-only in this profile"]')).not.toBeNull();
+    el().querySelector<HTMLButtonElement>('[aria-label="docs: off in this profile"]')!.click();
+    await settle();
+    expect(el().querySelector('[aria-label="docs: on in this profile"]')).not.toBeNull();
     expect(button('Apply…')!.disabled, 'apply waits for the changes to be saved').toBe(true);
     el().querySelector<HTMLButtonElement>('[aria-label="Drop p1@m from this profile"]')!.click();
     await settle();
@@ -165,8 +170,8 @@ describe('ProfilesPage', () => {
     expect(engine.calls.find((c) => c.method === 'profiles.update')!.params).toEqual({
       profile_id: 'pf_1',
       items: [
-        { kind: 'skill', name: 'tdd', on: false },
-        { kind: 'skill', name: 'docs', on: false },
+        { kind: 'skill', name: 'tdd', on: false, user_only: true },
+        { kind: 'skill', name: 'docs', on: true, user_only: false },
       ],
     });
   });
@@ -281,7 +286,7 @@ describe('ProfilesPage', () => {
     expect(rows()[0]).toBe('Zen day');
     expect(heading()).toBe('Writing day');
     expect(detail()).toContain('Unsaved changes');
-    expect(el().querySelector('[aria-label="tdd: off in this profile"]')).not.toBeNull();
+    expect(el().querySelector('[aria-label="tdd: user-only in this profile"]')).not.toBeNull();
   });
 
   it('should keep a new name being typed when a sort shows another profile first', async () => {

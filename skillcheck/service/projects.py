@@ -12,6 +12,7 @@ from pathlib import Path
 
 from .. import claude_code, mcp_servers, switches
 from .skill_inventory import skill_name
+from .skill_switch import USER, state_of
 
 MEMORY_FILES = ("CLAUDE.md", "CLAUDE.local.md", ".claude/CLAUDE.md")
 SETTINGS_FILES = (".claude/settings.json", ".claude/settings.local.json", ".mcp.json")
@@ -61,12 +62,16 @@ class Projects:
             off_here = [n for n in personal
                         if snap.value(snap.user, switches.SKILLS, n) != "off"
                         and snap.effective(p, switches.SKILLS, n) == "off"]
+            user_here = [n for n in personal
+                         if state_of(snap.value(snap.user, switches.SKILLS, n)) != USER
+                         and state_of(snap.effective(p, switches.SKILLS, n)) == USER]
             differ = [{"id": pl.id, "on": not on} for pl, on, differs in plugins if label in differs]
             only_here = [pl.id for pl, _, _ in plugins if pl.project is not None and pl.project == p]
             starting = sorted({s.name for s in servers.servers if servers.state(s, p) == mcp_servers.ON})
             out.append({
                 "path": str(p), "name": label, "last_used": last_used(self.home, p),
-                "skills": own, "skills_off": off_here, "plugins_differ": differ, "plugins_own": only_here,
+                "skills": own, "skills_off": off_here, "skills_user": user_here,
+                "plugins_differ": differ, "plugins_own": only_here,
                 "servers_on": starting,
                 "memory": _present(p, MEMORY_FILES), "settings": _present(p, SETTINGS_FILES),
             })

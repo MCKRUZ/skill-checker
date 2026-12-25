@@ -242,6 +242,7 @@
                   <ul>
                     @for (i of shownItems(sec.kind, sec.items); track i.kind + i.name) {
                       @let st = itemState(i);
+                      @let turn = turnOf(i);
                       <li>
                         <span class="label">
                           {{ i.label }}
@@ -252,14 +253,13 @@
                         <button
                           type="button"
                           class="turn"
-                          [class.on]="i.on"
-                          [attr.aria-pressed]="i.on"
+                          [attr.data-turn]="turn"
                           [attr.aria-label]="
-                            i.label + ': ' + (i.on ? 'on' : 'off') + ' in this profile'
+                            i.label + ': ' + TURN_WORDS[turn].toLowerCase() + ' in this profile'
                           "
                           (click)="flip(i)"
                         >
-                          {{ i.on ? 'On' : 'Off' }}
+                          {{ TURN_WORDS[turn] }}
                         </button>
                         <button
                           type="button"

@@ -6,11 +6,7 @@
         @let t = totals();
         <p>
           Claude Code loads {{ t.all }} {{ t.all === 1 ? 'skill' : 'skills' }} on this computer;
-          @if (t.off) {
-            {{ t.off }} {{ t.off === 1 ? 'is' : 'are' }} switched off somewhere.
-          } @else {
-            none is switched off anywhere.
-          }
+          {{ t.switched }}
           The names and descriptions of those that load in every project add up to
           {{ t.everywhere }}.
         </p>

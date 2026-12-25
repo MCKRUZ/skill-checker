@@ -1,12 +1,32 @@
 import { ProjectChoice, SkillWhere } from '../../core/models';
 
-/** The four ways a personal skill can be on; a project's own skill uses only 'everywhere' (on) and 'nowhere' (off). */
-export type WhereMode = 'everywhere' | 'except' | 'only' | 'nowhere';
+/** The ways a personal skill can be on; a project's own skill uses only 'everywhere' (on), 'user' and 'nowhere' (off). */
+export type WhereMode = 'everywhere' | 'except' | 'only' | 'user' | 'nowhere';
+
+/** What a skill is wherever it isn't on. */
+export type Rest = 'off' | 'user';
+
+export interface WhereChoice {
+  readonly base: 'on' | 'off';
+  readonly except_in: readonly string[];
+  readonly rest: Rest;
+}
+
+export const RESTS: readonly { readonly rest: Rest; readonly label: string }[] = [
+  { rest: 'off', label: 'Off' },
+  { rest: 'user', label: 'User-only' },
+];
+
+/** What user-only means, for the skill named. */
+export function userOnlyHint(name: string): string {
+  return `User-only: Claude won't see it or pick it, but typing /${name} still runs it. Off: it doesn't run at all.`;
+}
 
 export const MODES: readonly { readonly mode: WhereMode; readonly label: string }[] = [
   { mode: 'everywhere', label: 'On everywhere' },
   { mode: 'except', label: 'On everywhere, except in the projects I tick' },
   { mode: 'only', label: 'On only in the projects I tick' },
+  { mode: 'user', label: 'User-only everywhere' },
   { mode: 'nowhere', label: 'Off everywhere' },
 ];
 
@@ -18,26 +38,27 @@ export function picks(mode: WhereMode): boolean {
 /** The mode that reads back where the skill is on now. */
 export function modeOf(where: SkillWhere): WhereMode {
   if (where.base === 'on') return where.except_in.length ? 'except' : 'everywhere';
-  return where.except_in.length ? 'only' : 'nowhere';
+  if (where.except_in.length) return 'only';
+  return where.rest === 'user' ? 'user' : 'nowhere';
 }
 
-/** What the engine is asked for: on or off everywhere, the other way round in the projects ticked. */
-export function choiceOf(
-  mode: WhereMode,
-  ticked: ReadonlySet<string>,
-): { base: 'on' | 'off'; except_in: string[] } {
+/**
+ * What the engine is asked for: on or off everywhere, the other way round in the projects ticked, and what it is
+ * wherever that leaves it not on. Only the picking modes take that from `rest`; the others say it themselves.
+ */
+export function choiceOf(mode: WhereMode, ticked: ReadonlySet<string>, rest: Rest): WhereChoice {
   const base = mode === 'everywhere' || mode === 'except' ? 'on' : 'off';
-  return { base, except_in: picks(mode) ? [...ticked] : [] };
+  if (picks(mode)) return { base, except_in: [...ticked], rest };
+  return { base, except_in: [], rest: mode === 'user' ? 'user' : 'off' };
 }
 
 /** Whether the choice is where the skill is on already (ticking nothing in a picking mode counts as no exceptions). */
-export function sameChoice(
-  where: SkillWhere,
-  choice: { base: 'on' | 'off'; except_in: readonly string[] },
-): boolean {
+export function sameChoice(where: SkillWhere, choice: WhereChoice): boolean {
   const now = new Set(where.except_in);
+  const onEverywhere = choice.base === 'on' && !choice.except_in.length;
   return (
     where.base === choice.base &&
+    (onEverywhere || where.rest === choice.rest) &&
     now.size === choice.except_in.length &&
     choice.except_in.every((p) => now.has(p))
   );

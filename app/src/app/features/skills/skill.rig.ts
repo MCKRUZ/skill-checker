@@ -17,7 +17,7 @@ export function skill(name: string, over: Partial<InventorySkill> = {}): Invento
     linked_from: '',
     project: '',
     project_name: '',
-    switch: { state: 'on', off_in: [], on_in: [] },
+    switch: { state: 'on', off_in: [], on_in: [], user_in: [] },
     plugin_on: null,
     plugin_differs: [],
     board_id: `id-${name}`,

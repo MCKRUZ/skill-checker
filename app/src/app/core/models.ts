@@ -85,14 +85,17 @@ export interface SkillSummary {
 
 /**
  * Claude Code's skillOverrides switch for one skill. It goes by name, so it covers every copy with that name.
- * A global skill is 'some' when it is off in some projects only.
+ * 'user' is user-only: Claude no longer sees the skill, but typing its name still runs it. A global skill is
+ * 'some' when it is on, except in some projects.
  */
 export interface SwitchInfo {
-  readonly state: 'on' | 'off' | 'some';
-  /** Projects where it is off (for a global skill on everywhere else, or a project skill's own project). */
+  readonly state: 'on' | 'off' | 'user' | 'some';
+  /** Projects where it is off while it isn't off everywhere, or a project skill's own project. */
   readonly off_in: readonly string[];
-  /** Projects where a global skill that is off everywhere is still switched on. */
+  /** Projects where a global skill that is off or user-only everywhere is still switched on. */
   readonly on_in: readonly string[];
+  /** Projects where it is user-only while it isn't user-only everywhere, or a project skill's own project. */
+  readonly user_in: readonly string[];
 }
 
 /** One change to a switch: skillcheck's own (undoable), or one seen in the settings files ('seen'). */
@@ -166,6 +169,8 @@ export interface ProjectChoice {
 export interface SkillWhere {
   readonly base: 'on' | 'off';
   readonly except_in: readonly string[];
+  /** What it is wherever it isn't on; 'mixed' when it is off in some places and user-only in others. */
+  readonly rest: 'off' | 'user' | 'mixed';
   /** The projects to pick from, sorted by name; none for a project's own skill. */
   readonly projects: readonly ProjectChoice[];
 }

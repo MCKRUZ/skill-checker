@@ -34,7 +34,10 @@ import {
   countsText,
   differsText,
   inNameOrder,
+  TURN_WORDS,
   itemState,
+  turnOf,
+  turned,
   nameProblem,
   placeText,
   profileColumns,
@@ -89,6 +92,8 @@ export class ProfilesPage {
   protected readonly countsText = countsText;
   protected readonly placeText = placeText;
   protected readonly itemState = itemState;
+  protected readonly turnOf = turnOf;
+  protected readonly TURN_WORDS = TURN_WORDS;
   protected readonly changeText = changeText;
   protected readonly count = count;
   protected readonly idOf = (p: ProfileSummary) => p.id;
@@ -244,17 +249,7 @@ export class ProfilesPage {
   protected flip(item: ProfileItemView): void {
     this.pin();
     this.review.set(null);
-    this.draft.set(
-      this.items().map((i) =>
-        i === item
-          ? {
-              ...i,
-              on: !i.on,
-              change: i.now !== null && i.now !== (!i.on ? 'on' : 'off'),
-            }
-          : i,
-      ),
-    );
+    this.draft.set(this.items().map((i) => (i === item ? turned(i) : i)));
   }
 
   protected drop(item: ProfileItemView): void {
@@ -274,7 +269,7 @@ export class ProfilesPage {
     if (!v || !d || this.busy()) return;
     await this.update({
       profile_id: v.id,
-      items: d.map((i) => ({ kind: i.kind, name: i.name, on: i.on })),
+      items: d.map((i) => ({ kind: i.kind, name: i.name, on: i.on, user_only: i.user_only })),
     });
   }
 

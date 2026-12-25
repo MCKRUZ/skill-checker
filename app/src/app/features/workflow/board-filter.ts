@@ -3,7 +3,7 @@ import { FROM_KIND_LABEL, FromKind, originTags } from '../../shared/origin-tags'
 
 /**
  * What the board shows: free text, where a skill applies, where it came from, how recently it ran, and its
- * on/off switch or copies ('' = any).
+ * switch (on, off or user-only) or copies ('' = any).
  */
 export interface BoardFilter {
   readonly text: string;
@@ -15,9 +15,10 @@ export interface BoardFilter {
 
 /** Switch choices. Only global and project skills have a switch; plugin skills switch with their plugin. */
 export const STATE_LABEL: Record<string, string> = {
-  switchable: 'Can be switched on or off',
+  switchable: 'Can be switched',
   off: 'Switched off',
-  some: 'Off in some projects',
+  user: 'User-only',
+  some: 'Off or user-only in some projects',
   multi: 'In more than one place',
 };
 
@@ -35,6 +36,8 @@ function stateIs(s: SkillSummary, state: string, shared: ReadonlySet<string>): b
       return !!s.switch;
     case 'off':
       return s.switch?.state === 'off';
+    case 'user':
+      return s.switch?.state === 'user';
     case 'some':
       return s.switch?.state === 'some';
     case 'multi':

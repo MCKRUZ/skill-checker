@@ -29,7 +29,7 @@ import { listedText, onLine, placeOf, sourceLine } from './skill-words';
 })
 export class InventoryDetail {
   readonly skill = input.required<InventorySkill>();
-  /** Its board copy in full, for the on/off switch; null while it loads or when it has none. */
+  /** Its board copy in full, for its switch; null while it loads or when it has none. */
   readonly board = input<SkillDetail | null>(null);
   readonly projects = input(0);
   readonly usageSummary = input<UsageSummary | null>(null);

@@ -3,6 +3,8 @@ import { ProfileItemView, ProfileSummary } from '../../core/profile-models';
 import {
   PROFILE_SORT,
   changeText,
+  turnOf,
+  turned,
   countsText,
   differsText,
   inNameOrder,
@@ -29,7 +31,16 @@ export function profileSummary(over: Partial<ProfileSummary> = {}): ProfileSumma
 }
 
 export function item(over: Partial<ProfileItemView> = {}): ProfileItemView {
-  return { kind: 'skill', name: 'tdd', label: 'tdd', on: true, now: 'on', change: false, ...over };
+  return {
+    kind: 'skill',
+    name: 'tdd',
+    label: 'tdd',
+    on: true,
+    user_only: false,
+    now: 'on',
+    change: false,
+    ...over,
+  };
 }
 
 describe('profile words', () => {
@@ -78,7 +89,7 @@ describe('profile words', () => {
   });
 
   it('should word a change and count the differences', () => {
-    expect(changeText({ kind: 'server', label: 'gh', on: false })).toBe(
+    expect(changeText({ kind: 'server', label: 'gh', on: false, user_only: false })).toBe(
       'Switch the MCP server gh off',
     );
     expect(differsText([item(), item({ change: true }), item({ change: true })])).toBe(
@@ -124,5 +135,19 @@ describe('profile words', () => {
     expect(nameProblem('  Quiet   day ')).toBe('');
     expect(nameProblem('   ')).toContain('up to 80');
     expect(nameProblem('x'.repeat(81))).toContain('up to 80');
+  });
+
+  it('should turn a skill through on, user-only and off, and anything else through on and off', () => {
+    const on = item({ now: 'user' });
+    const user = turned(on);
+    const off = turned(user);
+    expect([on, user, off, turned(off)].map(turnOf)).toEqual(['on', 'user', 'off', 'on']);
+    expect([user.change, off.change]).toEqual([false, true]);
+    const plugin = turned(item({ kind: 'plugin' }));
+    expect([turnOf(plugin), turnOf(turned(plugin))]).toEqual(['off', 'on']);
+    expect(itemState(item({ now: 'user', change: true })).text).toBe('Now user-only');
+    expect(changeText({ kind: 'skill', label: 'tdd', on: false, user_only: true })).toBe(
+      'Switch the skill tdd to user-only',
+    );
   });
 });

@@ -90,6 +90,10 @@ sc-data-grid {
   --dot: var(--warning);
 }
 
+.on[data-on='user'] {
+  --dot: var(--accent);
+}
+
 .on[data-on='off'],
 .last[data-age='never'] {
   --dot: transparent;

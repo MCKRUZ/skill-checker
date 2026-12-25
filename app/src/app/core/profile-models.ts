@@ -2,19 +2,21 @@
 
 export type ProfileKind = 'skill' | 'plugin' | 'server';
 
-/** One switch a profile holds: which one, and whether the profile wants it on. */
+/** One switch a profile holds: which one, and whether the profile wants it on, off or (a skill) user-only. */
 export interface ProfileItem {
   readonly kind: ProfileKind;
   /** The skill's name, the plugin's id, or the server's key. */
   readonly name: string;
   readonly on: boolean;
+  /** Only for a skill that isn't on: hidden from Claude, but typing its name still runs it. */
+  readonly user_only: boolean;
 }
 
 /** A switch as the detail shows it: how it is now, and whether applying would change it. */
 export interface ProfileItemView extends ProfileItem {
   readonly label: string;
-  /** 'on', 'off', 'mixed' (a server on in some projects only), or null when it can't be found now. */
-  readonly now: 'on' | 'off' | 'mixed' | null;
+  /** 'on', 'off', 'user' (user-only), 'mixed' (a server on in some projects only), or null when it can't be found now. */
+  readonly now: 'on' | 'off' | 'user' | 'mixed' | null;
   readonly change: boolean;
 }
 
@@ -54,6 +56,7 @@ export interface ProfileChange {
   readonly name: string;
   readonly label: string;
   readonly on: boolean;
+  readonly user_only: boolean;
   readonly allowed: boolean;
   readonly reason: string;
   readonly steps: readonly string[];

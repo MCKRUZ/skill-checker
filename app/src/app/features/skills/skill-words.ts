@@ -37,7 +37,7 @@ export const PLACE_HEADINGS: readonly { place: Place; title: string; text: strin
   {
     place: 'yours',
     title: 'Personal skills',
-    text: 'In your skills folder, whoever made them. Claude Code loads them in every project unless you switch one off.',
+    text: 'In your skills folder, whoever made them. Claude Code loads them in every project unless you switch one off or to user-only.',
   },
   {
     place: 'project',
@@ -94,23 +94,46 @@ export function onLine(s: InventorySkill, projects: number): string {
   }
   const w = s.switch;
   if (!w) return 'On';
-  if (s.applies === 'project') return `${w.state === 'off' ? 'Off' : 'On'} in ${s.project_name}`;
-  if (w.state === 'off')
-    return w.on_in.length ? `Off, except in ${names(w.on_in, projects)}` : 'Off everywhere';
-  if (w.state === 'some') return `Off in ${names(w.off_in, projects)}`;
-  return 'On everywhere';
+  const word = { on: 'On', some: 'On', user: 'User-only', off: 'Off' }[w.state];
+  if (s.applies === 'project') return `${word} in ${s.project_name}`;
+  const differ = [
+    w.off_in.length ? `off in ${names(w.off_in, projects)}` : '',
+    w.user_in.length ? `user-only in ${names(w.user_in, projects)}` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+  if (w.state === 'some') return differ.charAt(0).toUpperCase() + differ.slice(1);
+  const most = w.on_in.length
+    ? `${word}, except in ${names(w.on_in, projects)}`
+    : `${word} everywhere`;
+  return differ ? `${most}, ${differ}` : most;
 }
 
 /** Off everywhere it would load: shown greyed. */
 export function isOff(s: InventorySkill): boolean {
   if (s.plugin_on !== null) return !s.plugin_on && !s.plugin_differs.length;
-  return s.switch?.state === 'off' && !s.switch.on_in.length;
+  return s.switch?.state === 'off' && !s.switch.on_in.length && !s.switch.user_in.length;
+}
+
+/** User-only at least somewhere: Claude doesn't see it there, but typing its name runs it. */
+export function userOnlySomewhere(s: InventorySkill): boolean {
+  return s.switch?.state === 'user' || !!s.switch?.user_in.length;
 }
 
 /** Switched off at least somewhere. */
 export function offSomewhere(s: InventorySkill): boolean {
   if (s.plugin_on !== null) return !s.plugin_on || s.plugin_differs.length > 0;
-  return s.switch?.state === 'off' || s.switch?.state === 'some';
+  return s.switch?.state === 'off' || !!s.switch?.off_in.length;
+}
+
+/** How many skills are switched off and how many are user-only, as the rest of a sentence about all of them. */
+export function switchedText(skills: readonly InventorySkill[]): string {
+  const part = (n: number, what: string) => (n ? [`${n} ${n === 1 ? 'is' : 'are'} ${what}`] : []);
+  const parts = [
+    ...part(skills.filter(offSomewhere).length, 'switched off somewhere'),
+    ...part(skills.filter(userOnlySomewhere).length, 'user-only somewhere'),
+  ];
+  return `${parts.join(' and ') || 'none is switched off anywhere'}.`;
 }
 
 /** Runs Claude Code's logs show in the last 30 days, on the board or not. */
@@ -120,7 +143,8 @@ export function runsText(s: InventorySkill): string {
 
 /** Loads in every session wherever you work: your skills, plugins' and Claude.ai's, while on. */
 export function loadsEverywhere(s: InventorySkill): boolean {
-  return placeOf(s) !== 'project' && !isOff(s);
+  const elsewhere = s.switch?.state === 'off' || s.switch?.state === 'user';
+  return placeOf(s) !== 'project' && !isOff(s) && !elsewhere;
 }
 
 /** A search over what a person would type: the name, what it does, its project and its plugin. */
@@ -203,10 +227,15 @@ export function lastAge(s: InventorySkill, now = Date.now()): 'week' | 'month' |
   return days <= 7 ? 'week' : days <= 30 ? 'month' : 'older';
 }
 
-/** Whether it loads: on, off in some places, or off everywhere it would load. */
-export function onState(s: InventorySkill): 'on' | 'some' | 'off' {
-  return isOff(s) ? 'off' : offSomewhere(s) ? 'some' : 'on';
+/** Whether it loads: on, not on in some places, user-only, or off everywhere it would load. */
+export function onState(s: InventorySkill): 'on' | 'some' | 'user' | 'off' {
+  if (isOff(s)) return 'off';
+  const w = s.switch;
+  if (w?.state === 'user' && !w.on_in.length && !w.off_in.length) return 'user';
+  return offSomewhere(s) || userOnlySomewhere(s) ? 'some' : 'on';
 }
+
+const ON_RANK = { on: 0, some: 1, user: 2, off: 3 } as const;
 
 /**
  * The Skills table's columns. Each sorts either way; the first click goes names A to Z, most switched on
@@ -227,7 +256,7 @@ export function skillColumns(projects: number, now = Date.now()): GridColumn<Inv
     {
       id: 'on',
       header: 'On',
-      value: (s) => (isOff(s) ? 2 : offSomewhere(s) ? 1 : 0),
+      value: (s) => ON_RANK[onState(s)],
       text: (s) => onLine(s, projects),
       size: 140,
     },

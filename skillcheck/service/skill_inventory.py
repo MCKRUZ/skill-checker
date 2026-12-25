@@ -13,6 +13,7 @@ from ..session_logs import project_of
 from ..skill_listing import CUT, FULL, NAME_ONLY, Listing, Listings
 from ..targets import parse_frontmatter
 from .store import Store
+from .skill_switch import USER
 from .switch_api import SwitchApi
 from .usage import NOT_IMPORTED, Usage
 
@@ -83,15 +84,19 @@ class SkillInventory:
             plugin = plugin_states.get(o.get("plugin", "")) if o.get("via") == "plugin" else None
             check = self.latest_check(row["id"]) if row else None
             install = installs.get(_key(f.path))
+            switch = self.switches.info({"origin_type": claude_code.SOURCE, "name": name, "origin": o}, snap)
+            # A user-only skill is as good as one hidden by its own file: Claude reads nothing of it.
+            user_only = bool(switch) and switch["state"] == USER and not switch["on_in"]
             skills.append({
                 "ref": f.ref, "name": name, "description": description[:DESCRIPTION_CAP],
-                "tokens": skill_listing.tokens(name, fm), "hidden": skill_listing.hidden(fm), "path": str(f.path),
+                "tokens": 0 if user_only else skill_listing.tokens(name, fm),
+                "hidden": user_only or skill_listing.hidden(fm), "path": str(f.path),
                 "listed": self._listed(listing, name, f.path, o),
                 "applies": o.get("applies", ""), "via": o.get("via", ""), "plugin": o.get("plugin", ""),
                 "repo": o.get("repo", ""), "linked_from": o.get("linked_from", ""),
                 "project": str(project or ""),
                 "project_name": (labels.get(project) or claude_code.project_label(project)) if project else "",
-                "switch": self.switches.info({"origin_type": claude_code.SOURCE, "name": name, "origin": o}, snap),
+                "switch": switch,
                 "plugin_on": plugin[0] if plugin else None, "plugin_differs": plugin[1] if plugin else [],
                 "board_id": row["id"] if row else None,
                 "verdict": (check or {}).get("verdict") or None, "checked_at": (check or {}).get("finished_at"),

@@ -120,7 +120,7 @@ describe('skillsCard', () => {
       skills: [
         skill('a', { tokens: 1200 }),
         skill('b', { board_id: null, tokens: 300 }),
-        skill('c', { switch: { state: 'off', off_in: [], on_in: [] }, tokens: 5000 }),
+        skill('c', { switch: { state: 'off', off_in: [], on_in: [], user_in: [] }, tokens: 5000 }),
         skill('p', { applies: 'project', project: 'C:\\p', tokens: 9000 }),
       ],
       folder: '',

@@ -20,6 +20,7 @@ export function project(name: string, over: Partial<ProjectInfo> = {}): ProjectI
     last_used: '2026-12-16T09:00:00+00:00',
     skills: [],
     skills_off: [],
+    skills_user: [],
     plugins_differ: [],
     plugins_own: [],
     servers_on: [],

@@ -59,7 +59,7 @@
       <select
         [value]="state()"
         (change)="state.set($any($event.target).value)"
-        aria-label="Switched on or off, or in more than one place"
+        aria-label="Switched on, off or user-only, or in more than one place"
       >
         <option value="">Any switch</option>
         @for (o of stateChoices(); track o.value) {

@@ -40,7 +40,7 @@ export interface InventorySkill {
   readonly description: string;
   /** An estimate of what its name and description take in every session where it loads. */
   readonly tokens: number;
-  /** Only the user can start it (disable-model-invocation), so Claude never sees it. */
+  /** Only the user can start it (its own disable-model-invocation, or switched to user-only), so Claude never sees it. */
   readonly hidden: boolean;
   /** How much of it the newest chat's list showed Claude; '' when it wasn't in that list. */
   readonly listed: Listed;
@@ -55,7 +55,7 @@ export interface InventorySkill {
   /** The project it belongs to, and that project's display name; '' for the rest. */
   readonly project: string;
   readonly project_name: string;
-  /** Claude Code's own on/off switch for a personal or project skill; null for plugin and Claude.ai skills. */
+  /** Claude Code's own switch (on, off or user-only) for a personal or project skill; null for plugin and Claude.ai skills. */
   readonly switch: SwitchInfo | null;
   /** For a plugin's skill: whether its plugin is on, and the projects where the plugin is switched the other way. */
   readonly plugin_on: boolean | null;

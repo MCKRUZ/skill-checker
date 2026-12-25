@@ -134,9 +134,9 @@
   font-size: 12.5px;
 }
 
-/* Off and On read as words, not only as colour. */
+/* On, User-only and Off read as words, not only as colour. */
 .turn {
-  min-width: 52px;
+  min-width: 84px;
   padding: 3px 10px;
   border: 1px solid var(--ring);
   border-radius: 999px;
@@ -148,10 +148,16 @@
   cursor: pointer;
 }
 
-.turn.on {
+.turn[data-turn='on'] {
   border-color: var(--good);
   background: color-mix(in srgb, var(--good) 14%, var(--surface));
   color: var(--good-ink);
+}
+
+.turn[data-turn='user'] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  color: var(--ink);
 }
 
 .turn:focus-visible {

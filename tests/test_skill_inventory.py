@@ -103,7 +103,7 @@ class SkillInventoryTest(unittest.TestCase):
     def test_a_project_skill_names_its_project(self):
         only = self.by_name("only-a")
         self.assertEqual((only["applies"], only["project_name"]), ("project", "proj-a"))
-        self.assertEqual(only["switch"], {"state": "on", "off_in": [], "on_in": []})
+        self.assertEqual(only["switch"], {"state": "on", "off_in": [], "on_in": [], "user_in": []})
 
     def test_a_plugin_skill_follows_its_plugin(self):
         d1 = self.by_name("d1")
