@@ -44,7 +44,9 @@ class FakeClaude:
         return relay.Upstream(self.status, self.kind, io.BytesIO(self.reply))
 
 
-class RelayTest(unittest.TestCase):
+class RelayBase(unittest.TestCase):
+    """A relay on a free local port, with a stand-in for Claude, and a way to post to it. It holds no tests."""
+
     def start(self, claude: FakeClaude, limit: float = 1.0, watch: str = "",
               prompts: tuple[str, ...] = (), judge_model: str = "") -> relay.Ledger:
         self.events: list[dict] = []
@@ -69,6 +71,8 @@ class RelayTest(unittest.TestCase):
             with e:
                 return e.code, e.read().decode()
 
+
+class RelayTest(RelayBase):
     def test_a_streamed_reply_passes_through_and_its_cost_is_counted(self):
         claude = FakeClaude(streamed(1_000_000, 100_000))
         ledger = self.start(claude, limit=10)

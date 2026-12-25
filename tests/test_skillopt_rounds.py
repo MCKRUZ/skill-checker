@@ -188,7 +188,7 @@ class BudgetTest(unittest.TestCase):
         self.assertEqual((out.best, out.stop, len(out.rounds)), ("p1", rounds.MONEY, 1))
 
 
-class SpentTest(relay_tests.RelayTest):
+class SpentTest(relay_tests.RelayBase):
     """Code in the box may ask what the run has spent, so it can keep money for the exam. It learns nothing else."""
 
     def get(self, path: str, token: str = TOKEN) -> tuple[int, str]:
