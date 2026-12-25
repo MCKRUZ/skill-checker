@@ -123,26 +123,34 @@ class Improver:
         return row
 
     # ------------------------------------------------------------------ create
-    def create(self, job: Job, name: str, description: str, maker_id: str | None, model: str) -> dict:
-        """Runs in a job thread. A maker writes a new skill from a description; it becomes a skill of its own."""
+    @staticmethod
+    def check_request(name: str, description: str) -> None:
+        """What a new skill's request must be, checked before anything runs."""
         if not SLUG.match(name):
             raise ApiError("Name must be lowercase letters, digits and hyphens (for example pdf-forms)")
         if not description.strip():
             raise ApiError("Describe what the skill should do")
+
+    def create(self, job: Job, name: str, description: str, maker_id: str | None, model: str,
+               evidence: list[dict] | None = None) -> dict:
+        """Runs in a job thread. A maker writes a new skill from a description, and from what Claude Code missed
+        without one when there is `evidence`; it becomes a skill of its own."""
+        self.check_request(name, description)
         maker = self.maker(maker_id)
         workdir = self.workspace.root / "_new" / new_id("new") / name
         workdir.mkdir(parents=True)
         make_id = self._start_row(job, None, maker, "create", None)
         skill = None
         try:
-            result = self._run(job, maker, workdir, create_brief(name, description), "create", model)
+            result = self._run(job, maker, workdir, create_brief(name, description, evidence), "create", model)
             problem = self._validate(workdir) if result.ok else ""
             if problem:
                 result = MakeResult(False, summary=result.summary, error=problem, cost_usd=result.cost_usd,
                                     log=result.log)
             if result.ok:
                 skill = self.workspace.create_made(name, workdir, description, maker.id,
-                                                   note=_note(f"Written by {maker.display}", result))
+                                                   note=_note(f"Written by {maker.display}", result),
+                                                   practised=bool(evidence))
         finally:
             remove_tree(workdir.parent)
         if skill:

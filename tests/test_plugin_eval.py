@@ -133,6 +133,68 @@ class PluginEvalTest(ToolTest):
         self.assertEqual("worse_on_both", out["worth"]["label"])
 
 
+
+def alone(marks: str, **extra) -> dict:
+    """Claude Code with no skill: the eval's one arm, on the practice task only."""
+    return {"schemaVersion": 1, "partial": False, "costUsd": 0.2, **extra,
+            "cases": [{"name": "t01", "promptMarkdown": "Do 1", "arms": {"with": [run(marks)]}}]}
+
+
+class BaselineTest(ToolTest):
+    """Where Claude Code falls short with no skill, so a skill can be written to fix it."""
+
+    def baseline(self, report: dict | bytes, **result) -> tuple[dict, FakeBox]:
+        fake = self.use(FakeBox({"results.json": report}, **result))
+        fake.rehearsal = {"files": {"results.json": alone("11")}}
+        out = plugin_eval.baseline(TASKS, key="sk", model="claude-sonnet-5-5", limit_usd=2.0,
+                                   cancel=threading.Event(), step=self.steps.append)
+        return out, fake
+
+    def test_only_the_practice_tasks_go_in_with_no_skill_and_no_skill_grader(self):
+        _, fake = self.baseline(alone("10"))
+        self.assertTrue(fake.jobs[0]["practice"])
+        files, cmd = fake.jobs[1]["job"].files, " ".join(fake.jobs[1]["job"].command)
+        self.assertFalse([f for f in files if f.startswith("plugin/skills/")])
+        self.assertFalse([f for f in files if "picked-skill" in f])
+        self.assertIn("plugin/evals/t01/prompt.md", files)
+        self.assertNotIn("plugin/evals/t02/prompt.md", files, "only practice tasks: gate and exam stay unseen")
+        for flag in ("--ablation none", "--no-publish", "--max-cost-usd 1.80", "--disallow-tools Agent"):
+            self.assertIn(flag, cmd)
+        self.assertEqual((fake.jobs[1]["watch"], fake.jobs[1]["prompts"]), ("", ["Do 1"]))
+
+    def test_each_check_missed_without_a_skill_comes_back_with_the_answer(self):
+        out, _ = self.baseline(alone("10"))
+        self.assertEqual(out["cost_usd"], 0.4)
+        (task,) = out["tasks"]
+        self.assertEqual((task["id"], task["prompt"], task["checks"]), ("t01", "Do 1", list(CHECKS)))
+        self.assertEqual([m["met"] for m in task["without"]["marks"]], [True, False])
+        self.assertEqual(task["without"]["answer"], "the answer")
+
+    def test_results_that_are_not_one_no_skill_run_of_every_practice_task_are_refused(self):
+        two_arms = alone("10")
+        two_arms["cases"][0]["arms"]["without"] = [run("10")]
+        for name, report, extra in (("two arms", two_arms, {}), ("ended early", alone("10", partial=True), {}),
+                                    ("a task never given", alone("10"), {"seen_without": frozenset()}),
+                                    ("stopped", alone("10"), {"stopped": "the $2.00 spending limit was reached"})):
+            with self.subTest(name), self.assertRaises(box.BoxError):
+                self.baseline(report, **extra)
+
+    def test_a_run_whose_checks_went_unmarked_is_an_error_never_a_clean_sheet(self):
+        # A broken run leaves every mark empty; read as "missed nothing", the draft would ignore the money spent.
+        with self.assertRaises(box.BoxError) as caught:
+            self.baseline({**alone(""), "cases": [{"name": "t01", "promptMarkdown": "Do 1",
+                                                   "arms": {"with": [run("", error="rate limited")]}}]})
+        self.assertIn("Only 0 of 2 checks could be graded", str(caught.exception))
+
+    def test_results_built_to_break_the_reader_are_refused_with_what_was_spent(self):
+        nested = b"[" * 5000 + b"]" * 5000
+        long_reason = alone("10", partial=True, partialReason="x" * 100_000)
+        for name, report in (("nested", nested), ("long reason", long_reason)):
+            with self.subTest(name), self.assertRaises(box.BoxError) as caught:
+                self.baseline(report)
+            self.assertLess(len(str(caught.exception)), 10_000)
+
+
 if __name__ == "__main__":
     import unittest
     unittest.main()

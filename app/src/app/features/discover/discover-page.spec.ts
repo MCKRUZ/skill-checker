@@ -31,7 +31,9 @@ class FakeEngine {
       return Promise.resolve([
         { id: 's1', name: 'alpha', origin: { url: 'https://github.com/acme/tools' } },
       ] as T);
-    if (method === 'makers.list') return Promise.resolve([] as T);
+    if (method === 'makers.list' || method === 'jobs.list') return Promise.resolve([] as T);
+    if (method === 'box.status')
+      return Promise.resolve({ ready: true, why: '', can_build: false } as T);
     return Promise.resolve(null as T);
   }
   params(method: string): Record<string, unknown>[] {

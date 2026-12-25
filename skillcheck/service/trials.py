@@ -10,8 +10,9 @@ from typing import Any, Callable
 from .. import plugin_eval, skillopt, waza
 from ..ai_keys import anthropic_key
 from ..sandbox import box
-from ..skill_tasks import SkillTasks, TasksNotWritten, write_tasks
+from ..skill_tasks import SkillTasks, TasksNotWritten, write_tasks, write_tasks_from_idea
 from . import answers
+from .briefs import baseline_evidence
 from .checks import Checks
 from .jobs import Job, Jobs
 from .makers import Maker, MakeRequest, MakeResult
@@ -178,6 +179,44 @@ class Trials:
         """SkillOpt's run; `model` (MakeRequest.model) is its worker."""
         _skill, tasks, key = self._ready(version_id)
         return self._improve(version_id, SkillOptMaker(tasks, key, self.settings.get("box_limit_usd")), model)
+
+    # ------------------------------------------------------------------ drafting a new skill from misses
+    def check_draft(self) -> None:
+        """Refuses at once what would stop a draft from misses, before anything is paid for."""
+        self._key()
+        ready, why = box.available()
+        if not ready:
+            raise ApiError(why)
+
+    def draft_misses(self, job: Job, name: str, description: str) -> tuple[SkillTasks, list[dict]]:
+        """Test tasks written from the description, and what Claude Code missed on the practice ones with no skill."""
+        key = self._key()
+        job.step("Claude is writing test tasks from the description")
+        tasks = None
+        try:
+            tasks = write_tasks_from_idea(name, description, key, job.cancel, self.settings.model("write_tasks"),
+                                          matched=bool(self.settings.get("matched_tasks")))
+            found = plugin_eval.baseline(tasks, model=self.settings.model("test_skill"), key=key,
+                                         limit_usd=self.settings.get("box_limit_usd"), cancel=job.cancel,
+                                         step=job.step)
+        except (TasksNotWritten, box.BoxError) as e:
+            # The box's message bills only the box, and a cancelled job has no error line: say the whole bill.
+            said = f"{e} (writing the tasks cost ${tasks.cost_usd:.2f})" if tasks else str(e)
+            if job.cancelled():
+                job.step(said)
+            raise ApiError(said) from e
+        evidence = baseline_evidence(found["tasks"])
+        missed = sum(len(e["missed"]) for e in evidence)
+        spent = f"${tasks.cost_usd + found['cost_usd']:.2f} spent on tasks and the box"
+        job.step(f"With no skill, Claude Code missed {missed} check{'s' if missed != 1 else ''} on the practice "
+                 f"tasks ({spent})" if missed else
+                 f"With no skill, Claude Code met every check on the practice tasks, so the skill is written from the "
+                 f"description alone ({spent})")
+        return tasks, evidence
+
+    def keep_tasks(self, skill_id: str, tasks: SkillTasks) -> None:
+        """A drafted skill keeps the tasks it was drafted from, so its gate and exam tasks stay unseen for its tests."""
+        self.store.insert("skill_tasks", {"id": skill_id, "tasks": tasks.to_json(), "written_at": now()})
 
     def build(self) -> dict:
         def work(job: Job) -> None:

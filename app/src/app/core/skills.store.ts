@@ -93,7 +93,12 @@ export class SkillsStore {
   }
 
   /** Hand a checked version to a maker; the new version is re-checked automatically. */
-  improve(skillId: string, versionId: string | undefined, model: string, maker?: string): Promise<JobView> {
+  improve(
+    skillId: string,
+    versionId: string | undefined,
+    model: string,
+    maker?: string,
+  ): Promise<JobView> {
     return this.run('improve.start', { skill_id: skillId, version_id: versionId, maker, model });
   }
 
@@ -102,9 +107,16 @@ export class SkillsStore {
     return this.run('pipeline.start', { skill_ids: skillIds, policy });
   }
 
-  /** A maker writes a new skill from a description; it is checked when done. */
-  create(name: string, description: string, model: string, maker?: string): Promise<JobView> {
-    return this.run('make.create', { name, description, maker, model });
+  /** A maker writes a new skill from a description; it is checked when done. With learnFirst, Claude Code
+   * first tries practice tasks with no skill in the sealed box, and the maker is told what it missed. */
+  create(
+    name: string,
+    description: string,
+    model: string,
+    maker?: string,
+    learnFirst = false,
+  ): Promise<JobView> {
+    return this.run('make.create', { name, description, maker, model, learn_first: learnFirst });
   }
 
   import(source: string, refresh = false): Promise<JobView> {

@@ -58,7 +58,7 @@ class WriterTest(unittest.TestCase):
         self.requests: list = []
 
     def write(self, *replies, key: str = "sk-test", cancel: threading.Event | None = None,
-              during=lambda: None, matched: bool = False) -> SkillTasks:
+              during=lambda: None, matched: bool = False, idea: str = "") -> SkillTasks:
         queue, cancel = list(replies), cancel or threading.Event()
 
         def fake_urlopen(req, timeout=None):
@@ -70,6 +70,9 @@ class WriterTest(unittest.TestCase):
             return io.BytesIO(json.dumps(reply).encode())
 
         with mock.patch("urllib.request.urlopen", fake_urlopen):
+            if idea:
+                return skill_tasks.write_tasks_from_idea("my-skill", idea, key, cancel, "claude-opus-5-5",
+                                                         matched=matched)
             return skill_tasks.write_tasks(self.folder, "my-skill", key, cancel, "claude-opus-5-5", matched=matched)
 
     def test_cancelling_drops_the_answer_and_never_asks_a_second_time(self):
@@ -161,6 +164,18 @@ class WriterTest(unittest.TestCase):
         plain = self.write(*answers(), checks())
         self.assertFalse(plain.matched)
         self.assertNotIn("same part of the skill", sent(self.requests[0]))
+
+    def test_tasks_can_be_written_from_a_description_before_any_skill_exists(self):
+        """So Claude can try them with no skill, and the misses can shape the skill that gets written."""
+        idea = "Turn a meeting transcript into a one-page decision memo for an executive."
+        tasks = self.write(*answers(), checks(), idea=idea)
+        *writers, grader = (sent(r) for r in self.requests)
+        for writer in writers:
+            self.assertIn(idea, writer)
+            self.assertIn("planned", writer)
+            self.assertNotIn("Always answer in rhyme.", writer)
+        self.assertNotIn(idea, grader, "whoever writes the checks never sees what the skill is for")
+        self.assertEqual([t.group for t in tasks.tasks], [*skill_tasks.GROUPS, ""])
 
     def test_the_skill_folder_is_left_exactly_as_it_was(self):
         self.write(*answers(), checks())

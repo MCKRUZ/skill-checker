@@ -260,16 +260,17 @@ class Workspace:
         self._first_version(sid, src_dir, created_by="import", note=f"Imported from {source}")
         return self.skill(sid)
 
-    def _first_version(self, sid: str, src_dir: Path, created_by: str, note: str) -> None:
+    def _first_version(self, sid: str, src_dir: Path, created_by: str, note: str, practised: bool = False) -> None:
         """Give a skill row just inserted its first version, or remove the skill: never a skill with no version."""
         try:
-            self.add_version(sid, src_dir, created_by=created_by, note=note)
+            self.add_version(sid, src_dir, created_by=created_by, note=note, practised=practised)
         except BaseException:
             self.store.delete("skills", sid)
             remove_tree(self.root / sid)   # a new id, so only this call wrote there
             raise
 
-    def create_made(self, name: str, folder: Path, description: str, maker_id: str, note: str) -> dict:
+    def create_made(self, name: str, folder: Path, description: str, maker_id: str, note: str,
+                    practised: bool = False) -> dict:
         """Register a skill a maker wrote from a description."""
         sid = new_id("sk")
         ts = now()
@@ -279,7 +280,7 @@ class Workspace:
                                      "origin_type": "made", "origin_ref": f"made:{sid}",
                                      "origin": {"type": "made", "maker": maker_id, "request": description[:4000]},
                                      "stage": "imported", "created_at": ts, "updated_at": ts})
-        self._first_version(sid, folder, created_by=maker_id, note=note)
+        self._first_version(sid, folder, created_by=maker_id, note=note, practised=practised)
         return self.skill(sid)
 
     def add_version(self, skill_id: str, src_dir: Path, created_by: str, note: str = "",

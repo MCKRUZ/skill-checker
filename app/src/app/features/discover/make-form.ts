@@ -1,8 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { BoxStore } from '../../core/box.store';
 import { Engine } from '../../core/engine';
 import { MakerInfo } from '../../core/models';
 import { Notifier } from '../../core/notifier';
 import { SkillsStore } from '../../core/skills.store';
+import { BoxStatusView } from '../../shared/box-status';
 import { ClaudeButton } from '../../shared/claude-button';
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -10,7 +12,7 @@ const NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 /** Describe a skill; a maker writes it into the workspace, where it is checked like any imported skill. */
 @Component({
   selector: 'sc-make-form',
-  imports: [ClaudeButton],
+  imports: [BoxStatusView, ClaudeButton],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="card">
@@ -42,6 +44,30 @@ const NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
             placeholder="Turn CSV files into Markdown tables. Use when someone pastes CSV or names a .csv file."
           ></textarea>
         </label>
+        <div class="first">
+          <label class="check">
+            <input
+              type="checkbox"
+              name="learn_first"
+              [checked]="learnFirst()"
+              [disabled]="!boxReady()"
+              (change)="learnFirst.set($any($event.target).checked)"
+              aria-describedby="learn-first-help"
+            />
+            <span>First see where Claude Code fails without it</span>
+          </label>
+          <small id="learn-first-help" class="faint">
+            Claude writes test tasks from the description, Claude Code tries the practice ones in
+            the sealed box with no skill, and the maker is told what it missed. Costs the task
+            writing plus a box run up to the spending limit in Settings. The new skill keeps those
+            tasks for its own tests.
+          </small>
+          @if (box.status(); as s) {
+            @if (!s.ready) {
+              <sc-box-status />
+            }
+          }
+        </div>
         <div class="row">
           <label class="maker">
             <span>Maker</span>
@@ -89,6 +115,18 @@ const NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
       font: inherit;
       resize: vertical;
     }
+    .first {
+      display: grid;
+      gap: 4px;
+    }
+    label.check {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    label.check > span {
+      font-weight: 400;
+    }
     .row {
       display: flex;
       gap: 12px;
@@ -112,6 +150,9 @@ export class MakeForm {
   protected readonly maker = signal('');
   protected readonly makers = signal<readonly MakerInfo[]>([]);
   protected readonly busy = signal(false);
+  protected readonly box = inject(BoxStore);
+  protected readonly learnFirst = signal(false);
+  protected readonly boxReady = computed(() => !!this.box.status()?.ready);
   protected readonly validName = computed(() => NAME.test(this.name().trim()));
   protected readonly canMake = computed(
     () =>
@@ -119,6 +160,7 @@ export class MakeForm {
   );
 
   constructor() {
+    void this.box.refresh();
     void this.engine.call<MakerInfo[]>('makers.list').then(
       (list) => {
         this.makers.set(list);
@@ -132,13 +174,23 @@ export class MakeForm {
     if (!this.canMake()) return;
     this.busy.set(true);
     try {
-      await this.store.create(this.name().trim(), this.description().trim(), model, this.maker());
+      const first = this.learnFirst() && this.boxReady();
+      await this.store.create(
+        this.name().trim(),
+        this.description().trim(),
+        model,
+        this.maker(),
+        first,
+      );
       this.notify.info(
         `Writing ${this.name().trim()}`,
-        'It appears on the Workflow board when the maker is done.',
+        first
+          ? 'Claude Code tries the practice tasks first; the skill appears on the Workflow board when the maker is done.'
+          : 'It appears on the Workflow board when the maker is done.',
       );
       this.name.set('');
       this.description.set('');
+      this.learnFirst.set(false);
     } finally {
       this.busy.set(false);
     }

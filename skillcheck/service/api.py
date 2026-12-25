@@ -563,11 +563,20 @@ class Service:
         maker_id = p.get("maker") or None
         self.improver.maker(maker_id)
         model = self.settings.model("make", p.get("model"))
+        learn_first = p.get("learn_first", False)
+        if not isinstance(learn_first, bool):
+            raise ApiError("learn_first must be true or false")
+        self.improver.check_request(name, description)
+        if learn_first:
+            self.trials.check_draft()
 
         def work(job):
-            row = self.improver.create(job, name, description, maker_id, model)
+            tasks, evidence = self.trials.draft_misses(job, name, description) if learn_first else (None, None)
+            row = self.improver.create(job, name, description, maker_id, model, evidence)
             if row.get("status") != "done":
                 raise ApiError(row.get("error") or "The maker wrote nothing")
+            if tasks is not None:
+                self.trials.keep_tasks(row["skill_id"], tasks)
             if p.get("check", True) and row.get("to_version_id"):
                 self.checks.run(job, row["to_version_id"])
                 job.emit("skill.changed", {"skill_id": row["skill_id"]})
