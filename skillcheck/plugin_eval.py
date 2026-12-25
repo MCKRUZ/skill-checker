@@ -16,7 +16,7 @@ from typing import Any, Callable
 
 from .sandbox import box
 from .skill_tasks import SkillTask, SkillTasks, waza_prompts
-from .waza import KEEP, worth, _count
+from .waza import FULL, KEEP, worth, _count
 
 JUDGE = "claude-haiku-5-5"                   # a model that does no task, so the relay can tell the judge apart
 CEILING = 0.9                                # of the limit, for the eval's own stop; the relay holds the hard limit
@@ -119,7 +119,7 @@ def _answer(run: dict[str, Any], task: SkillTask) -> dict:
         why = str(grade.get("explanation") or "") if grade and met is False else ""
         marks.append({"met": met if isinstance(met, bool) else None, "why": why[:KEEP]})
     first = grades.get("check-01") or {}
-    return {"answer": str(first.get("evidence") or "")[:KEEP], "error": broke[:KEEP], "marks": marks}
+    return {"answer": str(first.get("evidence") or "")[:FULL], "error": broke[:KEEP], "marks": marks}
 
 
 def _used(run: dict[str, Any], task: SkillTask) -> bool | None:

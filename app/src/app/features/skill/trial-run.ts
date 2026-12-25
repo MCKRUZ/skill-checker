@@ -1,6 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { Engine } from '../../core/engine';
 import { Version } from '../../core/models';
 import { TestTasks, TrialRun } from '../../core/trial-models';
+import { Notifier } from '../../core/notifier';
 import { AgoPipe } from '../../shared/format';
 import { dollars } from '../usage/usage-words';
 import {
@@ -89,6 +91,12 @@ import {
       }
       <details>
         <summary>Both answers to every task</summary>
+        @if (r.tool === 'claude') {
+          <p class="faint small">
+            Claude Code keeps only what its judge was shown of each answer, which may not be all of
+            it.
+          </p>
+        }
         <ol>
           @for (t of r.result!.tasks; track t.id) {
             <li>
@@ -103,7 +111,18 @@ import {
                     @if (half.error || half.missed; as why) {
                       <p class="missed">{{ why }}</p>
                     }
-                    <pre tabindex="0">{{ half.answer || 'No answer' }}</pre>
+                    @let whole = full()[t.id + ':' + half.key];
+                    <pre tabindex="0">{{ whole ?? (half.answer || 'No answer') }}</pre>
+                    @if (half.cut && whole === undefined) {
+                      <button
+                        type="button"
+                        class="btn small"
+                        [disabled]="loading() === t.id + ':' + half.key"
+                        (click)="showWhole(t.id, half.key)"
+                      >
+                        Show the whole answer
+                      </button>
+                    }
                   </div>
                 }
               </div>
@@ -160,11 +179,33 @@ export class TrialRunView {
     return result ? bothMissed(result) : [];
   });
   protected readonly cost = dollars;
+  /** Whole answers read so far, by task and half. */
+  protected readonly full = signal<Readonly<Record<string, string>>>({});
+  protected readonly loading = signal('');
+  private readonly engine = inject(Engine);
+  private readonly notifier = inject(Notifier);
+
+  protected async showWhole(taskId: string, half: 'with' | 'without'): Promise<void> {
+    const key = `${taskId}:${half}`;
+    this.loading.set(key);
+    try {
+      const { text } = await this.engine.call<{ text: string }>('trials.answer', {
+        run_id: this.run().id,
+        task_id: taskId,
+        half,
+      });
+      this.full.update((all) => ({ ...all, [key]: text }));
+    } catch (err) {
+      this.notifier.error("Couldn't read the whole answer", err);
+    } finally {
+      this.loading.set('');
+    }
+  }
 
   protected halves(t: NonNullable<TrialRun['result']>['tasks'][number]) {
     return [
-      { label: 'With the skill', ...t.with },
-      { label: 'Without it', ...t.without },
+      { label: 'With the skill', key: 'with' as const, ...t.with },
+      { label: 'Without it', key: 'without' as const, ...t.without },
     ].map((h) => ({ ...h, tally: tally(h) }));
   }
 }

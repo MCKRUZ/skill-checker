@@ -20,6 +20,7 @@ MOST = 0.85                                  # of the checks must be marked in b
 CHANCE = 0.05                                # a gap that chance makes more often than this is no clear difference
 NO_VERDICT = "Judge returned no verdict"
 KEEP = 6000                                  # characters of each answer kept for reading
+FULL = 64 * 1024                             # characters handed over; skillcheck keeps them apart (service/answers.py)
 REJECT = -0.05                               # a share of the checks lost that rules a skill out, whatever it saves
 
 
@@ -124,7 +125,7 @@ def _answer(run: dict[str, Any], checks: tuple[str, ...]) -> dict:
     grade = _grade(run)
     broke = run["status"] not in ("passed", "failed") or grade.get("feedback", NO_VERDICT) == NO_VERDICT
     error = str(grade.get("feedback") or run.get("error_msg") or "It was never graded") if broke else ""
-    return {"answer": str(run.get("final_output") or "")[:KEEP], "error": error[:KEEP],
+    return {"answer": str(run.get("final_output") or "")[:FULL], "error": error[:KEEP],
             "marks": _marks({} if broke else grade.get("details") or {}, checks)}
 
 

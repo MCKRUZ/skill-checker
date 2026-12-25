@@ -11,6 +11,7 @@ from .. import plugin_eval, skillopt, waza
 from ..ai_keys import anthropic_key
 from ..sandbox import box
 from ..skill_tasks import SkillTasks, TasksNotWritten, write_tasks
+from . import answers
 from .checks import Checks
 from .jobs import Job, Jobs
 from .makers import Maker, MakeRequest, MakeResult
@@ -58,6 +59,7 @@ class Trials:
                 "trials.score": lambda p: self.score(_need(p, "version_id"), p.get("tool") or "waza",
                                                      self._model("test_skill", p)),
                 "trials.improve": lambda p: self.improve(_need(p, "version_id"), self._model("test_skill", p)),
+                "trials.answer": lambda p: self.answer(_need(p, "run_id"), _need(p, "task_id"), _need(p, "half")),
                 "box.status": lambda p: self.box_status(),
                 "box.build": lambda p: self.build()}
 
@@ -71,6 +73,14 @@ class Trials:
                               "JOIN versions v ON v.id = t.version_id WHERE v.skill_id = ? "
                               "ORDER BY t.started_at DESC, t.rowid DESC LIMIT 20", skill_id)
         return {"tasks": {**row["tasks"], "written_at": row["written_at"]} if row else None, "runs": runs}
+
+    def answer(self, run_id: str, task_id: str, half: str) -> dict:
+        """One whole answer that the run's result cut short."""
+        row = self.store.one("SELECT text FROM answers WHERE run_id = ? AND task_id = ? AND half = ?",
+                             run_id, task_id, half)
+        if not row:
+            raise ApiError("That answer wasn't cut short, or the run is gone")
+        return {"text": row["text"]}
 
     def _row(self, skill_id: str) -> dict | None:
         return self.store.one("SELECT * FROM skill_tasks WHERE id = ?", skill_id)
@@ -143,9 +153,11 @@ class Trials:
                                          "tool": tool, "started_at": now()})
             job.emit("skill.changed", {"skill_id": skill["id"]})
             ended: dict[str, Any] = {"status": "error", "error": "It stopped unexpectedly"}
+            whole: list[dict] = []
             try:
                 result = scorer(Path(self.workspace.version_dir(version)), skill["name"], tasks, model=model, key=key,
                                     limit_usd=self.settings.get("box_limit_usd"), cancel=job.cancel, step=job.step)
+                result, whole = answers.split(run_id, result)
                 ended = {"status": "done", "error": "", "result": result, "cost_usd": result["cost_usd"]}
                 return {"trial": run_id}
             except box.BoxError as e:
@@ -153,7 +165,10 @@ class Trials:
                          "cost_usd": e.cost_usd}
                 raise ApiError(str(e)) from e
             finally:
-                self.store.update("trials", run_id, {**ended, "finished_at": now()})
+                with self.store.transaction():
+                    self.store.update("trials", run_id, {**ended, "finished_at": now()})
+                    for row in whole if ended["status"] == "done" else []:
+                        self.store.insert("answers", row)
                 job.emit("skill.changed", {"skill_id": skill["id"]})
 
         title = f"Test {skill['name']} v{version['number']} with {SCORERS[tool]}"

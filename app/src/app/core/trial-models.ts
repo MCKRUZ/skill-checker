@@ -39,6 +39,8 @@ export interface TaskAnswer {
   /** Instead of marks, on a run scored by whole tasks. */
   readonly passed?: boolean | null;
   readonly missed?: string;
+  /** Only the first part is here; the whole answer is read with trials.answer. */
+  readonly cut?: boolean;
 }
 
 export interface TaskResult {

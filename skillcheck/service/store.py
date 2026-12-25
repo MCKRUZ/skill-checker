@@ -52,6 +52,10 @@ CREATE TABLE IF NOT EXISTS trials (
     id TEXT PRIMARY KEY, version_id TEXT NOT NULL REFERENCES versions(id) ON DELETE CASCADE, status TEXT NOT NULL,
     result_json TEXT, error TEXT NOT NULL DEFAULT '', cost_usd REAL, started_at TEXT NOT NULL, finished_at TEXT
 );
+CREATE TABLE IF NOT EXISTS answers (
+    id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES trials(id) ON DELETE CASCADE, task_id TEXT NOT NULL,
+    half TEXT NOT NULL, text TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS finding_marks (
     id TEXT PRIMARY KEY, skill_id TEXT NOT NULL REFERENCES skills(id) ON DELETE CASCADE, tool TEXT NOT NULL,
     severity TEXT NOT NULL, rule TEXT NOT NULL, title TEXT NOT NULL, file TEXT NOT NULL, line INTEGER,

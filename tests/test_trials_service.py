@@ -31,7 +31,9 @@ SCORE = {"with": 1, "without": 0, "of": 1, "reading": "unclear", "tasks": [], "c
          "duration_s": 5.0, "unfair": ""}
 
 
-class TrialsTest(unittest.TestCase):
+class TrialsBase(unittest.TestCase):
+    """A service with one imported skill, and the paid tools replaced."""
+
     def setUp(self):
         os.environ["SKILLCHECK_OFFLINE"] = "1"
         self.tmp = Path(tempfile.mkdtemp(prefix="skillcheck-trials-"))
@@ -85,6 +87,8 @@ class TrialsTest(unittest.TestCase):
     def look(self) -> dict:
         return self.api["trials.get"]({"skill_id": self.skill})
 
+
+class TrialsTest(TrialsBase):
     def test_only_a_version_that_passed_may_be_tested_and_the_refusal_comes_at_once(self):
         self.ready()
         self.paid.clear()

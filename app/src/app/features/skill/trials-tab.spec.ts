@@ -84,6 +84,7 @@ class FakeEngine {
       'settings.get': { box_limit_usd: 1.5 },
       'skills.list': [],
       'jobs.list': [],
+      'trials.answer': { text: 'A long memo, and all the rest of it.' },
     };
     return Promise.resolve((replies[method] ?? null) as T);
   }
@@ -230,6 +231,30 @@ describe('TrialsTab', () => {
     expect(misses.textContent).toContain('Missed with the skill: nothing');
     expect(misses.textContent).toContain('Task 1: Starts with the decision');
     expect(misses.textContent).toContain('Buried the decision');
+  });
+
+  it('shows the whole of an answer the list cut short, read only when asked', async () => {
+    const task = RUN.result!.tasks[0];
+    const cut = {
+      ...RUN,
+      result: { ...RUN.result!, tasks: [{ ...task, without: { ...task.without, cut: true } }] },
+    };
+    const { el, engine, settle, button } = await setup({ trials: { tasks: TASKS, runs: [cut] } });
+    expect(engine.params('trials.answer')).toEqual([]);
+    expect([...el.querySelectorAll('button')].filter((b) => b.textContent!.includes('whole'))).toHaveLength(1);
+    button('Show the whole answer').click();
+    await settle();
+    expect(engine.params('trials.answer')).toEqual([
+      { run_id: RUN.id, task_id: 'task-1', half: 'without' },
+    ]);
+    expect(el.textContent).toContain('and all the rest of it');
+    expect(button('Show the whole answer')).toBeUndefined();
+  });
+
+  it('says a Claude Code run keeps only what its judge was shown', async () => {
+    const claude = { ...RUN, id: 't9', tool: 'claude' as const };
+    const { el } = await setup({ trials: { tasks: TASKS, runs: [claude, RUN] } });
+    expect(el.textContent!.split('only what its judge was shown')).toHaveLength(2);
   });
 
   it('keeps an earlier score in view when a later run fails', async () => {
