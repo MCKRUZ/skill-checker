@@ -65,6 +65,21 @@ class ProjectsTest(unittest.TestCase):
         self.assertEqual((listed["proj-b"]["skills_user"], listed["proj-b"]["skills_off"]), (["own-a"], []))
         self.assertEqual(listed["proj-a"]["skills_user"], [])
 
+    def test_a_skill_shows_as_different_exactly_where_it_is_set_another_way_than_everywhere(self):
+        values = {"on": "on", "off": "off", "user": "user-invocable-only"}
+        user = self.fake.home / ".claude" / "settings.json"
+        before = json.loads(user.read_text(encoding="utf-8"))
+        for everywhere, wide in values.items():
+            for here, local in values.items():
+                with self.subTest(everywhere=everywhere, here=here):
+                    write_json(user, {**before, "skillOverrides": {"own-a": wide}})
+                    write_json(self.fake.proj_b / ".claude" / "settings.local.json",
+                               {"skillOverrides": {"own-a": local}})
+                    listed = self.listed()
+                    want = {s: ["own-a"] if s == here != everywhere else [] for s in values}
+                    self.assertEqual({s: listed["proj-b"][f"skills_{s}"] for s in values}, want)
+                    self.assertEqual([listed["proj-a"][f"skills_{s}"] for s in values], [[], [], []])
+
     def test_switches_match_the_name_in_the_skill_file_not_the_folder(self):
         folder = self.fake.home / ".claude" / "skills" / "folder-x"
         folder.mkdir(parents=True)

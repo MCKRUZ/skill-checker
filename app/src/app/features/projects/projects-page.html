@@ -95,6 +95,9 @@
                 <h3>Switched differently here</h3>
                 @if (differsLine(p)) {
                   <ul class="names">
+                    @for (s of p.skills_on; track s) {
+                      <li>{{ s }} <span class="tag">skill on here</span></li>
+                    }
                     @for (s of p.skills_off; track s) {
                       <li>{{ s }} <span class="tag">skill off here</span></li>
                     }

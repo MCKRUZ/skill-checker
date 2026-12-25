@@ -11,6 +11,8 @@ export interface ProjectInfo {
   readonly skills_off: readonly string[];
   /** Your skills that are user-only here and not everywhere. */
   readonly skills_user: readonly string[];
+  /** Your skills that are on here and not everywhere. */
+  readonly skills_on: readonly string[];
   /** Plugins switched the other way here, with whether they are on here. */
   readonly plugins_differ: readonly { readonly id: string; readonly on: boolean }[];
   /** Plugins installed for this project only. */

@@ -58,6 +58,7 @@ export function differsLine(p: ProjectInfo): string {
   const off = p.plugins_differ.filter((d) => !d.on).length;
   const on = p.plugins_differ.length - off;
   return [
+    p.skills_on.length ? count(p.skills_on.length, 'skill on', 'skills on') : '',
     p.skills_off.length ? count(p.skills_off.length, 'skill off', 'skills off') : '',
     p.skills_user.length ? count(p.skills_user.length, 'skill user-only', 'skills user-only') : '',
     off ? count(off, 'plugin off', 'plugins off') : '',
@@ -75,7 +76,7 @@ export function matchesSearch(p: ProjectInfo, text: string): boolean {
 
 /** How many skills and plugins are switched differently here than everywhere else. */
 function differences(p: ProjectInfo): number {
-  return p.skills_off.length + p.skills_user.length + p.plugins_differ.length;
+  return p.skills_on.length + p.skills_off.length + p.skills_user.length + p.plugins_differ.length;
 }
 
 /** The table's columns. "Last used" and "Differs here" put the most recent and the most different first. */

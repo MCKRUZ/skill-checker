@@ -15,6 +15,7 @@ const LIST: ProjectList = {
       last_used: recent,
       skills: ['ledger'],
       skills_off: ['tdd'],
+      skills_on: ['demo-video'],
       servers_on: ['github', 'context7'],
       memory: ['C:\\repos\\billing\\CLAUDE.md'],
     }),
@@ -83,6 +84,8 @@ describe('ProjectsPage', () => {
     const detail = () => el().querySelector('.detail-pane')!.textContent!.replace(/\s+/g, ' ');
     expect(detail()).toContain('billing');
     expect(detail()).toContain('ledger');
+    expect(detail()).toContain('tdd skill off here');
+    expect(detail()).toContain('demo-video skill on here');
     expect(detail()).toContain('tdd skill off here');
     expect(detail()).toContain('github');
     expect(detail()).toContain('billing\\CLAUDE.md');

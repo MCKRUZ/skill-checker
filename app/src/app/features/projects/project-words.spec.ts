@@ -21,6 +21,7 @@ export function project(name: string, over: Partial<ProjectInfo> = {}): ProjectI
     skills: [],
     skills_off: [],
     skills_user: [],
+    skills_on: [],
     plugins_differ: [],
     plugins_own: [],
     servers_on: [],
@@ -104,6 +105,16 @@ describe('project words', () => {
         }),
       ),
     ).toBe('1 skill off · 2 plugins off · 1 plugin on');
+  });
+
+  it('should count a skill that is on only here as a difference', () => {
+    const p = project('a', { skills_on: ['tdd'], skills_user: ['e2e'] });
+    expect(differsLine(p)).toBe('1 skill on · 1 skill user-only');
+    expect(
+      projectColumns()
+        .find((c) => c.id === 'differs')!
+        .value(p),
+    ).toBe(2);
   });
 
   it('should find a project by its name, folder, skills or servers', () => {
