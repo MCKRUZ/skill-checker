@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from .sandbox import box, rounds
+from .sandbox import box, box_text, rounds
 from .skill_tasks import SkillTasks, skillopt_files
 
 TRIES = 3                                    # matches sandbox/lesson.py
@@ -122,7 +122,7 @@ def _read(result: box.BoxResult, tasks: SkillTasks) -> _Lesson:
     if result.stopped:
         raise result.error(f"SkillOpt was stopped: {result.stopped}")
     try:
-        data = json.loads(result.files["lesson.json"])
+        data = box_text.json_text(result.files["lesson.json"])
         errors, proposed, grades = list(data["errors"]), data["proposed"] is True, data["grades"]
         if not errors:
             lesson = _Lesson(None, _rounds(data["rounds"]), data["stop"], _gate(data["gate_original"]))

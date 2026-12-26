@@ -91,7 +91,7 @@ import {
       }
       <details>
         <summary>Both answers to every task</summary>
-        @if (r.tool === 'claude') {
+        @if (r.tool === 'claude' && !allWhole()) {
           <p class="faint small">
             Claude Code keeps only what its judge was shown of each answer, which may not be all of
             it.
@@ -156,6 +156,13 @@ export class TrialRunView {
   });
   protected readonly notes = computed(() => notes(this.run(), this.versions(), this.tasks()));
   protected readonly tool = computed(() => toolName(this.run()));
+  /** Every answer shown is whole. Older Claude Code runs carry no flag, so they keep the note. */
+  protected readonly allWhole = computed(() => {
+    const tasks = this.run().result?.tasks ?? [];
+    return (
+      tasks.length > 0 && tasks.every((t) => t.with.whole === true && t.without.whole === true)
+    );
+  });
   protected readonly picked = computed(() => {
     const result = this.run().result;
     return result && !result.unfair ? pickedLine(result) : null;

@@ -6,14 +6,13 @@ about Claude Code, not a measurement of it. It is information: it never changes 
 The score counts checks, not tasks: an answer that misses one small thing of four isn't a failed answer."""
 from __future__ import annotations
 
-import json
 import re
 import threading
 from itertools import product
 from pathlib import Path
 from typing import Any, Callable
 
-from .sandbox import box
+from .sandbox import box, box_text
 from .skill_tasks import SkillTasks, waza_files, waza_prompts
 
 MOST = 0.85                                  # of the checks must be marked in both halves, or there is no score
@@ -78,7 +77,7 @@ def _read(result: box.BoxResult, tasks: SkillTasks) -> dict:
     if result.seen_with != every or result.seen_without != every:
         raise result.error("waza didn't give the AI every task both with and without the skill, so there is no score")
     try:
-        data = json.loads(result.files["results.json"])
+        data = box_text.json_text(result.files["results.json"])
         if data["is_baseline"] is not True:
             raise ValueError("no run without the skill")
         runs = [{t["test_id"]: t["runs"][0] for t in half["tasks"]} for half in (data, data["baseline_outcome"])]

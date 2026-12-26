@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { claudeModels } from '../../shared/claude-models.testing';
 import { Engine } from '../../core/engine';
 import { EngineEvent, SkillDetail } from '../../core/models';
-import { BoxStatus, TestTask, TrialRun, Trials } from '../../core/trial-models';
+import { BoxStatus, TaskResult, TestTask, TrialRun, Trials } from '../../core/trial-models';
 import { TrialsTab } from './trials-tab';
 
 const TASK: TestTask = {
@@ -171,7 +171,9 @@ describe('TrialsTab', () => {
     ask.mockReturnValue(true);
     button('Improve with SkillOpt').click();
     await settle();
-    expect(engine.params('trials.improve')).toEqual([{ version_id: 'v1', model: 'claude-opus-5-5' }]);
+    expect(engine.params('trials.improve')).toEqual([
+      { version_id: 'v1', model: 'claude-opus-5-5' },
+    ]);
   });
 
   it('warns before either paid run when the skill cannot be tested fairly', async () => {
@@ -241,7 +243,9 @@ describe('TrialsTab', () => {
     };
     const { el, engine, settle, button } = await setup({ trials: { tasks: TASKS, runs: [cut] } });
     expect(engine.params('trials.answer')).toEqual([]);
-    expect([...el.querySelectorAll('button')].filter((b) => b.textContent!.includes('whole'))).toHaveLength(1);
+    expect(
+      [...el.querySelectorAll('button')].filter((b) => b.textContent!.includes('whole')),
+    ).toHaveLength(1);
     button('Show the whole answer').click();
     await settle();
     expect(engine.params('trials.answer')).toEqual([
@@ -255,6 +259,30 @@ describe('TrialsTab', () => {
     const claude = { ...RUN, id: 't9', tool: 'claude' as const };
     const { el } = await setup({ trials: { tasks: TASKS, runs: [claude, RUN] } });
     expect(el.textContent!.split('only what its judge was shown')).toHaveLength(2);
+  });
+
+  const wholeRun = (keep: (i: number) => boolean) => ({
+    ...RUN,
+    id: 't9',
+    tool: 'claude' as const,
+    result: {
+      ...RUN.result!,
+      tasks: RUN.result!.tasks.map((t: TaskResult, i) => ({
+        ...t,
+        with: { ...t.with, whole: true },
+        without: { ...t.without, whole: keep(i) },
+      })),
+    },
+  });
+
+  it('drops that note from a Claude Code run that kept every answer whole', async () => {
+    const { el } = await setup({ trials: { tasks: TASKS, runs: [wholeRun(() => true)] } });
+    expect(el.textContent).not.toContain('only what its judge was shown');
+  });
+
+  it('keeps that note when even one Claude Code answer is not whole', async () => {
+    const { el } = await setup({ trials: { tasks: TASKS, runs: [wholeRun((i) => i > 0)] } });
+    expect(el.textContent).toContain('only what its judge was shown');
   });
 
   it('keeps an earlier score in view when a later run fails', async () => {

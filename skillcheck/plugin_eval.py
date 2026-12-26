@@ -14,11 +14,12 @@ import threading
 from pathlib import Path
 from typing import Any, Callable
 
-from .sandbox import box
+from .sandbox import box, box_text
 from .skill_tasks import SkillTask, SkillTasks, waza_prompts
 from .waza import FULL, KEEP, MOST, worth, _count
 
-JUDGE = "claude-haiku-5-5"                   # a model that does no task, so the relay can tell the judge apart
+HELPER = Path(box.__file__).parent / "eval_answers.py"
+JUDGE = "claude-haiku-5-5"                  # a model that does no task, so the relay can tell the judge apart
 CEILING = 0.9                                # of the limit, for the eval's own stop; the relay holds the hard limit
 TOOLS = '["Read", "Glob", "Grep", "Skill"]'  # no shell and no helpers, so a run stays small and stays in its folder
 NOTES = ("In a check, \"the answer\" is the thing the person asked for. Notes the reply adds around it can help meet "
@@ -30,12 +31,8 @@ def score(folder: Path, name: str, tasks: SkillTasks, *, model: str, key: str, l
     """Each task done with and without the skill. Raises BoxError when there is no score to believe."""
     safe = re.sub(r"[^a-z0-9-]+", "-", name.lower()).strip("-")[:50] or "skill"
     plugin = f"skillcheck-{safe}"
-    job = box.BoxJob(["claude", "plugin", "eval", "plugin", "--ablation", "with-without", "--trust-plugin",
-                      "--no-publish", "-j", "1", "--runs", "1", "--model", model, "--judge-model", JUDGE,
-                      "--disallow-tools", "Agent", "--threshold", "0", "--max-cost-usd", f"{limit_usd * CEILING:.2f}",
-                      "--json", "results.json"],
-                     {**box.folder_files(folder, f"plugin/skills/{safe}"), **files(tasks, plugin, safe)},
-                     ["results.json"], timeout=3600, stall_timeout=900)
+    job = _eval_job("with-without", model, limit_usd,
+                    {**box.folder_files(folder, f"plugin/skills/{safe}"), **files(tasks, plugin, safe)})
     # Claude Code lists a plugin's skill as plugin:skill, and only in the half that has the plugin.
     seen = {"watch": f"{plugin}:{safe}", "prompts": waza_prompts(tasks), "judge_model": JUDGE}
     step("Rehearsing for free")
@@ -56,12 +53,7 @@ def baseline(tasks: SkillTasks, *, model: str, key: str, limit_usd: float, cance
     plugin holds only the eval cases and no baseline arm runs, so the eval's one arm has no skill. Gate and exam tasks
     stay out: they judge the skill this leads to. Raises BoxError when there is nothing to believe."""
     practice = SkillTasks(tuple(t for t in tasks.tasks if t.group == "learn"), tasks.unfair)
-    job = box.BoxJob(["claude", "plugin", "eval", "plugin", "--ablation", "none", "--trust-plugin",
-                      "--no-publish", "-j", "1", "--runs", "1", "--model", model, "--judge-model", JUDGE,
-                      "--disallow-tools", "Agent", "--threshold", "0", "--max-cost-usd", f"{limit_usd * CEILING:.2f}",
-                      "--json", "results.json"],
-                     files(practice, "skillcheck-draft", "", picked=False), ["results.json"], timeout=3600,
-                     stall_timeout=900)
+    job = _eval_job("none", model, limit_usd, files(practice, "skillcheck-draft", "", picked=False))
     seen = {"watch": "", "prompts": waza_prompts(practice), "judge_model": JUDGE}
     step("Rehearsing for free")
     _read_alone(box.run_job(job, key="", limit_usd=1.0, cancel=cancel, practice=True, **seen), practice)
@@ -71,6 +63,31 @@ def baseline(tasks: SkillTasks, *, model: str, key: str, limit_usd: float, cance
     return {"tasks": _read_alone(result, practice), "cost_usd": result.spent_usd, "calls": result.calls}
 
 
+def _eval_job(ablation: str, model: str, limit_usd: float, plugin: dict[str, bytes]) -> box.BoxJob:
+    """`claude plugin eval` run through the box's helper, which keeps each run's whole answer (answers.json). Python
+    runs isolated (-I), so nothing the eval leaves in the work folder is imported in its place."""
+    return box.BoxJob(["python", "-I", "eval_answers.py", "claude", "plugin", "eval", "plugin", "--ablation", ablation,
+                       "--trust-plugin", "--no-publish", "-j", "1", "--runs", "1", "--model", model,
+                       "--judge-model", JUDGE, "--disallow-tools", "Agent", "--threshold", "0",
+                       "--max-cost-usd", f"{limit_usd * CEILING:.2f}", "--json", "results.json"],
+                      {**plugin, "eval_answers.py": HELPER.read_bytes()}, ["results.json", "answers.json"],
+                      timeout=3600, stall_timeout=900)
+
+
+def _whole(result: box.BoxResult) -> dict[str, dict[str, str]]:
+    """The helper's whole answers by task and half. It is the box's file, so anything not of its shape counts as none:
+    the judge's excerpt is still there to show."""
+    try:
+        data = box_text.json_text(result.files.get("answers.json") or b"{}")
+    except (ValueError, RecursionError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {case: {arm: text[:FULL] for arm, text in halves.items()} for case, halves in data.items()
+            if isinstance(halves, dict) and halves.keys() <= {"with", "without"}
+            and all(isinstance(text, str) for text in halves.values())}
+
+
 def _read_alone(result: box.BoxResult, tasks: SkillTasks) -> list[dict]:
     """Each practice task's one no-skill answer and its marks."""
     if result.stopped:
@@ -78,7 +95,7 @@ def _read_alone(result: box.BoxResult, tasks: SkillTasks) -> list[dict]:
     if result.seen_without != set(range(len(tasks.tasks))):
         raise result.error("Claude Code wasn't given every practice task")
     try:
-        data = json.loads(result.files["results.json"])
+        data = box_text.json_text(result.files["results.json"])
         if data.get("partial"):
             raise ValueError(f"the run ended early: {data.get('partialReason')}")
         arms = {c["name"]: list(c["arms"].values()) for c in data["cases"]}
@@ -90,7 +107,9 @@ def _read_alone(result: box.BoxResult, tasks: SkillTasks) -> list[dict]:
                        for n in range(1, len(t.checks) + 1)):
                 raise result.error("The judge's marks didn't come through")
             return []
-        rows = [{"id": t.id, "prompt": t.prompt, "checks": list(t.checks), "without": _answer(run, t)}
+        whole = _whole(result)          # with --ablation none the eval's one arm is named "with" (2.1.353, 2026-12-26)
+        rows = [{"id": t.id, "prompt": t.prompt, "checks": list(t.checks),
+                 "without": _answer(run, t, whole.get(t.id, {}).get("with"))}
                 for t, run in zip(tasks.tasks, runs, strict=True)]
     except (KeyError, ValueError, TypeError, AttributeError, IndexError, OverflowError, RecursionError) as e:
         raise result.error(f"claude plugin eval's results couldn't be read: {str(e)[:KEEP]}") from e
@@ -141,7 +160,7 @@ def _read(result: box.BoxResult, tasks: SkillTasks) -> dict:
         raise result.error("Claude Code wasn't given every task both with and without the skill, so there is no "
                            "score")
     try:
-        data = json.loads(result.files["results.json"])
+        data = box_text.json_text(result.files["results.json"])
         if data.get("partial"):
             raise ValueError(f"the run ended early: {data.get('partialReason')}")
         cases = {c["name"]: c["arms"] for c in data["cases"]}
@@ -151,8 +170,10 @@ def _read(result: box.BoxResult, tasks: SkillTasks) -> dict:
                        zip(half, tasks.tasks, strict=True) for n in range(1, len(t.checks) + 1)):
                 raise result.error("The judge's marks didn't come through")
             return {}
+        whole = _whole(result)
         rows = [{"id": t.id, "prompt": t.prompt, "should_use": t.should_use, "checks": list(t.checks),
-                 "with": _answer(w, t), "without": _answer(o, t), "used_skill": _used(w, t)}
+                 "with": _answer(w, t, whole.get(t.id, {}).get("with")),
+                 "without": _answer(o, t, whole.get(t.id, {}).get("without")), "used_skill": _used(w, t)}
                 for t, w, o in zip(tasks.tasks, *halves, strict=True)]
     except (KeyError, ValueError, TypeError, AttributeError, IndexError) as e:
         raise result.error(f"claude plugin eval's results couldn't be read: {e}") from e
@@ -163,8 +184,9 @@ def _grades(run: dict[str, Any]) -> dict[str, dict]:
     return {g["name"]: g for g in run.get("graders") or []}
 
 
-def _answer(run: dict[str, Any], task: SkillTask) -> dict:
-    """One answer and its marks. They are all None where the run broke: that says nothing of the skill."""
+def _answer(run: dict[str, Any], task: SkillTask, whole: str | None = None) -> dict:
+    """One answer and its marks. They are all None where the run broke: that says nothing of the skill. The answer is
+    the whole one where the box's helper kept it (`whole` true), or else only what the first judge was shown."""
     grades, broke = _grades(run), str(run.get("error") or "")
     marks = []
     for n in range(1, len(task.checks) + 1):
@@ -173,7 +195,8 @@ def _answer(run: dict[str, Any], task: SkillTask) -> dict:
         why = str(grade.get("explanation") or "") if grade and met is False else ""
         marks.append({"met": met if isinstance(met, bool) else None, "why": why[:KEEP]})
     first = grades.get("check-01") or {}
-    return {"answer": str(first.get("evidence") or "")[:FULL], "error": broke[:KEEP], "marks": marks}
+    answer = whole if whole is not None else str(first.get("evidence") or "")[:FULL]
+    return {"answer": answer, "whole": whole is not None, "error": broke[:KEEP], "marks": marks}
 
 
 def _used(run: dict[str, Any], task: SkillTask) -> bool | None:

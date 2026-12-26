@@ -41,6 +41,8 @@ export interface TaskAnswer {
   readonly missed?: string;
   /** Only the first part is here; the whole answer is read with trials.answer. */
   readonly cut?: boolean;
+  /** On a Claude Code run: true when this is the whole answer, not only what its judge was shown. */
+  readonly whole?: boolean;
 }
 
 export interface TaskResult {
@@ -75,7 +77,11 @@ export interface TrialResult {
 
 export interface Worth {
   readonly label:
-    'better_on_both' | 'worth_the_cost' | 'cheaper_but_weaker' | 'worse_on_both' | 'rejected';
+    | 'better_on_both'
+    | 'worth_the_cost'
+    | 'cheaper_but_weaker'
+    | 'worse_on_both'
+    | 'rejected';
   /** Share of the checks gained (or lost, below 0) with the skill. */
   readonly quality_change: number;
   /** How much more (or less, below 0) the half with the skill cost, as a share of the half without. */

@@ -78,7 +78,7 @@ class PluginEvalTest(ToolTest):
         self.score(fake)
         paid = fake.jobs[1]
         cmd = paid["job"].command
-        self.assertEqual(["claude", "plugin", "eval", "plugin"], cmd[:4])
+        self.assertEqual(["python", "-I", "eval_answers.py", "claude", "plugin", "eval", "plugin"], cmd[:7])
         for flag in (["--ablation", "with-without"], ["--no-publish"], ["--trust-plugin"], ["-j", "1"],
                      ["--runs", "1"], ["--judge-model", plugin_eval.JUDGE], ["--threshold", "0"],
                      ["--disallow-tools", "Agent"], ["--max-cost-usd", "1.80"]):
