@@ -196,6 +196,10 @@ class Trials:
         try:
             tasks = write_tasks_from_idea(name, description, key, job.cancel, self.settings.model("write_tasks"),
                                           matched=bool(self.settings.get("matched_tasks")))
+            if tasks.unfair:                        # its misses would be the box's, not the job's
+                job.step(f"The sealed box can't try this job fairly ({tasks.unfair}), so the skill is written from "
+                         f"the description alone (${tasks.cost_usd:.2f} spent on tasks)")
+                return tasks, []
             found = plugin_eval.baseline(tasks, model=self.settings.model("test_skill"), key=key,
                                          limit_usd=self.settings.get("box_limit_usd"), cancel=job.cancel,
                                          step=job.step)

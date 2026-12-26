@@ -3,6 +3,7 @@ import {
   BoxStatus,
   TaskAnswer,
   TaskGroup,
+  TaskResult,
   TestTasks,
   TrialResult,
   TrialRun,
@@ -149,14 +150,27 @@ export function misses(r: TrialResult, half: 'with' | 'without'): Miss[] {
 
 /**
  * Checks that neither answer met. They can't show a difference between the halves, and each means one of two
- * things: the check asks for something its request doesn't, or the task is harder than any answer manages.
+ * things: the check asks for something its request doesn't, or the task is harder than any answer manages. A check
+ * some other finished run met, on the same request, is left out: then the task is not beyond every answer.
  */
-export function bothMissed(r: TrialResult): Miss[] {
+export function bothMissed(r: TrialResult, runs: readonly TrialResult[] = [r]): Miss[] {
   if (!r.per || r.unfair) return [];
+  const missedBoth = (t: TaskResult, n: number) =>
+    t.with.marks?.[n]?.met === false && t.without.marks?.[n]?.met === false;
+  const metElsewhere = (t: TaskResult, check: string) =>
+    runs.some(
+      (other) =>
+        other.per &&
+        !other.unfair &&
+        other.tasks.some((o) => {
+          const n = o.id === t.id && o.prompt === t.prompt ? o.checks.indexOf(check) : -1;
+          return n >= 0 && (o.with.marks?.[n]?.met === true || o.without.marks?.[n]?.met === true);
+        }),
+    );
   return r.tasks.flatMap((t, i) =>
     t.checks.flatMap((check, n) =>
-      t.with.marks?.[n]?.met === false && t.without.marks?.[n]?.met === false
-        ? [{ task: i + 1, check, why: t.with.marks[n].why }]
+      missedBoth(t, n) && !metElsewhere(t, check)
+        ? [{ task: i + 1, check, why: t.with.marks?.[n]?.why ?? '' }]
         : [],
     ),
   );

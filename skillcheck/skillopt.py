@@ -218,8 +218,9 @@ def _worse(grades: tuple[dict, dict], tasks: SkillTasks) -> str:
     fell = []
     for task in tasks.tasks:
         if task.group == "exam":
-            old, new = (sum(map(float, g[task.id])) / TRIES for g in grades)
-            if old - new >= WORSE:
+            total_old, total_new = (sum(map(float, g[task.id])) for g in grades)
+            old, new = total_old / TRIES, total_new / TRIES
+            if total_old - total_new >= WORSE * TRIES - 1e-9:   # totals, as a mean's division blurs the boundary
                 request = " ".join(task.prompt.split())
                 fell.append(f"\"{request[:60]}{'…' if len(request) > 60 else ''}\" fell from {round(old * 100)} "
                             f"to {round(new * 100)}")

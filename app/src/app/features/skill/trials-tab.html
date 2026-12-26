@@ -40,7 +40,7 @@
   <section class="card">
     <h2>Test results</h2>
     @for (r of recent(); track r.id) {
-      <sc-trial-run class="run" [run]="r" [versions]="skill().versions" [tasks]="t.tasks" />
+      <sc-trial-run class="run" [run]="r" [versions]="skill().versions" [tasks]="t.tasks" [runs]="t.runs" />
     } @empty {
       <p class="faint">No run yet.</p>
     }
@@ -48,7 +48,7 @@
       <details>
         <summary>Earlier runs ({{ older().length }})</summary>
         @for (r of older(); track r.id) {
-          <sc-trial-run class="run" [run]="r" [versions]="skill().versions" [tasks]="t.tasks" />
+          <sc-trial-run class="run" [run]="r" [versions]="skill().versions" [tasks]="t.tasks" [runs]="t.runs" />
         }
       </details>
     }

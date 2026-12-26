@@ -171,6 +171,26 @@ describe('checks neither answer met', () => {
     ]);
   });
 
+  it('leaves out a check another finished run met, since then the task is not beyond every answer', () => {
+    const r = result({ tasks: [ceo] });
+    const metLater = result({ tasks: [{ ...ceo, with: { ...ceo.with, marks: [met, met] } }] });
+    expect(bothMissed(r, [r, metLater])).toEqual([]);
+  });
+
+  it('still lists it when the other runs missed it too, or asked something else', () => {
+    const r = result({ tasks: [ceo] });
+    const rewritten = result({
+      tasks: [{ ...ceo, prompt: 'A different request', with: { ...ceo.with, marks: [met, met] } }],
+    });
+    const unfair = result({
+      unfair: 'x',
+      tasks: [{ ...ceo, with: { ...ceo.with, marks: [met, met] } }],
+    });
+    expect(bothMissed(r, [r, r, rewritten, unfair]).map((m) => m.check)).toEqual([
+      'The answer is under 200 words.',
+    ]);
+  });
+
   it('lists nothing for a run scored the older way, or one the box could not test fairly', () => {
     expect(bothMissed(result({ per: undefined, tasks: [ceo] }))).toEqual([]);
     expect(bothMissed(result({ unfair: 'x', tasks: [ceo] }))).toEqual([]);
@@ -277,7 +297,9 @@ describe('descriptionAdvice', () => {
     ({ should_use, used_skill }) as unknown as TrialResult['tasks'][number];
 
   it('points at the description when Claude skipped the skill on a task that needs it', () => {
-    const advice = descriptionAdvice(result({ tasks: [task(true, true), task(true, false), task(false, false)] }));
+    const advice = descriptionAdvice(
+      result({ tasks: [task(true, true), task(true, false), task(false, false)] }),
+    );
     expect(advice).toContain('1 task that needs it');
     expect(advice).toContain('description');
     expect(advice).toContain('SkillOpt');

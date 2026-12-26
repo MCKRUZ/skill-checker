@@ -43,6 +43,12 @@ class ParseTest(unittest.TestCase):
         with self.assertRaises(PriceCheckError):
             price_feed.parse("# Pricing\n\nPrices moved to another page.\n", TODAY)
 
+    def test_a_renamed_column_is_a_plain_error_not_a_python_one(self) -> None:
+        renamed = PAGE.replace("5m cache writes", "5-minute cache writes")
+        self.assertNotEqual(renamed, PAGE, "the fixture's header changed: update this test")
+        with self.assertRaisesRegex(PriceCheckError, "layout"):
+            price_feed.parse(renamed, TODAY)
+
 
 class CompareTest(unittest.TestCase):
     def test_todays_page_matches_both_lists(self) -> None:

@@ -332,6 +332,12 @@ class SkillOptTest(ToolTest):
         self.assertIn("50", out.summary)
         self.assertNotIn("sales report", out.summary)
 
+    def test_a_drop_of_exactly_a_quarter_is_flagged(self):
+        # 2/3 - 5/12 is a quarter, but in floating point it comes out a hair under it.
+        exam = next(t for t in TASKS.tasks if t.group == "exam")
+        grades = ({exam.id: [1, 1, 0]}, {exam.id: [1, 0.25, 0]})
+        self.assertIn("got clearly worse", skillopt._worse(grades, SkillTasks((exam,))))
+
     def test_a_small_drop_on_one_task_is_not_flagged(self):
         out = self.improve_three({"t03": 0.2, "t05": 0.9, "t06": 0.2}, {"t03": 0.9, "t05": 0.7, "t06": 0.9})
         self.assertTrue(out.changed)

@@ -428,6 +428,24 @@ class BriefTest(unittest.TestCase):
         self.assertNotIn("payroll", brief)
         self.assertIn("description", brief.split("</checker-test-results>")[1])
 
+    def test_the_one_task_the_skill_should_stay_out_of_stays_unseen(self):
+        # It is the only check that the skill doesn't fire where it shouldn't; an improver that saw it would mark it.
+        result = {"tasks": [*self.RESULT["tasks"], {
+            "id": "t05", "prompt": "Write a haiku about rain", "should_use": False, "checks": ["Is a haiku"],
+            "with": {"answer": "", "marks": [{"met": True, "why": ""}]}, "without": {"answer": "", "marks": []},
+            "used_skill": True}]}
+        groups = {**self.GROUPS, "t05": ("", "Write a haiku about rain")}
+        self.assertNotIn("haiku", improve_brief("x", self.report(), evidence=test_evidence(result, groups)))
+
+    def test_a_run_the_box_could_not_test_fairly_teaches_nothing(self):
+        self.assertEqual(test_evidence({**self.RESULT, "unfair": "it needs the internet"}, self.GROUPS), [])
+
+    def test_the_improver_says_where_it_put_each_fix(self):
+        told = "say whether you fixed the description or the instructions"
+        brief = improve_brief("x", self.report(), evidence=test_evidence(self.RESULT, self.GROUPS))
+        self.assertIn(told, brief.split("</checker-test-results>")[1])
+        self.assertNotIn(told, improve_brief("x", self.report()))
+
     def test_a_practice_task_where_claude_skipped_the_skill_says_so(self):
         block = improve_brief("x", self.report(), evidence=test_evidence(self.RESULT, self.GROUPS))
         self.assertIn("didn't pick the skill", block.split("notes.csv")[1].split("\n\n")[0])

@@ -116,6 +116,15 @@ class DraftServiceTest(unittest.TestCase):
         self.assertNotIn("checker-test-results", self.writer.calls[0].brief)
         self.assertEqual((version["practised"], tasks is not None), (0, True))
 
+    def test_a_job_the_box_cannot_test_fairly_spends_nothing_in_the_box(self):
+        unfair = SkillTasks(PLANNED.tasks, "it needs the internet", PLANNED.cost_usd)
+        self.fake(trials, "write_tasks_from_idea", lambda *a, **k: self.paid.append("write") or unfair)
+        self.assertEqual(self.make(learn_first=True)["status"], "done")
+        self.assertEqual(self.paid, ["write"], "its misses would be the box's, not the job's")
+        version, tasks = self.made()
+        self.assertNotIn("checker-test-results", self.writer.calls[0].brief)
+        self.assertEqual((version["practised"], tasks is not None), (0, True))
+
     def test_a_failed_or_cancelled_box_run_still_says_what_the_tasks_cost(self):
         # The box's own message bills only the box; the tasks were paid for first.
         self.fake(plugin_eval, "baseline", lambda *a, **k: (_ for _ in ()).throw(box.BoxError("The box broke")))

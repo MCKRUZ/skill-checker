@@ -106,11 +106,11 @@ def _model_id(label: str) -> str:
 def parse(markdown: str, today: date) -> dict[str, PageModel]:
     """Every Claude model the page prices today, by API model id."""
     header, rows = _model_table(markdown)
-    column = {"input": next(i for i, c in enumerate(header) if "base input" in c),
-              "write_5m": next(i for i, c in enumerate(header) if "5m cache" in c),
-              "write_1h": next(i for i, c in enumerate(header) if "1h cache" in c),
-              "cache_read": next(i for i, c in enumerate(header) if "cache hits" in c),
-              "output": next(i for i, c in enumerate(header) if "output" in c)}
+    named = {"input": "base input", "write_5m": "5m cache", "write_1h": "1h cache", "cache_read": "cache hits",
+             "output": "output"}
+    column = {name: next((i for i, c in enumerate(header) if words in c), -1) for name, words in named.items()}
+    if -1 in column.values():
+        raise PriceCheckError("Anthropic's pricing table has a column this code doesn't know; its layout has changed")
     found: dict[str, PageModel] = {}
     for row in rows:
         if len(row) <= max(column.values()):

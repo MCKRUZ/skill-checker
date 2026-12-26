@@ -58,10 +58,10 @@ import {
         <div class="note neither">
           <p>
             Neither answer met {{ neither().length === 1 ? 'this check' : 'these checks' }}, so
-            {{ neither().length === 1 ? 'it shows' : 'they show' }} no difference between the halves.
-            Read {{ neither().length === 1 ? 'it' : 'each' }} against its task: if the task doesn't
-            ask for it, the check is wrong; if it does, the task may be harder than any answer
-            manages.
+            {{ neither().length === 1 ? 'it shows' : 'they show' }} no difference between the
+            halves. Read {{ neither().length === 1 ? 'it' : 'each' }} against its task: if the task
+            doesn't ask for it, the check is wrong; if it does, the task may be harder than any
+            answer manages.
           </p>
           <ul>
             @for (m of neither(); track $index) {
@@ -143,6 +143,8 @@ export class TrialRunView {
   readonly run = input.required<TrialRun>();
   readonly versions = input.required<readonly Version[]>();
   readonly tasks = input.required<TestTasks | null>();
+  /** Every run of this skill, so a check is called beyond every answer only when no finished run met it. */
+  readonly runs = input<readonly TrialRun[]>([]);
 
   protected readonly head = computed(() => {
     const result = this.run().result;
@@ -176,7 +178,10 @@ export class TrialRunView {
   });
   protected readonly neither = computed(() => {
     const result = this.run().result;
-    return result ? bothMissed(result) : [];
+    const finished = this.runs().flatMap((r) =>
+      r.status === 'done' && r.result ? [r.result] : [],
+    );
+    return result ? bothMissed(result, [result, ...finished]) : [];
   });
   protected readonly cost = dollars;
   /** Whole answers read so far, by task and half. */

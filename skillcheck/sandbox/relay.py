@@ -295,7 +295,8 @@ def make_server(address: tuple[str, int], token: str, key: str, ledger: Ledger, 
                 return self._fail(404, "only Claude's messages address is available in the sealed box")
             if not self._allowed():
                 return self._fail(401, "wrong token")
-            text = json.dumps({"spent_usd": round(ledger.spent + ledger.unsettled, 6), "limit_usd": ledger.limit})
+            # unsettled first: a call settling between the reads then counts twice, never not at all
+            text = json.dumps({"spent_usd": round(ledger.unsettled + ledger.spent, 6), "limit_usd": ledger.limit})
             self.send_response(200)
             self.send_header("content-type", "application/json")
             self.send_header("content-length", str(len(text)))

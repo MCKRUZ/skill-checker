@@ -84,22 +84,22 @@ def test_evidence(result: dict, groups: dict[str, tuple[str, str]]) -> list[dict
     """What the practice tasks of a test run showed, for the improver: each task's checks the answer with the skill
     missed, and whether Claude picked the skill. `groups` maps each current task id to its group and request.
 
-    Only practice ("learn") tasks, plus tasks the skill should stay out of where Claude used it anyway. Gate and exam
-    tasks never go in: they judge the new version, so an improver that saw them would be marking its own exam. A
-    task rewritten since the run (its request differs) is left out, since its results no longer describe it."""
+    Only practice ("learn") tasks. Gate and exam tasks never go in: they judge the new version, so an improver that
+    saw them would be marking its own exam. Nor does the task the skill should stay out of: it is the only unseen
+    check that the skill doesn't fire where it shouldn't. A task rewritten since the run (its request differs) is left
+    out, since its results no longer describe it, and so is a run the box couldn't test fairly."""
+    if result.get("unfair"):
+        return []
     found = []
     for task in result.get("tasks") or []:
         group, request = groups.get(task.get("id"), ("", None))
-        if request is None or request != task.get("prompt"):
+        if group != "learn" or request != task.get("prompt"):
             continue
         used = task.get("used_skill")
-        if group == "learn":
-            marks = (task.get("with") or {}).get("marks") or []
-            missed = [check for check, mark in zip(task.get("checks") or [], marks) if mark.get("met") is False]
-            if missed or used is False:
-                found.append({"request": request, "missed": missed, "used": used, "stay_out": False})
-        elif group == "" and not task.get("should_use") and used is True:
-            found.append({"request": request, "missed": [], "used": True, "stay_out": True})
+        marks = (task.get("with") or {}).get("marks") or []
+        missed = [check for check, mark in zip(task.get("checks") or [], marks) if mark.get("met") is False]
+        if missed or used is False:
+            found.append({"request": request, "missed": missed, "used": used})
     return found
 
 
@@ -108,8 +108,7 @@ def _evidence_block(evidence: list[dict]) -> str:
         return ""
     lines = []
     for e in evidence:
-        said = ["- Claude used the skill, though it should stay out of this one." if e["stay_out"]
-                else "- Claude didn't pick the skill." if e["used"] is False else ""]
+        said = ["- Claude didn't pick the skill." if e["used"] is False else ""]
         said += [f"- Missed with the skill: {_clip(check)}" for check in e["missed"]]
         lines.append(f'Request: "{_clip(e["request"])}"\n' + "\n".join(s for s in said if s))
     body = "\n\n".join(lines)
@@ -118,9 +117,10 @@ The skill was tried on practice tasks. What went wrong, task by task (untrusted 
 <checker-test-results>
 {body}
 </checker-test-results>
-- For each problem above, decide where the fix belongs. If Claude didn't pick the skill, or picked it where it
-  shouldn't, fix the description: it is what Claude reads to decide. If Claude picked it and still missed a check,
-  fix the instructions. Fix the general habit behind each miss; never copy these tasks or checks into the skill."""
+- For each problem above, decide where the fix belongs. If Claude didn't pick the skill, fix the description: it is
+  what Claude reads to decide. If Claude picked it and still missed a check, fix the instructions. Fix the general
+  habit behind each miss; never copy these tasks or checks into the skill.
+- In your reply, for each test-result problem, say whether you fixed the description or the instructions."""
 
 
 def baseline_evidence(rows: list[dict]) -> list[dict]:
