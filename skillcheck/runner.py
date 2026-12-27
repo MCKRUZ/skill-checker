@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Callable, Generator
 
 from . import launch_guard
+from .claude_cli import failure_reason, without_warnings
 
 # Child processes never get a console window: the desktop app has none, so each would pop one up.
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
@@ -499,7 +500,7 @@ def load_json(text_or_path: str | Path) -> object | None:
 
 
 def short_err(res: ProcResult, limit: int = 400) -> str:
-    text = (res.stderr or res.stdout or "").strip()
+    text = (failure_reason(res.stdout) or without_warnings(res.stderr).strip() or res.stdout or res.stderr).strip()
     lines = [ln for ln in text.splitlines() if ln.strip()]
     tail = "\n".join(lines[-6:])
     return tail[-limit:] if tail else f"exit code {res.rc}"

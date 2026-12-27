@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from ..claude_cli import locked_args
+from ..claude_cli import locked_args, without_warnings
 from ..recipes import Recipe, fill, load_recipes
 from ..runner import stream, which
 
@@ -140,8 +140,8 @@ class ClaudeMaker(Maker):
         if res.timed_out:
             return MakeResult(False, error=f"Timed out after {req.timeout}s", cost_usd=cost, log=log)
         if not final:
-            return MakeResult(False, error=(res.stderr.strip() or f"claude exited with code {res.rc}")[-600:],
-                              log=log)
+            why = without_warnings(res.stderr).strip() or f"claude exited with code {res.rc}"
+            return MakeResult(False, error=why[-600:], log=log)
         summary = str(final.get("result") or "").strip()
         if final.get("is_error") or final.get("subtype") != "success":
             return MakeResult(False, summary=summary, error=summary or str(final.get("subtype")), cost_usd=cost,
@@ -180,7 +180,7 @@ class RecipeMaker(Maker):
             return MakeResult(False, error="Cancelled", log=lines)
         if res.timed_out or res.rc != 0:
             why = f"Timed out after {self.recipe.timeout or req.timeout}s" if res.timed_out else \
-                f"Exited with code {res.rc}: {(res.stderr.strip() or res.stdout.strip())[-400:]}"
+                f"Exited with code {res.rc}: {(without_warnings(res.stderr).strip() or res.stdout.strip())[-400:]}"
             return MakeResult(False, error=why, log=lines)
         return MakeResult(True, summary="\n".join(lines[-8:])[-2000:], log=lines)
 
