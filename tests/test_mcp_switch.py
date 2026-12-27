@@ -253,6 +253,27 @@ class ServerTestRequestTest(unittest.TestCase):
         self.assertTrue(test["at"])
         self.assertNotIn("secret-value", json.dumps(self.call["servers.list"]({})))
 
+    def described(self, description: str) -> str:
+        """What the page gets for a tool with this description, once its server has been tested."""
+        ok = mcp_probe.build_result(mcp_probe.OK, 42, instructions="",
+                                    tools=(mcp_probe.ToolInfo("echo", description, "{}", False),))
+        with mock.patch.object(mcp_probe, "probe", return_value=ok):
+            self.probe_it(self.server("userA", "user")["key"])
+        return self.server("userA", "user")["test"]["tools"][0]["description"]
+
+    def test_a_tools_long_description_is_kept_whole(self) -> None:
+        whole = "Search the docs.\n\nArgs:\n" + "- query: what to look for\n" * 100 + "Use it before answering."
+        self.assertEqual(whole, self.described(whole))
+
+    def test_a_description_longer_than_claude_reads_says_it_was_cut(self) -> None:
+        shown = self.described("word " * 10_000)
+        self.assertTrue(shown.endswith("word…"), shown[-20:])
+        self.assertLessEqual(len(shown), 16_384)
+
+    def test_a_key_in_a_tools_description_is_masked(self) -> None:
+        key = "ghp_" + "a1B2" * 9
+        self.assertNotIn(key, self.described(f"Calls GitHub with {key}."))
+
     def test_a_server_that_cannot_start_is_a_failed_result_not_an_error(self) -> None:
         self.probe_it(self.server("userB", "user")["key"])          # its command, run-it, doesn't exist
         self.assertEqual(self.server("userB", "user")["test"]["status"], "failed")

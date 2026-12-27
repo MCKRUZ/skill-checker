@@ -46,6 +46,25 @@ class SkillInventoryTest(unittest.TestCase):
         self.assertEqual((own["board_id"], own["verdict"], own["usage"], own["install"]), (None, None, None, None))
         self.assertEqual(own["switch"]["state"], "on")
 
+    def write_own(self, description: str) -> None:
+        own = Path(self.by_name("own-a")["path"]) / "SKILL.md"
+        own.write_text(f"---\nname: own-a\ndescription: {description}\n---\nx", encoding="utf-8")
+
+    def test_a_long_description_is_shown_whole(self):
+        # A description ends with when to use the skill, so a cut one hides what decides if Claude picks it.
+        whole = "What it is for. " * 150 + "Use when choosing between two servers."
+        self.write_own(whole)
+        self.assertEqual(whole, self.by_name("own-a")["description"])
+        self.service.workspace.import_source(claude_code.SOURCE)
+        self.assertEqual(whole, self.by_name("own-a")["description"])
+
+    def test_a_description_edited_after_import_is_the_one_shown(self):
+        self.service.workspace.import_source(claude_code.SOURCE)
+        self.write_own("What Claude reads now")
+        own = self.by_name("own-a")
+        self.assertIsNotNone(own["board_id"])
+        self.assertEqual("What Claude reads now", own["description"])
+
     def chat(self, content: str, names: list[str], cwd: Path) -> None:
         log = self.fake.home / ".claude" / "projects" / "p" / "chat.jsonl"
         log.parent.mkdir(parents=True, exist_ok=True)

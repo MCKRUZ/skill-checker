@@ -107,11 +107,15 @@ def fetch_npm(name: str, timeout: float = 6.0) -> str:
     return _text(data.get("description")) if isinstance(data, dict) else ""
 
 
+def clip(text: str, limit: int) -> str:
+    """The text, or its start cut at a word and marked "…" when it is longer than the limit."""
+    return text if len(text) <= limit else text[:limit - 1].rsplit(" ", 1)[0] + "…"
+
+
 def first_paragraph(text: str, limit: int = 300) -> str:
     """The opening paragraph of a server's instructions, cut at a word."""
     para = next((p.strip() for p in re.split(r"\n\s*\n", text or "") if p.strip()), "")
-    para = " ".join(para.split())
-    return para if len(para) <= limit else para[:limit].rsplit(" ", 1)[0] + "…"
+    return clip(" ".join(para.split()), limit)
 
 
 def summary_prompt(name: str, instructions: str, tools: list[tuple[str, str]]) -> str:
