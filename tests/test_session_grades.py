@@ -178,6 +178,36 @@ class Summary(unittest.TestCase):
             self.assertNotIn(left_out, text)
         self.assertIn("Prompts: 3.", text)
 
+    def test_notices_the_app_writes_do_not_push_out_what_was_asked(self):
+        """The app logs these as user lines, often with nothing saying so. In December 2026 one in ten lines counted
+        as typed was one of them, and the summary keeps only the first and last few prompts."""
+        def said(text: str) -> dict:
+            return {"message": {"role": "user", "content": text}, "promptSource": "sdk"}
+        notices = [
+            "<side-sessions-event>SIDENOTE</side-sessions-event>",
+            '<cross-session-message from="local_1">PEERNOTE</cross-session-message>',
+            "<system-reminder>r</system-reminder><side-sessions-event>SIDENOTE</side-sessions-event>",
+            "[Request interrupted by user]", "[Request interrupted by user for tool use]",
+            "The app was quit while you were working. Please continue from where you left off."]
+        asks = [f"Real ask {i}" for i in range(6)]
+        text = self.summary(*map(said, asks), *map(said, notices * 2))
+        for ask in asks:
+            self.assertIn(ask, text)
+        for left_out in ("SIDENOTE", "PEERNOTE", "interrupted by user", "app was quit"):
+            self.assertNotIn(left_out, text)
+        self.assertIn("Prompts: 6.", text)
+
+    def test_words_that_only_mention_a_notice_still_count(self):
+        """What the person typed about a notice, and the brief a side session starts from, are the job itself."""
+        def said(text: str) -> dict:
+            return {"message": {"role": "user", "content": text}, "promptSource": "sdk"}
+        text = self.summary(
+            said("Why do I see <side-sessions-event> in my log?"),
+            said("[Request interrupted by user] shows up twice, fix it"),
+            said("The app was quit while you were working, so check nothing was lost"),
+            said("Background (from the session that started this one): fix the build"))
+        self.assertIn("Prompts: 4.", text)
+
     def test_reminders_the_harness_added_are_left_out(self):
         folder = Path(tempfile.mkdtemp(prefix="skillcheck-digest-"))
         self.addCleanup(remove_tree, folder)

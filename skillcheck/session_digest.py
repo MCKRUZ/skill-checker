@@ -20,9 +20,14 @@ MAX_PIECE_CHARS = 2_000
 MAX_CHARS = 24_000
 _REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>", re.S)
 _SKIP = ("isMeta", "isCompactSummary", "isSidechain", "isVisibleInTranscriptOnly")
-# Lines the harness writes as the person: task notices, CI events, shell input and output, command output.
-_NOT_TYPED = re.compile(r"\s*<(task-notification|ci-monitor-event|bash-input|bash-stdout|bash-stderr|"
-                        r"local-command-stdout|local-command-stderr|local-command-caveat)>")
+# Lines the app writes as the person: task notices, CI events, news of other sessions, shell input and output, command
+# output, and the notes it leaves when a turn is stopped or the app is closed. The brief a side session starts from
+# stays in, whoever wrote it: it says what the job is.
+_NOT_TYPED = re.compile(r"\s*(?:<(?:task-notification|ci-monitor-event|side-sessions-event|cross-session-message|"
+                        r"bash-input|bash-stdout|bash-stderr|"
+                        r"local-command-stdout|local-command-stderr|local-command-caveat)(?:\s[^>]*)?>"
+                        r"|\[Request interrupted by user(?: for tool use)?\]\s*$"
+                        r"|The app was quit while you were working\. Please continue from where you left off\.\s*$)")
 _COMMAND_TAG = re.compile(r"</?command-(?:name|message|args)>")
 
 
