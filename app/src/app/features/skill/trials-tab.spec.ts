@@ -255,6 +255,29 @@ describe('TrialsTab', () => {
     expect(button('Show the whole answer')).toBeUndefined();
   });
 
+  it('says an answer too long to keep whole lost its end, before and after it is opened', async () => {
+    for (const tool of ['waza', 'claude'] as const) {
+      TestBed.resetTestingModule();
+      const task = RUN.result!.tasks[0];
+      const clipped = {
+        ...RUN,
+        tool,
+        result: {
+          ...RUN.result!,
+          tasks: [{ ...task, without: { ...task.without, cut: true, clipped: true, whole: true } }],
+        },
+      };
+      const { el, settle, button } = await setup({ trials: { tasks: TASKS, runs: [clipped] } });
+      const note = 'too long to keep whole';
+      expect(el.textContent!.split(note), tool).toHaveLength(2);
+      expect(button('Show the whole answer'), 'it is not the whole answer').toBeUndefined();
+      button('Show more of the answer').click();
+      await settle();
+      expect(el.textContent).toContain('and all the rest of it');
+      expect(el.textContent, tool).toContain(note);
+    }
+  });
+
   it('says a Claude Code run keeps only what its judge was shown', async () => {
     const claude = { ...RUN, id: 't9', tool: 'claude' as const };
     const { el } = await setup({ trials: { tasks: TASKS, runs: [claude, RUN] } });

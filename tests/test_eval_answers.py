@@ -16,6 +16,7 @@ from unittest import mock
 
 from skillcheck import plugin_eval
 from skillcheck.sandbox import box
+from skillcheck.service import answers
 from test_plugin_eval import TASKS, alone, practice, results
 from test_trials_tools import FakeBox, ToolTest
 
@@ -35,6 +36,11 @@ def trace(answer: str | None) -> str:
     if answer is not None:
         events.append({"type": "result", "subtype": "success", "is_error": False, "result": answer})
     return "\n".join(json.dumps(e) for e in events) + "\n"
+
+
+def got(text: str, clipped: bool = False) -> dict:
+    """One answer as the helper writes it to answers.json."""
+    return {"text": text, "clipped": clipped}
 
 
 class HelperTest(unittest.TestCase):
@@ -69,17 +75,18 @@ class HelperTest(unittest.TestCase):
     def test_each_runs_final_answer_is_taken_from_its_transcript(self):
         self.write_run({("t01", "with"): "The whole memo", ("t01", "without"): "Another memo"})
         rc, answers = self.run_helper()
-        self.assertEqual((rc, answers), (0, {"t01": {"with": "The whole memo", "without": "Another memo"}}))
+        self.assertEqual((rc, answers), (0, {"t01": {"with": got("The whole memo"), "without": got("Another memo")}}))
 
     def test_a_run_with_no_final_answer_or_no_transcript_is_left_out(self):
         self.write_run({("t01", "with"): None, ("t01", "without"): "missing", ("t02", "with"): "kept"})
-        self.assertEqual(self.run_helper()[1], {"t02": {"with": "kept"}})
+        self.assertEqual(self.run_helper()[1], {"t02": {"with": got("kept")}})
 
-    def test_a_long_answer_is_cut_so_the_file_stays_small(self):
+    def test_a_long_answer_is_cut_so_the_file_stays_small_and_says_it_was(self):
         self.write_run({("t01", "with"): "é" * 200_000})
-        text = self.run_helper()[1]["t01"]["with"]
-        self.assertLessEqual(len(json.dumps(text).encode()), self.helper.FULL)
-        self.assertTrue(text and set(text) == {"é"})
+        kept = self.run_helper()[1]["t01"]["with"]
+        self.assertLessEqual(len(json.dumps(kept["text"]).encode()), self.helper.FULL)
+        self.assertTrue(kept["text"] and set(kept["text"]) == {"é"})
+        self.assertIs(kept["clipped"], True)
 
     def test_the_evals_exit_code_passes_through_and_broken_results_write_nothing(self):
         for broken in ("{not json", '{"cases": [{"name": "t01", "arms": {"with": {"a": 1}}}]}'):
@@ -108,7 +115,7 @@ class ReadTest(ToolTest):
 
     def test_whole_answers_replace_what_the_judge_was_shown(self):
         out = self.score(results(("11", "11"), ("11", "11")),
-                         {"t01": {"with": "The whole memo", "without": "Another memo"}})
+                         {"t01": {"with": got("The whole memo"), "without": got("Another memo")}})
         first, second = out["tasks"]
         self.assertEqual((first["with"]["answer"], first["with"]["whole"]), ("The whole memo", True))
         self.assertEqual(first["without"]["answer"], "Another memo")
@@ -116,7 +123,8 @@ class ReadTest(ToolTest):
                          "a run with no whole answer keeps the judge's excerpt, and says so")
 
     def test_an_answers_file_of_the_wrong_shape_is_ignored(self):
-        for bad in ([], {"t01": "flat"}, {"t01": {"with": 5}}, {"t01": {"sideways": "x"}}, "nope"):
+        for bad in ([], {"t01": "flat"}, {"t01": {"with": 5}}, {"t01": {"with": "bare text"}},
+                    {"t01": {"with": {"text": 5}}}, {"t01": {"sideways": got("x")}}, "nope"):
             with self.subTest(bad=bad):
                 out = self.score(results(("11", "11"), ("11", "11")), bad)
                 self.assertEqual({t["with"]["answer"] for t in out["tasks"]}, {"the answer"})
@@ -126,11 +134,34 @@ class ReadTest(ToolTest):
         self.assertEqual(out["tasks"][0]["with"]["whole"], False)
 
     def test_a_whole_answer_is_cut_to_the_same_size_as_any_other(self):
-        out = self.score(results(("11", "11"), ("11", "11")), {"t01": {"with": "x" * 500_000}})
-        self.assertEqual(len(out["tasks"][0]["with"]["answer"]), plugin_eval.FULL)
+        out = self.score(results(("11", "11"), ("11", "11")), {"t01": {"with": got("x" * 500_000)}})
+        kept = out["tasks"][0]["with"]
+        self.assertEqual((len(kept["answer"]), kept["clipped"]), (plugin_eval.FULL, True))
+
+    def test_an_answer_the_helper_cut_is_stored_as_clipped(self):
+        """Wide characters: the helper cuts this to fit, and what is left fits skillcheck's own cap, so only the
+        helper's word says the end is gone."""
+        helper = load_helper()
+        work = Path(tempfile.mkdtemp(prefix="skillcheck-answers-"))
+        self.addCleanup(__import__("shutil").rmtree, work, True)
+        (work / "t.jsonl").write_text(trace("é" * 200_000), encoding="utf-8")
+        (work / "results.json").write_text(json.dumps(
+            {"cases": [{"name": "t01", "arms": {"with": [{"tracePath": str(work / "t.jsonl")}]}}]}), encoding="utf-8")
+        cwd = os.getcwd()
+        os.chdir(work)
+        try:
+            with mock.patch.object(helper.subprocess, "run", return_value=mock.Mock(returncode=0)):
+                helper.main(["claude", "plugin", "eval"])
+        finally:
+            os.chdir(cwd)
+        out = self.score(results(("11", "11"), ("11", "11")), (work / "answers.json").read_bytes())
+        stored, rows = answers.split("tr_1", out)
+        self.assertIs(stored["tasks"][0]["with"]["clipped"], True)
+        self.assertEqual(rows[0]["text"], out["tasks"][0]["with"]["answer"], "skillcheck's cap took nothing more")
+        self.assertNotIn("clipped", stored["tasks"][0]["without"])
 
     def test_the_no_skill_run_keeps_whole_answers_too(self):
-        fake = self.use(FakeBox({"results.json": alone("10"), "answers.json": {"t01": {"with": "No-skill memo"}}}))
+        fake = self.use(FakeBox({"results.json": alone("10"), "answers.json": {"t01": {"with": got("No-skill memo")}}}))
         fake.rehearsal = {"files": {"results.json": alone("11")}}
         out = plugin_eval.baseline(TASKS, key="sk", model="claude-sonnet-5-5", limit_usd=2.0,
                                    cancel=threading.Event(), step=self.steps.append)

@@ -41,8 +41,10 @@ export interface TaskAnswer {
   readonly missed?: string;
   /** Only the first part is here; the whole answer is read with trials.answer. */
   readonly cut?: boolean;
-  /** On a Claude Code run: true when this is the whole answer, not only what its judge was shown. */
+  /** On a Claude Code run: true when this is Claude's own answer, not only what its judge was shown. */
   readonly whole?: boolean;
+  /** The answer was too long to keep whole: even the one trials.answer reads lacks its end. */
+  readonly clipped?: boolean;
 }
 
 export interface TaskResult {

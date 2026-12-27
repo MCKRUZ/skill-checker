@@ -52,6 +52,28 @@ class WazaKeepsTest(unittest.TestCase):
         self.assertEqual(waza._answer(run, ("The answer is done",))["answer"], LONG)
 
 
+class ClippedTest(unittest.TestCase):
+    """An answer too long to keep even apart loses its end, and the Test tab must say so rather than call it whole."""
+
+    def stored(self, final_output: str) -> tuple[dict, list[dict]]:
+        half = waza._answer({"final_output": final_output, "status": "passed", "validations": {}}, ("Done",))
+        result, rows = answers.split("tr_1", {**scored("short"), "tasks": [{**scored("short")["tasks"][0],
+                                                                              "with": half}]})
+        return result["tasks"][0]["with"], rows
+
+    def test_an_answer_longer_than_what_is_kept_is_marked_clipped(self):
+        for name, text in {"long": "a" * 70_000, "short but written large": '"' * 40_000}.items():
+            with self.subTest(name):
+                half, rows = self.stored(text)
+                self.assertTrue(half.get("clipped"), "the end of this answer is gone")
+                self.assertLess(len(rows[0]["text"]), len(text))
+
+    def test_an_answer_kept_whole_is_not_marked(self):
+        half, rows = self.stored(LONG)
+        self.assertEqual(rows[0]["text"], LONG)
+        self.assertNotIn("clipped", half)
+
+
 class ServiceTest(service_tests.TrialsBase):
     def run_with(self, result: dict) -> dict:
         self.score.side_effect = lambda *_a, **_k: result

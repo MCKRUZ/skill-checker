@@ -120,8 +120,13 @@ import {
                         [disabled]="loading() === t.id + ':' + half.key"
                         (click)="showWhole(t.id, half.key)"
                       >
-                        Show the whole answer
+                        {{ half.clipped ? 'Show more of the answer' : 'Show the whole answer' }}
                       </button>
+                    }
+                    @if (half.clipped) {
+                      <p class="faint small">
+                        This answer was too long to keep whole, so its end is missing.
+                      </p>
                     }
                   </div>
                 }

@@ -74,18 +74,19 @@ def _eval_job(ablation: str, model: str, limit_usd: float, plugin: dict[str, byt
                       timeout=3600, stall_timeout=900)
 
 
-def _whole(result: box.BoxResult) -> dict[str, dict[str, str]]:
-    """The helper's whole answers by task and half. It is the box's file, so anything not of its shape counts as none:
-    the judge's excerpt is still there to show."""
+def _whole(result: box.BoxResult) -> dict[str, dict[str, dict]]:
+    """The helper's whole answers by task and half, each {"text", "clipped"}: clipped where its end is gone. It is the
+    box's file, so anything not of its shape counts as none: the judge's excerpt is still there to show."""
     try:
         data = box_text.json_text(result.files.get("answers.json") or b"{}")
     except (ValueError, RecursionError):
         return {}
     if not isinstance(data, dict):
         return {}
-    return {case: {arm: text[:FULL] for arm, text in halves.items()} for case, halves in data.items()
+    return {case: {arm: {"text": got["text"][:FULL], "clipped": got.get("clipped") is True or len(got["text"]) > FULL}
+                   for arm, got in halves.items()} for case, halves in data.items()
             if isinstance(halves, dict) and halves.keys() <= {"with", "without"}
-            and all(isinstance(text, str) for text in halves.values())}
+            and all(isinstance(got, dict) and isinstance(got.get("text"), str) for got in halves.values())}
 
 
 def _read_alone(result: box.BoxResult, tasks: SkillTasks) -> list[dict]:
@@ -184,9 +185,10 @@ def _grades(run: dict[str, Any]) -> dict[str, dict]:
     return {g["name"]: g for g in run.get("graders") or []}
 
 
-def _answer(run: dict[str, Any], task: SkillTask, whole: str | None = None) -> dict:
+def _answer(run: dict[str, Any], task: SkillTask, whole: dict | None = None) -> dict:
     """One answer and its marks. They are all None where the run broke: that says nothing of the skill. The answer is
-    the whole one where the box's helper kept it (`whole` true), or else only what the first judge was shown."""
+    Claude's own where the box's helper kept it (`whole` true, and `clipped` if its end is gone), or else only what the
+    first judge was shown."""
     grades, broke = _grades(run), str(run.get("error") or "")
     marks = []
     for n in range(1, len(task.checks) + 1):
@@ -195,8 +197,11 @@ def _answer(run: dict[str, Any], task: SkillTask, whole: str | None = None) -> d
         why = str(grade.get("explanation") or "") if grade and met is False else ""
         marks.append({"met": met if isinstance(met, bool) else None, "why": why[:KEEP]})
     first = grades.get("check-01") or {}
-    answer = whole if whole is not None else str(first.get("evidence") or "")[:FULL]
-    return {"answer": answer, "whole": whole is not None, "error": broke[:KEEP], "marks": marks}
+    evidence = str(first.get("evidence") or "")
+    answer = whole["text"] if whole is not None else evidence[:FULL]
+    clipped = whole["clipped"] if whole is not None else len(evidence) > FULL
+    return {"answer": answer, "whole": whole is not None, "error": broke[:KEEP], "marks": marks,
+            **({"clipped": True} if clipped else {})}
 
 
 def _used(run: dict[str, Any], task: SkillTask) -> bool | None:

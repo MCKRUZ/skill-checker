@@ -71,7 +71,8 @@ class StoredRunTest(ToolTest):
         report = json.dumps(results(("11", "11"), ("11", "11"))).replace("the answer", f"the {HALF} answer")
         long_whole = "x" * 7000 + HALF
         fake = self.use(FakeBox({"results.json": report.encode(),
-                                 "answers.json": f'{{"t01": {{"with": "{long_whole}", "without": "{HALF}"}}}}'.encode()}))
+                                 "answers.json": (f'{{"t01": {{"with": {{"text": "{long_whole}"}}, '
+                                                  f'"without": {{"text": "{HALF}"}}}}}}').encode()}))
         fake.rehearsal = {"files": {"results.json": practice()}}
         out = plugin_eval.score(self.folder, "my-skill", TASKS, key="sk", model="claude-sonnet-5-5", limit_usd=2.0,
                                 cancel=threading.Event(), step=self.steps.append)

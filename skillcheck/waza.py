@@ -120,12 +120,14 @@ def _grade(run: dict[str, Any]) -> dict[str, Any]:
 
 def _answer(run: dict[str, Any], checks: tuple[str, ...]) -> dict:
     """One answer and its marks. They are all None where the agent or the judge broke down: that says nothing of the
-    skill."""
+    skill. `clipped` where the answer was too long to keep whole."""
     grade = _grade(run)
     broke = run["status"] not in ("passed", "failed") or grade.get("feedback", NO_VERDICT) == NO_VERDICT
     error = str(grade.get("feedback") or run.get("error_msg") or "It was never graded") if broke else ""
-    return {"answer": str(run.get("final_output") or "")[:FULL], "error": error[:KEEP],
-            "marks": _marks({} if broke else grade.get("details") or {}, checks)}
+    answer = str(run.get("final_output") or "")
+    return {"answer": answer[:FULL], "error": error[:KEEP],
+            "marks": _marks({} if broke else grade.get("details") or {}, checks),
+            **({"clipped": True} if len(answer) > FULL else {})}
 
 
 def _marks(details: dict[str, Any], checks: tuple[str, ...]) -> list[dict]:

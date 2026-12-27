@@ -4,8 +4,9 @@ keep only what each judge was shown of an answer.
 
     python eval_answers.py claude plugin eval ... --json results.json
 
-answers.json: {"<case>": {"<arm>": "<final answer>"}}, each answer cut to FULL bytes of JSON. A run with no transcript
-or no final answer is left out. Anything that goes wrong here leaves the eval's own results as they are.
+answers.json: {"<case>": {"<arm>": {"text": "<final answer>", "clipped": <bool>}}}, each answer cut to FULL bytes of
+JSON and `clipped` where that took its end. A run with no transcript or no final answer is left out. Anything that goes
+wrong here leaves the eval's own results as they are.
 """
 from __future__ import annotations
 
@@ -32,14 +33,15 @@ def final_answer(trace: Path) -> str | None:
     return found
 
 
-def cut(text: str) -> str:
-    while len(json.dumps(text).encode()) > FULL:
-        text = text[:len(text) * 9 // 10]
-    return text
+def cut(text: str) -> dict:
+    kept = text
+    while len(json.dumps(kept).encode()) > FULL:
+        kept = kept[:len(kept) * 9 // 10]
+    return {"text": kept, "clipped": len(kept) < len(text)}
 
 
-def collect() -> dict[str, dict[str, str]]:
-    found: dict[str, dict[str, str]] = {}
+def collect() -> dict[str, dict[str, dict]]:
+    found: dict[str, dict[str, dict]] = {}
     for case in json.loads(RESULTS.read_text(encoding="utf-8")).get("cases") or []:
         for arm, runs in (case.get("arms") or {}).items():
             path = runs[0].get("tracePath") if runs else None
