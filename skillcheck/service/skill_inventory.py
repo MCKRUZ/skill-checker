@@ -19,7 +19,6 @@ from .usage import NOT_IMPORTED, Usage
 
 # a claude.ai connector's skills are listed under the connector's id, which is a UUID
 CONNECTOR_SKILL = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:", re.IGNORECASE)
-DESCRIPTION_CAP = 300   # the list stays small; the skill's own page has the whole text
 
 
 def _frontmatter(folder: Path) -> dict:
@@ -77,8 +76,7 @@ class SkillInventory:
         for f in found:
             row = board.get(f.ref)
             fm = _frontmatter(f.path)
-            name, description = (row["name"], row["description"]) if row else (
-                _name(fm, f.path), " ".join(str(fm.get("description") or "").split()))
+            name = row["name"] if row else _name(fm, f.path)
             o = f.origin
             project = Path(o["project"]) if o.get("project") else None
             plugin = plugin_states.get(o.get("plugin", "")) if o.get("via") == "plugin" else None
@@ -88,7 +86,7 @@ class SkillInventory:
             # A user-only skill is as good as one hidden by its own file: Claude reads nothing of it.
             user_only = bool(switch) and switch["state"] == USER and not switch["on_in"]
             skills.append({
-                "ref": f.ref, "name": name, "description": description[:DESCRIPTION_CAP],
+                "ref": f.ref, "name": name, "description": " ".join(str(fm.get("description") or "").split()),
                 "tokens": 0 if user_only else skill_listing.tokens(name, fm),
                 "hidden": user_only or skill_listing.hidden(fm), "path": str(f.path),
                 "listed": self._listed(listing, name, f.path, o),
