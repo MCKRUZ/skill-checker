@@ -329,4 +329,7 @@ h4 {
 .tool-list dd {
   margin: 0 0 6px;
   color: var(--ink-2);
+  /* The server's own line breaks: a long description is often a list. */
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }

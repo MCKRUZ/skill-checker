@@ -26,6 +26,7 @@ from .switch_log import MINE, SwitchLog
 VERBS = {"on": "Turn on", "off": "Turn off", "approve": "Approve", "reject": "Reject"}
 NPM_FRESH = timedelta(days=7)
 NPM_RETRY = timedelta(days=1)
+TOOL_TEXT = 16_384   # the most of a tool's description Claude Code lets Claude read
 
 
 def _need(p: dict, key: str) -> str:
@@ -238,6 +239,8 @@ def _record(result: mcp_probe.ProbeResult, server: mcp_servers.Server, tool_sear
             "server_name": result.server_name, "server_version": result.server_version,
             "protocol_version": result.protocol_version,
             "instructions": mcp_risks.scrub(result.instructions[:2000], server.public()),
-            "tools": [{"name": t.name, "description": t.description[:300]} for t in result.tools],
+            "tools": [{"name": t.name,
+                       "description": mcp_about.clip(mcp_risks.scrub(t.description, server.public()), TOOL_TEXT)}
+                      for t in result.tools],
             "at_start": result.at_start, "all_tools": result.all_tools,
             "loaded": mcp_probe.tokens_loaded(result, tool_search, always if isinstance(always, bool) else None)}
