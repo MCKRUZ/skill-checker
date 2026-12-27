@@ -16,7 +16,6 @@ from ..claude_parts import AGENTS, Part
 from ..text_files import TextFileError
 from .file_changes import FileChanges
 from .protocol import ApiError
-from .skill_inventory import skill_name
 
 USER, PROJECT, PLUGIN = "user", "project", "plugin"
 
@@ -72,7 +71,7 @@ class Parts:
             if f.origin.get("via") in ("plugin", "claude_ai"):
                 continue
             where = "" if f.origin.get("applies") == "global" else str(f.origin.get("project", ""))
-            out.setdefault(where, []).append(skill_name(f.path))
+            out.setdefault(where, []).append(claude_code.skill_name(f.path))
         return out
 
     def _item(self, kind: str, file: str) -> dict:

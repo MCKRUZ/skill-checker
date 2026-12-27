@@ -213,18 +213,19 @@ class SkillSwitch:
             notes += self._kept(snap, name, turn)
         return {"writes": [write], "texts": texts, "notes": notes}
 
-    def plan_set(self, row: dict, base: str, except_in: list[str], rows: list[dict], rest: str = OFF) -> dict:
+    def plan_set(self, row: dict, base: str, except_in: list[str], rows: list[dict], rest: str = OFF,
+                 snap: switches.Snapshot | None = None) -> dict:
         """A choice of where the skill is on: `base` everywhere, the other way round in the projects `except_in`,
-        and `rest` (off or user-only) wherever that leaves it not on."""
+        and `rest` (off or user-only) wherever that leaves it not on. A set planning many skills passes one `snap`."""
         if base not in TURNS or rest not in RESTS:
             raise ApiError("base must be on or off, and rest off or user")
         own = self._kind(row)
-        known = self.projects()
+        snap = snap or self.snapshot()
+        known = snap.projects
         picked = [self._project(p, known) for p in except_in]
         if own is not None and any(not same_key(p, own) for p in picked):
             raise ApiError(f"This skill belongs to the project {claude_code.project_label(own)}; it only runs there.")
         keys = {claude_code.project_key(p) for p in picked}
-        snap = self.snapshot()
         name = row["name"]
         user = switches.user_file(self.home)
         user_now = snap.value(user, switches.SKILLS, name)

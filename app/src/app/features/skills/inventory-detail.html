@@ -55,12 +55,17 @@
 
 <section class="part" aria-labelledby="on-title">
   <h3 id="on-title">On, user-only or off</h3>
+  @if (s.set) {
+    <sc-set-switch-panel [skill]="s" />
+  }
   @switch (place()) {
     @case ('plugin') {
-      <p class="plain">
-        It comes with the {{ pluginName() }} plugin, so it’s on wherever that plugin is on. Switch
-        the plugin on the <a routerLink="/plugins">Plugins page</a>.
-      </p>
+      @if (!s.set) {
+        <p class="plain">
+          It comes with the {{ pluginName() }} plugin, so it’s on wherever that plugin is on. Switch
+          the plugin on the <a routerLink="/plugins">Plugins page</a>.
+        </p>
+      }
     }
     @case ('claude_ai') {
       <p class="plain">
@@ -68,10 +73,15 @@
       </p>
     }
     @default {
+      @if (s.set) {
+        <h4 class="alone">Only this skill</h4>
+      }
       @if (board(); as b) {
         <sc-switch-panel [skill]="b" />
       } @else if (s.board_id) {
         <p class="plain">Reading its switch…</p>
+      } @else if (s.set) {
+        <p class="plain">Import it to the board to switch only this skill from here.</p>
       } @else {
         <p class="plain">Import it to the board to switch it from here.</p>
       }
