@@ -10,6 +10,7 @@ from .. import claude_code, switches
 from .jobs import Jobs
 from .plugin_switch import PluginSwitch
 from .protocol import ApiError
+from .set_switch import SetSwitch
 from .skill_switch import EVERYWHERE, OFF, RESTS, TURNS, SkillSwitch, is_personal, project_of_row
 from .store import Store
 from .switch_log import SwitchLog
@@ -52,12 +53,16 @@ class SwitchApi:
         self.log = SwitchLog(store, app_home / "settings-backups")
         self.skills = SkillSwitch(self.log, user_home)
         self.plugins = PluginSwitch(self.log, user_home, cli)
+        self.sets = SetSwitch(self.log, user_home, self.skills, self.plugins)
 
     def handlers(self) -> dict[str, Callable[[dict], Any]]:
         return {
             "switch.skill.where": lambda p: self.skills.where(self.workspace.skill(need(p, "skill_id"))),
             "switch.skill.set.preview": self.skill_set_preview,
             "switch.skill.set.apply": self.skill_set_apply,
+            "switch.set.where": lambda p: self.sets.where(need(p, "ref")),
+            "switch.set.preview": lambda p: self.sets.preview(need(p, "ref"), *_choice(p)),
+            "switch.set.apply": self.set_apply,
             "switch.plugin.preview": lambda p: self.plugins.preview(need(p, "plugin_id"), *_switch(p)),
             "switch.plugin.apply": self.plugin_apply,
             "switch.undo": self.undo,
@@ -123,6 +128,22 @@ class SwitchApi:
             return changes[0]
 
         return self.jobs.start("switch", f"Choose where {row['name']} is on", row["id"], work).view()
+
+    def set_apply(self, p: dict) -> dict:
+        ref = need(p, "ref")
+        base, except_in, rest = _choice(p)
+        s, names = self.sets.names(ref)
+
+        def work(job):
+            changes = self.sets.apply(job, ref, base, except_in, rest)
+            if s.plugin:
+                job.emit("plugins.changed", {"plugin_id": s.plugin})
+            for r in self.rows():
+                if r["name"] in names:
+                    job.emit("skill.changed", {"skill_id": r["id"]})
+            return changes[0]
+
+        return self.jobs.start("switch", f"Choose where {s.title} and its skills are on", ref, work).view()
 
     def plugin_apply(self, p: dict) -> dict:
         plugin_id = need(p, "plugin_id")

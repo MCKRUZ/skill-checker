@@ -280,16 +280,18 @@ def plugins(home: Path) -> list[Plugin]:
     return out
 
 
+def skill_name(folder: Path) -> str:
+    """The skill's name as its SKILL.md gives it, else its folder's name."""
+    try:
+        name = parse_frontmatter((folder / "SKILL.md").read_text(encoding="utf-8", errors="replace"))[0].get("name")
+    except OSError:
+        name = None
+    return name if isinstance(name, str) and name.strip() else folder.name
+
+
 def plugin_skill_names(plugin: Plugin) -> list[str]:
     """Each skill's name as its SKILL.md gives it (a skill at the plugin's root sits in a version folder)."""
-    names = []
-    for f in _plugin_folders(plugin.install):
-        try:
-            name = parse_frontmatter((f / "SKILL.md").read_text(encoding="utf-8", errors="replace"))[0].get("name")
-        except OSError:
-            name = None
-        names.append(name if isinstance(name, str) and name.strip() else f.name)
-    return names
+    return [skill_name(f) for f in _plugin_folders(plugin.install)]
 
 
 def _switched_on_in(project: Path, plugin_id: str):

@@ -11,7 +11,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .. import claude_code, mcp_servers, switches
-from .skill_inventory import skill_name
 from .skill_switch import OFF, ON, USER, state_of
 
 MEMORY_FILES = ("CLAUDE.md", "CLAUDE.local.md", ".claude/CLAUDE.md")
@@ -49,7 +48,7 @@ class Projects:
         found = claude_code.find_skills(self.home)
         # Switches go by the name in the skill's own file, which can differ from its folder's.
         # Plugin and Claude.ai skills have switches of their own (their plugin; Claude.ai), not skillOverrides.
-        names = {f.ref: skill_name(f.path) for f in found if f.origin.get("via") not in ("plugin", "claude_ai")}
+        names = {f.ref: claude_code.skill_name(f.path) for f in found if f.origin.get("via") not in ("plugin", "claude_ai")}
         personal = sorted({names[f.ref] for f in found if f.ref in names and f.origin.get("applies") == "global"})
         servers = mcp_servers.inventory(self.home)
         plugins = [(p, *self.plugin_state(snap, p, labels)) for p in claude_code.plugins(self.home)]

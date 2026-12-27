@@ -1,4 +1,37 @@
-import { SkillUsage, SwitchInfo, Verdict } from './models';
+import { SkillUsage, SkillWhere, SwitchChange, SwitchInfo, Verdict } from './models';
+
+/**
+ * Skills that switch together: a suite (a skill whose folder holds other skills), a pack (the skills one
+ * installer brought from one repo) or a plugin.
+ */
+export interface SkillSetInfo {
+  readonly kind: 'suite' | 'pack' | 'plugin';
+  /** The lead skill's name, the pack's owner/repo, or the plugin's name. */
+  readonly title: string;
+  /** A suite's lead skill; null for a pack or plugin. */
+  readonly lead: string | null;
+  /** The plugin's id (name@marketplace); '' for the rest. */
+  readonly plugin: string;
+  /** Every skill in it, the lead too. */
+  readonly count: number;
+}
+
+/** Where a set is on now, and which of its skills move with it. */
+export interface SetWhere extends SkillWhere, SkillSetInfo {
+  /** False for a plugin: Claude Code has no user-only for one. */
+  readonly user_only: boolean;
+  /** What the set is everywhere, where the picker starts when it is off in some places and user-only in others. */
+  readonly start_rest: 'off' | 'user';
+  /** The only project a project's own plugin can be on in; '' for the rest. */
+  readonly own_project: string;
+  /** Every skill but the lead; `follows` when it is set the same way as the set, so it moves with it. */
+  readonly members: readonly {
+    readonly ref: string;
+    readonly name: string;
+    readonly follows: boolean;
+  }[];
+  readonly changes: readonly SwitchChange[];
+}
 
 /** Who made a skill: you, someone it was downloaded from, a likely download, or not known yet. */
 export type MadeKind = 'made' | 'downloaded' | 'probably' | 'unchecked' | 'unknown';
@@ -57,6 +90,8 @@ export interface InventorySkill {
   readonly project_name: string;
   /** Claude Code's own switch (on, off or user-only) for a personal or project skill; null for plugin and Claude.ai skills. */
   readonly switch: SwitchInfo | null;
+  /** The suite, pack or plugin it switches with; null when it switches alone. */
+  readonly set: SkillSetInfo | null;
   /** For a plugin's skill: whether its plugin is on, and the projects where the plugin is switched the other way. */
   readonly plugin_on: boolean | null;
   readonly plugin_differs: readonly string[];

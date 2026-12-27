@@ -1,0 +1,42 @@
+:host {
+  display: block;
+}
+
+.set {
+  margin-bottom: 12px;
+}
+
+h4 {
+  margin: 0 0 4px;
+  font-size: 13.5px;
+}
+
+.plain {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+
+.line {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.state {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.changes {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  font-size: 12.5px;
+}

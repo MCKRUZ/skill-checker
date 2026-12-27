@@ -12,6 +12,7 @@ from .. import claude_code, skill_listing
 from ..session_logs import project_of
 from ..skill_listing import CUT, FULL, NAME_ONLY, Listing, Listings
 from ..targets import parse_frontmatter
+from .set_switch import find_sets, summary
 from .store import Store
 from .skill_switch import USER
 from .switch_api import SwitchApi
@@ -31,11 +32,6 @@ def _frontmatter(folder: Path) -> dict:
 
 def _name(fm: dict, folder: Path) -> str:
     return str(fm.get("name") or folder.name)
-
-
-def skill_name(folder: Path) -> str:
-    """The skill's name, as the board's import reads it (targets.load_skill)."""
-    return _name(_frontmatter(folder), folder)
 
 
 def _listed_names(name: str, folder: Path, origin: dict) -> list[str]:
@@ -73,6 +69,10 @@ class SkillInventory:
         plugins = {p.id: p for p in claude_code.plugins(self.home)}
         plugin_states = {pid: self.switches.plugins.state(snap, p, labels) for pid, p in plugins.items()}
         listing = self.listings.newest()
+        sets: dict[str, dict] = {}
+        for s in find_sets(found):      # the first set a skill is in, as switching it finds (set_of)
+            for m in s.everyone():
+                sets.setdefault(m.found.ref, summary(s))
         skills = []
         for f in found:
             row = board.get(f.ref)
@@ -96,7 +96,7 @@ class SkillInventory:
                 "repo": o.get("repo", ""), "linked_from": o.get("linked_from", ""),
                 "project": str(project or ""),
                 "project_name": (labels.get(project) or claude_code.project_label(project)) if project else "",
-                "switch": switch,
+                "switch": switch, "set": sets.get(f.ref),
                 "plugin_on": plugin[0] if plugin else None, "plugin_differs": plugin[1] if plugin else [],
                 "board_id": row["id"] if row else None,
                 "verdict": (check or {}).get("verdict") or None, "checked_at": (check or {}).get("finished_at"),

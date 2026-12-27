@@ -9,6 +9,7 @@ import { UsagePanel } from '../skill/usage-panel';
 import { VerdictBadge } from '../../shared/verdict-badge';
 import { MadeByPanel } from './made-by-panel';
 import { PackRemovePanel } from './pack-remove-panel';
+import { SetSwitchPanel } from './set-switch-panel';
 import { listedText, onLine, placeOf, sourceLine } from './skill-words';
 
 /** The right pane of the Skills page: one skill, what it is, where it loads, its switch, runs and last check. */
@@ -19,6 +20,7 @@ import { listedText, onLine, placeOf, sourceLine } from './skill-words';
     MadeByPanel,
     PackRemovePanel,
     RouterLink,
+    SetSwitchPanel,
     SwitchPanel,
     UsagePanel,
     VerdictBadge,
