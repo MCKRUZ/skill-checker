@@ -9,6 +9,32 @@ export const RANGES: readonly { readonly days: DayRange; readonly label: string 
   { days: 0, label: 'All time' },
 ];
 
+/** How every cost, token and reply filter on the Usage page asks, whatever it is a column of. */
+export const COST_FILTER = {
+  filter: 'number',
+  unit: 'US dollars',
+  ranges: [
+    { label: 'Under 1', min: null, max: 0.9999 },
+    { label: '10 or more', min: 10, max: null },
+    { label: '100 or more', min: 100, max: null },
+  ],
+} as const;
+export const TOKEN_FILTER = {
+  filter: 'number',
+  unit: 'tokens',
+  ranges: [
+    { label: '1 million or more', min: 1_000_000, max: null },
+    { label: '100 million or more', min: 100_000_000, max: null },
+  ],
+} as const;
+export const REPLY_FILTER = {
+  filter: 'number',
+  ranges: [
+    { label: '100 or more', min: 100, max: null },
+    { label: '1,000 or more', min: 1000, max: null },
+  ],
+} as const;
+
 const COMPACT = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 const WHOLE = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 const CENTS = new Intl.NumberFormat('en-US', {

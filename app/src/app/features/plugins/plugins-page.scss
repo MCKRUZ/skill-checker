@@ -35,14 +35,9 @@
   border-bottom: 1px solid var(--grid);
 }
 
-.tools input {
+.tools input,
+.tools select {
   width: 100%;
-}
-
-.selects {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
 }
 
 .list {

@@ -13,13 +13,17 @@ import { RouterLink } from '@angular/router';
 import { Engine } from '../../core/engine';
 import { ProjectChoice, ReorgPreview, SkillSummary } from '../../core/models';
 import { Notifier } from '../../core/notifier';
-import { PluginInfo } from '../../core/plugin-models';
+import { NamedPart, PluginInfo } from '../../core/plugin-models';
 import { ExternalLink } from '../../shared/external-link';
-import { AgoPipe } from '../../shared/format';
+import { GridColumn } from '../../shared/data-grid/grid-model';
+import { FilterButton } from '../../shared/filters/filter-button';
+import { FilterChips } from '../../shared/filters/filter-chips';
+import { FilterState } from '../../shared/filters/filter-state';
+import { AgoPipe, timeOf } from '../../shared/format';
 import { undoable } from '../../shared/reorg';
 import { switchSummary } from '../../shared/switches';
 import { projectGroups } from '../../shared/project-groups';
-import { VerdictBadge } from '../../shared/verdict-badge';
+import { VerdictBadge, verdictWord } from '../../shared/verdict-badge';
 import {
   PluginUsage,
   hookLine,
@@ -34,10 +38,38 @@ import {
 type Turn = 'off' | 'on';
 const EVERYWHERE = 'everywhere';
 
+/** One of the plugin's skills, with its board row when it has one. */
+interface SkillRow extends NamedPart {
+  readonly id: string;
+  readonly row: SkillSummary | null;
+}
+
+const checked = ({ row }: SkillRow) => {
+  const verdict = row?.latest_check?.verdict;
+  return verdict ? verdictWord(verdict) : row ? 'Not checked' : 'Not imported';
+};
+
+const COLUMNS: readonly GridColumn<SkillRow>[] = [
+  { id: 'name', header: 'Skill', value: (s) => s.name, filter: 'text' },
+  { id: 'does', header: 'What it does', value: (s) => s.description, filter: 'text' },
+  { id: 'runs', header: 'Runs, 30 d', value: (s) => s.row?.usage?.uses_30d ?? 0, filter: 'number' },
+  { id: 'last', header: 'Last run', value: (s) => timeOf(s.row?.usage?.last_used), filter: 'date' },
+  { id: 'check', header: 'Check', value: checked, filter: 'choice' },
+];
+
 /** Everything about one plugin, and its on/off switch: preview first, confirm, then Undo. */
 @Component({
   selector: 'sc-plugin-detail',
-  imports: [DatePipe, DecimalPipe, RouterLink, AgoPipe, VerdictBadge, ExternalLink],
+  imports: [
+    DatePipe,
+    DecimalPipe,
+    RouterLink,
+    AgoPipe,
+    VerdictBadge,
+    ExternalLink,
+    FilterButton,
+    FilterChips,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './plugin-detail.html',
   styleUrl: './plugin-detail.scss',
@@ -69,13 +101,18 @@ export class PluginDetail {
   protected readonly idle = computed(() => idle(this.plugin(), this.usage()));
   protected readonly latest = computed(() => undoable(this.plugin().changes)?.id ?? '');
   /** The plugin's skills, each with its board row when it has one. */
-  protected readonly skills = computed(() => {
+  protected readonly skills = computed<readonly SkillRow[]>(() => {
     const ids = new Map(this.plugin().skills.map((s) => [s.name, s.id]));
     return this.d().skills.map((s) => {
       const id = ids.get(s.name) ?? '';
       return { ...s, id, row: id ? (this.skillsById().get(id) ?? null) : null };
     });
   });
+  protected readonly filters = new FilterState(
+    () => COLUMNS,
+    () => this.skills(),
+    () => this.pluginId(),
+  );
   protected readonly prefix = computed(() => this.plugin().name);
   /** Whether anything besides skills is listed, for the "Also adds" section. */
   protected readonly extras = computed(() => {

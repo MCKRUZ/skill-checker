@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { filterText } from '../../shared/filters/filters.testing';
 import { Engine } from '../../core/engine';
 import { EngineEvent } from '../../core/models';
 import { PartList } from '../../core/part-models';
@@ -254,12 +255,7 @@ describe('PartsPage', () => {
     editor.value = 'changed';
     editor.dispatchEvent(new Event('input'));
     await settle();
-    button('Filters')!.click();
-    await settle();
-    const name = el().querySelector<HTMLInputElement>('tr.filters input')!;
-    name.value = 'review';
-    name.dispatchEvent(new Event('input'));
-    await settle();
+    await filterText(el(), 'name', 'review', settle);
     expect([...el().querySelectorAll('button.row')].map((b) => b.textContent!.trim())).toEqual([
       'reviewer',
     ]);

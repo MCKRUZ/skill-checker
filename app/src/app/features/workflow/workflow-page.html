@@ -36,57 +36,17 @@
         (input)="filter.set($any($event.target).value)"
         aria-label="Filter skills"
       />
-      <select
-        [value]="where()"
-        (change)="where.set($any($event.target).value)"
-        aria-label="Where the skill applies"
-      >
-        <option value="">Applies anywhere</option>
-        @for (o of whereChoices(); track o.value) {
-          <option [value]="o.value">{{ o.label }} ({{ o.count }})</option>
-        }
-      </select>
-      <select
-        [value]="from()"
-        (change)="from.set($any($event.target).value)"
-        aria-label="Where the skill came from"
-      >
-        <option value="">From anywhere</option>
-        @for (o of fromChoices(); track o.value) {
-          <option [value]="o.value">{{ o.label }} ({{ o.count }})</option>
-        }
-      </select>
-      <select
-        [value]="state()"
-        (change)="state.set($any($event.target).value)"
-        aria-label="Switched on, off or user-only, or in more than one place"
-      >
-        <option value="">Any switch</option>
-        @for (o of stateChoices(); track o.value) {
-          <option [value]="o.value">{{ o.label }} ({{ o.count }})</option>
-        }
-      </select>
-      @if (store.usageRead()) {
-        <select
-          [value]="used()"
-          (change)="used.set($any($event.target).value)"
-          aria-label="How recently the skill ran"
-        >
-          <option value="">Any usage</option>
-          @for (o of usedChoices(); track o.value) {
-            <option [value]="o.value">{{ o.label }} ({{ o.count }})</option>
-          }
-        </select>
-      }
-      @if (filtered()) {
-        <span class="faint shown">Showing {{ visible().length }} of {{ store.skills().length }}</span>
+      <sc-filter-chips [filters]="filters" [all]="true" />
+      @if (filter().trim() && !filters.count()) {
+        <span class="faint shown">{{ visible().length }} of {{ store.skills().length }} shown</span>
       }
       <span class="faint usage-note" [title]="usageGaps()">
         @if (store.readingUsage()) {
           Reading Claude Code's logs for skill runs…
         } @else if (store.usage(); as u) {
           @if (u.last_scan && u.first_run) {
-            Usage: {{ u.matched }} runs since {{ u.first_run | date: 'd MMM y' }}, this computer only
+            Usage: {{ u.matched }} runs since {{ u.first_run | date: 'd MMM y' }}, this computer
+            only
           }
         }
       </span>
@@ -108,7 +68,12 @@
   } @else {
     <div class="board" [style.grid-template-columns]="gridTemplate()">
       @for (col of columns(); track col.id) {
-        <section class="column" [class]="col.id" [class.empty]="!col.skills.length" [attr.aria-label]="col.title">
+        <section
+          class="column"
+          [class]="col.id"
+          [class.empty]="!col.skills.length"
+          [attr.aria-label]="col.title"
+        >
           <header>
             <h2>{{ col.title }}</h2>
             <span class="n">{{ col.skills.length }}</span>

@@ -9,10 +9,18 @@ import {
 } from '@angular/core';
 import { Engine } from '../../core/engine';
 import { Notifier } from '../../core/notifier';
-import { DayRange, TokenOverview } from '../../core/token-models';
+import { DayRange, DayTotal, TokenOverview } from '../../core/token-models';
+import { GridColumn } from '../../shared/data-grid/grid-model';
+import { FilterButton } from '../../shared/filters/filter-button';
+import { FilterChips } from '../../shared/filters/filter-chips';
+import { FilterState } from '../../shared/filters/filter-state';
+import { timeOf } from '../../shared/format';
 import { InsightOutcomesPanel } from '../insights/insight-outcomes';
 import { Column, ColumnsChart } from './columns-chart';
 import {
+  COST_FILTER,
+  REPLY_FILTER,
+  TOKEN_FILTER,
   breakdown,
   busiestHour,
   cacheShare,
@@ -27,12 +35,20 @@ import {
   unpricedNote,
 } from './usage-words';
 
+/** The day-by-day table's columns. A day is a local date, so it's read as one. */
+const COLUMNS: readonly GridColumn<DayTotal>[] = [
+  { id: 'day', header: 'Day', value: (d) => timeOf(`${d.day}T00:00`), filter: 'date' },
+  { id: 'cost', header: 'Cost', value: (d) => d.cost, ...COST_FILTER },
+  { id: 'tokens', header: 'Tokens', value: (d) => d.tokens, ...TOKEN_FILTER },
+  { id: 'replies', header: 'Replies', value: (d) => d.replies, ...REPLY_FILTER },
+];
+
 type Measure = 'cost' | 'tokens';
 
 /** How much was used over the window: headline figures, each day, each hour of the day, and each model. */
 @Component({
   selector: 'sc-usage-activity',
-  imports: [ColumnsChart, InsightOutcomesPanel],
+  imports: [ColumnsChart, InsightOutcomesPanel, FilterButton, FilterChips],
   templateUrl: './usage-activity.html',
   styleUrls: ['./usage-common.scss', './usage-activity.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -54,6 +70,10 @@ export class UsageActivity {
   protected readonly unpricedNote = unpricedNote;
   protected readonly rangeText = rangeText;
 
+  protected readonly filters = new FilterState(
+    () => COLUMNS,
+    () => (this.data()?.by_day ?? []).slice().reverse(),
+  );
   protected readonly dayRows = computed(() => {
     const d = this.data();
     return d ? everyDay(d.by_day, d.days) : [];

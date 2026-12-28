@@ -1,15 +1,16 @@
 import { SkillSummary } from '../../core/models';
 import { PluginDetails, PluginInfo } from '../../core/plugin-models';
+import { ColumnFilter, choices, keptRows } from '../../shared/filters/filter-model';
 import {
   hookLine,
   hookTools,
   idle,
   matchesText,
   partsLine,
+  pluginColumns,
   pluginUsage,
   scopeLine,
   scopeTag,
-  shows,
   sortPlugins,
   stateLine,
   webLink,
@@ -181,7 +182,35 @@ describe('plugin words', () => {
     expect(idle(plugin('c@m'), old, NOW)).toBe(false);
   });
 
-  it('should filter by state, hooks and text, and sort by use', () => {
+  it('should filter by its switch, hooks, use and what it adds', () => {
+    const none = { uses: 0, uses30: 0, last: '', flagged: 0 };
+    const skills = [{ name: 's', description: '' }];
+    const hooked = plugin('h@m', {}, { hooks: [{ event: 'Stop', matchers: [], count: 1 }] });
+    const mod = plugin('m@m', { on: false }, { mod: true });
+    const some = plugin('s@m', { differs_in: ['alpha'] }, { skills, context_tokens: 900 });
+    const quiet = plugin('q@m', { on: false }, { skills });
+    const all = [hooked, mod, some, quiet];
+    const ran = { ...none, uses: 9, uses30: 3, last: '2026-12-10T00:00:00Z' };
+    const old = { ...none, uses: 1, last: '2026-10-20T00:00:00Z' };
+    const columns = pluginColumns((p) => (p === some ? ran : p === quiet ? old : none), NOW);
+    const kept = (id: string, f: ColumnFilter) =>
+      keptRows(columns, { [id]: f }, all, '', NOW).map((p) => p.id);
+    const only = (...picked: string[]): ColumnFilter => ({ kind: 'choice', picked });
+    expect(kept('on', only('On'))).toEqual(['h@m']);
+    expect(kept('on', only('On', 'On, except in some projects'))).toEqual(['h@m', 's@m']);
+    expect(kept('on', only('Off'))).toEqual(['m@m', 'q@m']);
+    expect(kept('hooks', only('Yes')), 'an interface mod runs code too').toEqual(['h@m', 'm@m']);
+    expect(kept('runs', { kind: 'number', min: 1, max: null })).toEqual(['s@m']);
+    expect(kept('tokens', { kind: 'number', min: 500, max: null })).toEqual(['s@m']);
+    const when = columns.find((c) => c.id === 'ran')!;
+    expect(choices(when, {}, all, all).map((c) => [c.value, c.count])).toEqual([
+      ['Last 30 days', 1],
+      ['30 to 90 days ago', 1],
+      ['Has no skills', 2],
+    ]);
+  });
+
+  it('should search by text and sort by use', () => {
     const none = { uses: 0, uses30: 0, last: '', flagged: 0 };
     const hooked = plugin('h@m', {}, { hooks: [{ event: 'Stop', matchers: [], count: 1 }] });
     const off = plugin(
@@ -189,9 +218,6 @@ describe('plugin words', () => {
       { on: false },
       { commands: [{ name: 'summarize', description: '' }] },
     );
-    expect(shows(hooked, 'hooks', none)).toBe(true);
-    expect(shows(off, 'off', none)).toBe(true);
-    expect(shows(off, 'on', none)).toBe(false);
     expect(matchesText(off, 'SUMMAR')).toBe(true);
     expect(matchesText(off, 'zzz')).toBe(false);
     const busy = { ...none, uses: 9, uses30: 3 };

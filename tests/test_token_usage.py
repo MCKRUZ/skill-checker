@@ -216,18 +216,24 @@ class TokenStoreTest(unittest.TestCase):
         self.assertEqual([d["day"] for d in overview["by_day"]], [local.strftime("%Y-%m-%d")])
         self.assertEqual([h["hour"] for h in overview["by_hour"] if h["replies"]], [local.hour])
 
-    def test_sessions_are_named_found_and_paged(self) -> None:
+    def test_sessions_are_named_and_listed_newest_first(self) -> None:
         self.write(self.alpha / "s1.jsonl", title("ai-title", "Claude's name"), reply("m1", ago(3)),
                    title("custom-title", "Fix the build"))
         self.write(self.root / "C--work-beta" / "s2.jsonl", reply("m2", ago(1), session="s2", cwd=BETA))
         self.scan()
         page = self.tokens.sessions(30)
         self.assertEqual([(s["session"], s["title"]) for s in page["sessions"]], [("s2", ""), ("s1", "Fix the build")])
-        self.assertEqual([s["session"] for s in self.tokens.sessions(30, query="build")["sessions"]], ["s1"])
         self.assertEqual([s["session"] for s in self.tokens.sessions(30, project=BETA)["sessions"]], ["s2"])
-        self.assertEqual(self.tokens.sessions(30, offset=50)["sessions"], [])
         projects = self.tokens.projects(30)
         self.assertEqual(sorted(p["project"] for p in projects), sorted([ALPHA, BETA]))
+
+    def test_every_session_is_sent_so_a_filter_cannot_miss_one(self) -> None:
+        for i in range(60):
+            self.write(self.alpha / f"n{i}.jsonl", reply(f"m{i}", ago(1), session=f"n{i}"))
+        self.scan()
+        sessions = self.tokens.sessions(30)["sessions"]
+        self.assertEqual(len(sessions), 60)
+        self.assertTrue(all(s["replies"] == 1 for s in sessions), "each comes with its own total")
 
     def test_a_session_belongs_to_the_one_project_it_started_in_whatever_folder_it_moved_to(self) -> None:
         sub = os.path.join(ALPHA, "app", "src")
@@ -246,7 +252,7 @@ class TokenStoreTest(unittest.TestCase):
         self.assertEqual(projects[ALPHA]["replies"], 3, "every reply of the session counts where it started")
         for p in projects.values():
             listed = self.tokens.sessions(30, project=p["project"])
-            self.assertEqual(p["sessions"], listed["total"], f"{p['project']}: the count matches the list it opens")
+            self.assertEqual(p["sessions"], len(listed["sessions"]), f"{p['project']}: the count matches the list it opens")
 
     def test_the_page_asks_through_the_service(self) -> None:
         handlers = self.service.handlers()

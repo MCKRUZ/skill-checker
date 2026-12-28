@@ -3,7 +3,11 @@ import { RouterLink } from '@angular/router';
 import { Engine } from '../../core/engine';
 import { Settings, ToolInfo } from '../../core/models';
 import { Notifier } from '../../core/notifier';
+import { GridColumn } from '../../shared/data-grid/grid-model';
 import { ExternalLink } from '../../shared/external-link';
+import { FilterChips } from '../../shared/filters/filter-chips';
+import { FilterState } from '../../shared/filters/filter-state';
+import { capital } from '../../shared/format';
 
 const KINDS: ReadonlyArray<{ readonly id: string; readonly title: string; readonly hint: string }> =
   [
@@ -44,9 +48,34 @@ const OPT_IN: Record<string, string> = {
 
 type Tool = ToolInfo & { readonly installable?: boolean };
 
+const stateOf = (t: Tool) => (t.skipped_by_user ? 'not used' : t.state);
+
+const COLUMNS: readonly GridColumn<Tool>[] = [
+  {
+    id: 'tool',
+    header: 'Tool',
+    value: (t) => t.display,
+    filterOn: (t) => `${t.display} ${t.description}`,
+    filter: 'text',
+  },
+  { id: 'status', header: 'Status', value: (t) => capital(stateOf(t)), filter: 'choice' },
+  {
+    id: 'kind',
+    header: 'What it does',
+    value: (t) => KINDS.find((k) => k.id === t.kind)?.title ?? t.kind,
+    filter: 'choice',
+  },
+  {
+    id: 'source',
+    header: 'Added by',
+    value: (t) => (t.source === 'recipe' ? 'A recipe' : 'Built in'),
+    filter: 'choice',
+  },
+];
+
 @Component({
   selector: 'sc-tools-page',
-  imports: [RouterLink, ExternalLink],
+  imports: [RouterLink, ExternalLink, FilterChips],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './tools-page.html',
   styleUrl: './tools-page.scss',
@@ -57,9 +86,14 @@ export class ToolsPage {
   protected readonly tools = signal<readonly Tool[]>([]);
   protected readonly installing = signal<ReadonlySet<string>>(new Set());
   protected readonly optIn = OPT_IN;
+  protected readonly stateOf = stateOf;
+  protected readonly filters = new FilterState(
+    () => COLUMNS,
+    () => this.tools(),
+  );
 
   protected readonly groups = computed(() =>
-    KINDS.map((k) => ({ ...k, tools: this.tools().filter((t) => t.kind === k.id) })).filter(
+    KINDS.map((k) => ({ ...k, tools: this.filters.kept().filter((t) => t.kind === k.id) })).filter(
       (g) => g.tools.length,
     ),
   );

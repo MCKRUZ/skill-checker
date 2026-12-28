@@ -12,19 +12,19 @@ import { SkillSummary } from '../../core/models';
 import { Notifier } from '../../core/notifier';
 import { PluginInfo } from '../../core/plugin-models';
 import { SkillsStore } from '../../core/skills.store';
+import { FilterChips } from '../../shared/filters/filter-chips';
+import { FilterState } from '../../shared/filters/filter-state';
 import { PluginDetail } from './plugin-detail';
 import {
-  PluginShow,
   PluginSort,
   PluginUsage,
-  SHOW_LABEL,
   SORT_LABEL,
   matchesText,
   partsLine,
+  pluginColumns,
   pluginUsage,
   scopeLine,
   scopeTag,
-  shows,
   sortPlugins,
 } from './plugin-words';
 
@@ -34,7 +34,7 @@ import {
  */
 @Component({
   selector: 'sc-plugins-page',
-  imports: [DecimalPipe, PluginDetail],
+  imports: [DecimalPipe, PluginDetail, FilterChips],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './plugins-page.html',
   styleUrl: './plugins-page.scss',
@@ -46,10 +46,8 @@ export class PluginsPage {
 
   protected readonly plugins = signal<readonly PluginInfo[] | null>(null);
   protected readonly text = signal('');
-  protected readonly show = signal<PluginShow>('');
   protected readonly sort = signal<PluginSort>('name');
   protected readonly chosen = signal('');
-  protected readonly showLabels = Object.entries(SHOW_LABEL) as [PluginShow, string][];
   protected readonly sortLabels = Object.entries(SORT_LABEL) as [PluginSort, string][];
   protected readonly parts = partsLine;
   protected readonly scopeTag = scopeTag;
@@ -63,13 +61,17 @@ export class PluginsPage {
     const byId = this.byId();
     return new Map((this.plugins() ?? []).map((p) => [p.id, pluginUsage(p, byId)]));
   });
-  protected readonly shown = computed(() => {
-    const u = this.usageOf;
-    const list = (this.plugins() ?? []).filter(
-      (p) => matchesText(p, this.text()) && shows(p, this.show(), u(p)),
-    );
-    return sortPlugins(list, this.sort(), u);
-  });
+  private readonly found = computed(() =>
+    (this.plugins() ?? []).filter((p) => matchesText(p, this.text())),
+  );
+  private readonly filterable = computed(() => pluginColumns(this.usageOf));
+  protected readonly filters = new FilterState(
+    () => this.filterable(),
+    () => this.found(),
+  );
+  protected readonly shown = computed(() =>
+    sortPlugins(this.filters.kept(), this.sort(), this.usageOf),
+  );
   protected readonly selected = computed(
     () => this.shown().find((p) => p.id === this.chosen()) ?? this.shown()[0] ?? null,
   );
@@ -101,6 +103,11 @@ export class PluginsPage {
     } catch (e) {
       this.notify.error('Could not list your plugins', e);
     }
+  }
+
+  protected clear(): void {
+    this.text.set('');
+    this.filters.clear();
   }
 
   protected choose(id: string): void {

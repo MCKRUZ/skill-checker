@@ -3,6 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Engine } from '../../core/engine';
 import { DataGrid, GRID_STORAGE } from './data-grid';
+import { filterText, openFilter, pickFilter, typeIn } from '../filters/filters.testing';
 import { GridColumn, GridGrouper } from './grid-model';
 import { GridCell } from './grid-templates';
 
@@ -20,12 +21,13 @@ const TOOLS: readonly Tool[] = [
 ];
 
 const COLUMNS: readonly GridColumn<Tool>[] = [
-  { id: 'name', header: 'Tool', value: (t) => t.name, groupable: false },
+  { id: 'name', header: 'Tool', value: (t) => t.name, filter: 'text', groupable: false },
   { id: 'kind', header: 'Kind', value: (t) => t.kind, filter: 'choice' },
   {
     id: 'uses',
     header: 'Uses',
     value: (t) => t.uses,
+    filter: 'number',
     text: (t) => String(t.uses ?? '—'),
     firstDir: 'desc',
     align: 'end',
@@ -203,25 +205,76 @@ describe('the shared table', () => {
     expect(t.rows()).toEqual(['awl', 'drill', 'file', 'saw']);
   });
 
-  it('should keep the rows a column filter matches, count them, and clear the filters', async () => {
+  it('should filter from each column’s header, count what is left, and clear', async () => {
     const t = await setup();
-    t.button('Filters').click();
-    await t.update();
-    const [name] = t.all('tr.filters input') as HTMLInputElement[];
-    name.value = 'L';
-    name.dispatchEvent(new Event('input'));
-    await t.update();
+    await filterText(t.el(), 'name', 'L', t.update);
     expect(t.rows()).toEqual(['drill', 'awl', 'file']);
     expect(t.el().querySelector('.tally')!.textContent).toContain('3 of 4 shown');
-    await t.choose(t.el().querySelector('tr.filters select')!, 'power');
+    await pickFilter(t.el(), 'kind', 'power', t.update);
     expect(t.rows()).toEqual(['drill']);
-    name.value = 'zzz';
-    name.dispatchEvent(new Event('input'));
-    await t.update();
+    await filterText(t.el(), 'name', 'zzz', t.update);
     expect(t.el().querySelector('td.none')!.textContent).toContain('No row matches.');
     t.button('Clear filters').click();
     await t.update();
     expect(t.rows()).toEqual(['drill', 'saw', 'awl', 'file']);
+    expect(t.el().querySelector('.tally')).toBeNull();
+  });
+
+  it('should filter numbers by size, and show each filter with a way to take it off', async () => {
+    const t = await setup();
+    const editor = await openFilter(t.el(), 'uses', t.update);
+    await typeIn(editor.querySelector('[aria-label="Uses from"]')!, '4', t.update);
+    expect(t.rows(), '4 or more, never "contains a 4"').toEqual(['drill', 'awl']);
+    expect(t.all('.on .edit').map((c) => c.textContent!.trim())).toEqual(['Uses: 4 or more']);
+    t.el().querySelector<HTMLElement>('[aria-label="Remove the Uses filter"]')!.click();
+    await t.update();
+    expect(t.rows()).toHaveLength(4);
+  });
+
+  it('should still show and reach the filter of a column that is hidden', async () => {
+    const t = await setup();
+    await pickFilter(t.el(), 'kind', 'hand', t.update);
+    expect(t.rows()).toEqual(['awl', 'file']);
+    t.all('.menu li input')[1].click();
+    await t.update();
+    expect(t.heads()).toEqual(['Tool', 'Uses']);
+    expect(t.rows(), 'hiding a column keeps its filter').toEqual(['awl', 'file']);
+    t.el().querySelector<HTMLElement>('[aria-label="Remove the Kind filter"]')!.click();
+    await t.update();
+    t.all('.name')
+      .find((b) => b.textContent!.includes('More filters'))!
+      .click();
+    await t.update();
+    const list = t.all('sc-filter-editor .list button');
+    expect(list.map((b) => b.textContent!.trim())).toEqual(['Kind']);
+    list[0].click();
+    await t.update();
+    expect(t.all('sc-filter-editor .value').map((v) => v.textContent)).toEqual(['hand', 'power']);
+  });
+
+  it('should close a column’s filter when its button is pressed again', async () => {
+    const t = await setup();
+    const editor = await openFilter(t.el(), 'kind', t.update);
+    expect(editor.querySelector('.title')!.textContent).toBe('Kind');
+    await openFilter(t.el(), 'kind', t.update);
+    expect(editor.querySelector('.title')).toBeNull();
+  });
+
+  it('should stay closed when the press that closed the list lands on its own button', async () => {
+    const t = await setup();
+    t.all('.menu li input')[1].click();
+    await t.update();
+    const more = t.all('.name').find((b) => b.textContent!.includes('More filters'))!;
+    more.click();
+    await t.update();
+    expect(t.all('sc-filter-editor .list button').length).toBe(1);
+    // What a browser does with a real press: the list closes on the way down, then the click arrives.
+    more.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    const closing = Object.assign(new Event('beforetoggle'), { newState: 'closed' });
+    t.el().querySelector('sc-filter-editor .editor')!.dispatchEvent(closing);
+    more.click();
+    await t.update();
+    expect(t.all('sc-filter-editor .list button').length).toBe(0);
   });
 
   it('should hide and move columns from the Columns menu, but never the row’s own column', async () => {

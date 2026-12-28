@@ -356,13 +356,10 @@ class Service:
                                lambda job: install_tool(job, tool_id)).view()
 
     def tokens_sessions(self, p: dict) -> dict:
-        """A page of sessions, each with how /insights judged it ('' when it did not)."""
-        offset = p.get("offset")
-        page = self.tokens.sessions(_days(p), _optional_text(p, "project"), _optional_text(p, "query") or "",
-                                    offset if isinstance(offset, int) and not isinstance(offset, bool) else 0)
+        """Every session, each with how /insights judged it ('' when it did not)."""
+        found = self.tokens.sessions(_days(p), _optional_text(p, "project"))["sessions"]
         judged = self.insights.sessions()["judged"]
-        return {**page, "sessions": [{**s, "outcome": judged.get(s["session"], {}).get("outcome", "")}
-                                     for s in page["sessions"]]}
+        return {"sessions": [{**s, "outcome": judged.get(s["session"], {}).get("outcome", "")} for s in found]}
 
     # ------------------------------------------------------------------ skills
     def _free(self, skill_id: str) -> None:

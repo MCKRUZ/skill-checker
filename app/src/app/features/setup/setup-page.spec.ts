@@ -5,6 +5,7 @@ import { claudeModels } from '../../shared/claude-models.testing';
 import { Engine } from '../../core/engine';
 import { EngineEvent } from '../../core/models';
 import { GradingEstimate, SetupView } from '../../core/setup-models';
+import { filterText } from '../../shared/filters/filters.testing';
 import { setupItem } from '../overview/overview-words.spec';
 import { SetupPage } from './setup-page';
 
@@ -150,6 +151,15 @@ describe('the Your setup page', () => {
     ]);
     expect(rows[0].querySelector('a')!.getAttribute('href')).toBe('/skills/b_1');
     expect(rows[1].querySelector('a')).toBeNull();
+  });
+
+  it('should filter one item’s rows and leave the others alone', async () => {
+    const { el, settle } = await setup(null);
+    const item = (id: string) => el.querySelector<HTMLElement>(`[data-id="${id}"]`)!;
+    await filterText(item('missing_tools'), 'tools', 'gitnexus', settle);
+    const names = [...item('missing_tools').querySelectorAll('tbody tr td:first-child')];
+    expect(names.map((n) => n.textContent!.trim())).toEqual(['old-helper']);
+    expect(item('unused_plugins').querySelectorAll('tbody tr').length).toBe(1);
   });
 
   it('should show each item’s state and say what is switched off in Settings', async () => {

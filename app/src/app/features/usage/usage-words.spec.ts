@@ -3,7 +3,7 @@ import {
   DayTotal,
   ProjectTotal,
   SessionDetail,
-  SessionPage,
+  SessionList,
   TokenOverview,
   TokenState,
   TokenTotal,
@@ -83,11 +83,8 @@ export function state(over: Partial<TokenState> = {}): TokenState {
   };
 }
 
-export function sessionPage(): SessionPage {
+export function sessionList(): SessionList {
   return {
-    total: 2,
-    offset: 0,
-    page_size: 50,
     sessions: [
       {
         session: 's2-abcdef-1234',

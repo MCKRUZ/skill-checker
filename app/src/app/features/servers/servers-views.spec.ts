@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { filterText } from '../../shared/filters/filters.testing';
 import { By } from '@angular/platform-browser';
 import { Server, ServersList } from '../../core/server-models';
 import { ServersPage } from './servers-page';
@@ -285,6 +286,19 @@ describe('ServersPage views and table', () => {
         .find((b) => b.textContent?.trim() === 'Clear search')!
         .click();
       expect(names(rig)).toEqual(['bbb', 'aaa', 'ccc']);
+    });
+
+    it('should close the details when a column filter leaves no server', async () => {
+      const rig = await setup(THREE);
+      const settle = async () => {
+        await rig.fixture.whenStable();
+        rig.fixture.detectChanges();
+      };
+      await settle();
+      expect(el(rig).querySelector('sc-server-detail')).not.toBeNull();
+      await filterText(el(rig), 'name', 'nothing like it', settle);
+      expect(names(rig)).toEqual([]);
+      expect(el(rig).querySelector('sc-server-detail')).toBeNull();
     });
 
     it('should choose and focus the row of a server that needs attention', async () => {

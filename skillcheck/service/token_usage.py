@@ -17,7 +17,6 @@ from .protocol import ApiError
 from .store import Store, now as local_now
 from .usage import PROGRESS_EVERY, background_priority
 
-PAGE = 50
 FIELDS = ("input", "output", "cache_read", "cache_5m", "cache_1h")
 _SUMS = ", ".join(f"SUM({f}) AS {f}" for f in FIELDS) + ", COUNT(*) AS replies"
 _PRICED_BY = "model, speed, geo, long"
@@ -203,8 +202,9 @@ class TokenUsage:
                  "last": spans[p]["last"], **t} for p, t in totals.items()]
         return sorted(rows, key=lambda r: (-r["cost"], -r["tokens"]))
 
-    def sessions(self, days: int, project: str | None = None, query: str = "", offset: int = 0) -> dict:
-        """Sessions with a reply in the window, newest first, a page at a time, with each session's whole total."""
+    def sessions(self, days: int, project: str | None = None) -> dict:
+        """Every session with a reply in the window, newest first, with its whole total. All of them, because the app
+        filters and searches them on screen: a page at a time would hide matches."""
         spans = self.store.all("SELECT session, MIN(at) AS first, MAX(at) AS last, MAX(project) AS project "
                                f"FROM {_REPLIES} GROUP BY session HAVING MAX(at) >= ?", _since(days))
         titles = {r["session"]: r for r in self.store.all("SELECT * FROM token_sessions")}
@@ -212,14 +212,9 @@ class TokenUsage:
         rows = [self._session_row(s, titles.get(s["session"]), names) for s in spans]
         if project is not None:
             rows = [r for r in rows if r["project"] == project]
-        words = query.strip().lower()
-        if words:
-            rows = [r for r in rows if words in f"{r['title']} {r['name']} {r['project']} {r['session']}".lower()]
         rows.sort(key=lambda r: r["last"], reverse=True)
-        page = rows[max(offset, 0):max(offset, 0) + PAGE]
-        totals = self.session_totals([r["session"] for r in page])
-        return {"total": len(rows), "offset": offset, "page_size": PAGE,
-                "sessions": [{**r, **totals.get(r["session"], _empty())} for r in page]}
+        totals = self.session_totals([r["session"] for r in rows])
+        return {"sessions": [{**r, **totals.get(r["session"], _empty())} for r in rows]}
 
     @staticmethod
     def _session_row(span: dict, title: dict | None, names: dict[str, str]) -> dict:

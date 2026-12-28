@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { SetupView } from '../../core/setup-models';
 import { setupItem } from '../overview/overview-words.spec';
-import { alerts, cell, columns, counts, gradeLine, groups, plain } from './setup-words';
+import { ColumnFilter, keptRows } from '../../shared/filters/filter-model';
+import {
+  alerts,
+  cell,
+  columns,
+  counts,
+  filterColumns,
+  gradeLine,
+  groups,
+  plain,
+} from './setup-words';
 
 const NOW = Date.parse('2026-12-20T12:00:00Z');
 
@@ -88,5 +98,43 @@ describe('Your setup words', () => {
       'already',
     );
     expect(plain('tool_failure')).toBe('Tool failure');
+  });
+});
+
+describe('filtering an item’s rows', () => {
+  const kept = (id: string, column: string, f: ColumnFilter, rows: Record<string, unknown>[]) => {
+    const item = setupItem({ id, group: id, rows });
+    return keptRows(filterColumns(item), { [column]: f }, item.rows, '', NOW).map((r) =>
+      rows.indexOf(r),
+    );
+  };
+
+  it('should compare sizes and money as numbers, however the cell words them', () => {
+    const hooks = [
+      { event: 'Stop', command: 'a', runs: 12, average_ms: 90, total_s: 1 },
+      { event: 'Stop', command: 'b', runs: 1200, average_ms: 1500, total_s: 1800 },
+      { event: 'PreToolUse', command: 'c', runs: 100, average_ms: null, total_s: null },
+    ];
+    const from = (min: number): ColumnFilter => ({ kind: 'number', min, max: null });
+    expect(kept('slow_hooks', 'runs', from(100), hooks)).toEqual([1, 2]);
+    expect(kept('slow_hooks', 'average_ms', from(1000), hooks)).toEqual([1]);
+    expect(kept('slow_hooks', 'event', { kind: 'choice', picked: ['Stop'] }, hooks)).toEqual([
+      0, 1,
+    ]);
+  });
+
+  it('should read dates as dates, and find the parts that never ran', () => {
+    const parts = [
+      { name: 'a', last_used: '2026-12-19T00:00:00Z' },
+      { name: 'b', last_used: '' },
+    ];
+    expect(kept('unused', 'last_used', { kind: 'date', when: '7' }, parts)).toEqual([0]);
+    expect(kept('unused', 'last_used', { kind: 'date', when: 'never' }, parts)).toEqual([1]);
+  });
+
+  it('should tick outcomes by the words on screen', () => {
+    const done = [{ outcome: 'fully_achieved' }, { outcome: 'not_achieved' }];
+    const picked = { kind: 'choice', picked: ['Not done'] } as const;
+    expect(kept('done', 'outcome', picked, done)).toEqual([1]);
   });
 });

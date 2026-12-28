@@ -207,6 +207,9 @@ function needsText(r: ServerRow): string {
   return [...r.needs.map((a) => a.text), r.notes.text].filter(Boolean).join('; ');
 }
 
+/** The Needs you filter's choices, by needsRank; a server that needs nothing has none. */
+const NEEDS = ['Decision or problem', 'Optional approval', 'To review'];
+
 /** The server table's columns. Under 720px wide, Needs you and the context fold under the name. */
 export function serverColumns(): GridColumn<ServerRow>[] {
   return [
@@ -214,6 +217,8 @@ export function serverColumns(): GridColumn<ServerRow>[] {
       id: 'name',
       header: 'Server',
       value: (r) => r.group.name,
+      filter: 'text',
+      filterOn: (r) => `${r.group.name} ${r.about}`,
       size: 280,
       minSize: 140,
       hideable: false,
@@ -233,6 +238,8 @@ export function serverColumns(): GridColumn<ServerRow>[] {
       header: 'Needs you',
       value: needsRank,
       text: needsText,
+      filter: 'choice',
+      filterOn: (r) => NEEDS[needsRank(r) ?? -1] ?? 'Nothing',
       fold: 'wide',
       size: 240,
     },
@@ -241,6 +248,11 @@ export function serverColumns(): GridColumn<ServerRow>[] {
       header: 'Context at start',
       value: (r) => r.cost.tokens,
       text: (r) => r.cost.text,
+      filter: 'number',
+      ranges: [
+        { label: '1,000 or more', min: 1000, max: null },
+        { label: '5,000 or more', min: 5000, max: null },
+      ],
       align: 'end',
       firstDir: 'desc',
       fold: 'wide',

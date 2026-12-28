@@ -11,11 +11,39 @@ import {
 import { Engine } from '../../core/engine';
 import { Notifier } from '../../core/notifier';
 import { DayRange, ProjectTotal } from '../../core/token-models';
-import { dollars, percent, projectName, rangeText, tokenCount, whenText } from './usage-words';
+import { GridColumn } from '../../shared/data-grid/grid-model';
+import { FilterChips } from '../../shared/filters/filter-chips';
+import { FilterState } from '../../shared/filters/filter-state';
+import { timeOf } from '../../shared/format';
+import {
+  COST_FILTER,
+  TOKEN_FILTER,
+  dollars,
+  percent,
+  projectName,
+  rangeText,
+  tokenCount,
+  whenText,
+} from './usage-words';
+
+const COLUMNS: readonly GridColumn<ProjectTotal>[] = [
+  {
+    id: 'project',
+    header: 'Project',
+    value: projectName,
+    filterOn: (p) => `${projectName(p)} ${p.project}`,
+    filter: 'text',
+  },
+  { id: 'cost', header: 'Cost', value: (p) => p.cost, ...COST_FILTER },
+  { id: 'tokens', header: 'Tokens', value: (p) => p.tokens, ...TOKEN_FILTER },
+  { id: 'sessions', header: 'Sessions', value: (p) => p.sessions, filter: 'number' },
+  { id: 'last', header: 'Last used', value: (p) => timeOf(p.last), filter: 'date' },
+];
 
 /** Projects side by side: what each cost at API prices in the window, largest first. */
 @Component({
   selector: 'sc-usage-projects',
+  imports: [FilterChips],
   template: `
     @if (rows(); as list) {
       @if (!list.length) {
@@ -26,8 +54,9 @@ import { dollars, percent, projectName, rangeText, tokenCount, whenText } from '
             <h2>{{ list.length }} {{ list.length === 1 ? 'project' : 'projects' }}, by cost</h2>
             <span class="faint">{{ dollars(total()) }} in all</span>
           </div>
+          <sc-filter-chips class="above" [filters]="filters" [all]="true" />
           <ul class="meters projects">
-            @for (p of list; track p.project) {
+            @for (p of filters.kept(); track p.project) {
               <li>
                 <span class="label">
                   <span class="name">{{ projectName(p) }}</span>
@@ -46,6 +75,8 @@ import { dollars, percent, projectName, rangeText, tokenCount, whenText } from '
                 </button>
                 <span class="figure faint last">{{ whenText(p.last) }}</span>
               </li>
+            } @empty {
+              <li class="empty">No project matches.</li>
             }
           </ul>
         </section>
@@ -66,6 +97,10 @@ export class UsageProjects {
   readonly pick = output<string>();
 
   protected readonly rows = signal<readonly ProjectTotal[] | null>(null);
+  protected readonly filters = new FilterState(
+    () => COLUMNS,
+    () => this.rows() ?? [],
+  );
   protected readonly total = computed(() =>
     (this.rows() ?? []).reduce((sum, p) => sum + p.cost, 0),
   );

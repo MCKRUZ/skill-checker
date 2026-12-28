@@ -1,5 +1,7 @@
 import { SkillSummary, Verdict } from '../../core/models';
 import { PluginInfo } from '../../core/plugin-models';
+import { GridColumn } from '../../shared/data-grid/grid-model';
+import { timeOf } from '../../shared/format';
 
 const DAY = 86_400_000;
 
@@ -125,32 +127,69 @@ export const SORT_LABEL: Readonly<Record<PluginSort, string>> = {
   tokens: 'Most context',
 };
 
-export type PluginShow = '' | 'on' | 'off' | 'differs' | 'idle' | 'hooks';
+const RAN_TEXT = ['Last 30 days', '30 to 90 days ago', 'Not in 90 days', 'Has no skills'] as const;
 
-export const SHOW_LABEL: Readonly<Record<PluginShow, string>> = {
-  '': 'All',
-  on: 'On',
-  off: 'Off',
-  differs: 'Differs by project',
-  idle: 'Not used in 90 days',
-  hooks: 'Runs hooks',
-};
+/** When any of its skills last ran, as a place in RAN_TEXT. One with no skills can't run, so it isn't "unused". */
+function ranIndex(p: PluginInfo, u: PluginUsage, now: number): number {
+  if (!p.details.skills.length) return 3;
+  if (idle(p, u, now)) return 2;
+  return now - Date.parse(u.last) > 30 * DAY ? 1 : 0;
+}
 
-export function shows(p: PluginInfo, show: PluginShow, u: PluginUsage, now = Date.now()): boolean {
-  switch (show) {
-    case 'on':
-      return p.on;
-    case 'off':
-      return !p.on;
-    case 'differs':
-      return p.differs_in.length > 0;
-    case 'idle':
-      return idle(p, u, now);
-    case 'hooks':
-      return p.details.hooks.length > 0 || p.details.mod;
-    default:
-      return true;
-  }
+/** "On", "Off", or either "except in some projects". */
+function onText(p: PluginInfo): string {
+  return `${p.on ? 'On' : 'Off'}${p.differs_in.length ? ', except in some projects' : ''}`;
+}
+
+/** What the plugins list filters by. */
+export function pluginColumns(
+  usage: (p: PluginInfo) => PluginUsage,
+  now = Date.now(),
+): readonly GridColumn<PluginInfo>[] {
+  return [
+    {
+      id: 'on',
+      header: 'On or off',
+      value: (p) => (p.on ? 0 : 2) + (p.differs_in.length ? 1 : 0),
+      text: onText,
+      filter: 'choice',
+    },
+    { id: 'scope', header: 'Installed for', value: scopeTag, filter: 'choice' },
+    { id: 'market', header: 'Marketplace', value: (p) => p.marketplace, filter: 'choice' },
+    {
+      id: 'hooks',
+      header: 'Runs hooks',
+      value: (p) => (p.details.hooks.length || p.details.mod ? 'Yes' : 'No'),
+      filter: 'choice',
+    },
+    { id: 'skills', header: 'Skills', value: (p) => p.details.skills.length, filter: 'number' },
+    { id: 'runs', header: 'Runs, 30 d', value: (p) => usage(p).uses30, filter: 'number' },
+    {
+      id: 'ran',
+      header: 'Skills last ran',
+      value: (p) => ranIndex(p, usage(p), now),
+      text: (p) => RAN_TEXT[ranIndex(p, usage(p), now)],
+      filter: 'choice',
+    },
+    {
+      id: 'tokens',
+      header: 'Context',
+      value: (p) => p.details.context_tokens,
+      filter: 'number',
+      unit: 'tokens',
+      ranges: [
+        { label: 'None', min: 0, max: 0 },
+        { label: '500 or more', min: 500, max: null },
+        { label: '2,000 or more', min: 2000, max: null },
+      ],
+    },
+    {
+      id: 'updated',
+      header: 'Updated',
+      value: (p) => timeOf(p.details.updated_at),
+      filter: 'date',
+    },
+  ];
 }
 
 /** Free text over its name, description, keywords and the names of everything it adds. */

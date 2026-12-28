@@ -153,6 +153,8 @@ export function partColumns(): GridColumn<PartInfo>[] {
       id: 'name',
       header: 'Name',
       value: title,
+      filter: 'text',
+      filterOn: (p) => `${title(p)} ${p.description}`,
       size: 300,
       minSize: 140,
       hideable: false,

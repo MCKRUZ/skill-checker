@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { filterText } from '../../shared/filters/filters.testing';
 import { Engine } from '../../core/engine';
 import { MemoryList } from '../../core/memory-models';
 import { EngineEvent } from '../../core/models';
@@ -235,12 +236,7 @@ describe('MemoryPage', () => {
     editor.value = 'changed';
     editor.dispatchEvent(new Event('input'));
     await settle();
-    button('Filters')!.click();
-    await settle();
-    const name = el().querySelector<HTMLInputElement>('tr.filters input')!;
-    name.value = 'style';
-    name.dispatchEvent(new Event('input'));
-    await settle();
+    await filterText(el(), 'name', 'style', settle);
     expect(el().querySelector('button.row')!.textContent!.trim()).toBe('style.md');
     expect(el().querySelector('.detail h2')!.textContent!.trim()).toBe('CLAUDE.md');
     expect(el().querySelector<HTMLTextAreaElement>('#memory-editor')!.value).toBe('changed');

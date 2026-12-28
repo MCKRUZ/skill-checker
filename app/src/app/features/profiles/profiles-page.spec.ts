@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { filterText } from '../../shared/filters/filters.testing';
 import { Engine } from '../../core/engine';
 import { EngineEvent } from '../../core/models';
 import { ProfileList, ProfilePreview, ProfileView } from '../../core/profile-models';
@@ -303,12 +304,7 @@ describe('ProfilesPage', () => {
     const { el, settle, heading, detail, rows, button } = await twoProfiles();
     el().querySelector<HTMLButtonElement>('[aria-label="tdd: on in this profile"]')!.click();
     await settle();
-    button('Filters')!.click();
-    await settle();
-    const name = el().querySelector<HTMLInputElement>('tr.filters input')!;
-    name.value = 'Zen';
-    name.dispatchEvent(new Event('input'));
-    await settle();
+    await filterText(el(), 'name', 'Zen', settle);
     expect(rows()).toEqual(['Zen day']);
     expect(heading()).toBe('Writing day');
     expect(detail()).toContain('Unsaved changes');
@@ -318,12 +314,7 @@ describe('ProfilesPage', () => {
     const { el, settle, button } = await twoProfiles();
     button('Rename')!.click();
     await settle();
-    button('Filters')!.click();
-    await settle();
-    const name = el().querySelector<HTMLInputElement>('tr.filters input')!;
-    name.value = 'Zen';
-    name.dispatchEvent(new Event('input'));
-    await settle();
+    await filterText(el(), 'name', 'Zen', settle);
     expect(el().querySelector<HTMLInputElement>('#rename')!.value).toBe('Writing day');
   });
 

@@ -21,6 +21,7 @@
         Claude Code; it appears here on the next visit.
       </div>
     } @else {
+      <sc-filter-chips class="above" [filters]="filters" [all]="true" />
       <div class="split">
         <aside class="side" aria-label="Plugins">
           <div class="tools">
@@ -31,26 +32,15 @@
               (input)="text.set($any($event.target).value)"
               aria-label="Search plugins"
             />
-            <div class="selects">
-              <select
-                [value]="show()"
-                (change)="show.set($any($event.target).value)"
-                aria-label="Show"
-              >
-                @for (o of showLabels; track o[0]) {
-                  <option [value]="o[0]">{{ o[1] }}</option>
-                }
-              </select>
-              <select
-                [value]="sort()"
-                (change)="sort.set($any($event.target).value)"
-                aria-label="Sort by"
-              >
-                @for (o of sortLabels; track o[0]) {
-                  <option [value]="o[0]">{{ o[1] }}</option>
-                }
-              </select>
-            </div>
+            <select
+              [value]="sort()"
+              (change)="sort.set($any($event.target).value)"
+              aria-label="Sort by"
+            >
+              @for (o of sortLabels; track o[0]) {
+                <option [value]="o[0]">{{ o[1] }}</option>
+              }
+            </select>
           </div>
 
           <ul class="list" (keydown)="step($event)">
@@ -96,7 +86,7 @@
             } @empty {
               <li class="none">
                 No plugin matches.
-                <button class="btn small ghost" type="button" (click)="text.set(''); show.set('')">
+                <button class="btn small ghost" type="button" (click)="clear()">
                   Clear filters
                 </button>
               </li>

@@ -190,11 +190,12 @@ function runsColumn(window: 30 | 60 | 90 | 'All'): GridColumn<InventorySkill> {
     header: window === 'All' ? 'All-time runs' : `${window}-day runs`,
     value: count,
     text: (s) => String(count(s)),
+    filter: 'number',
     align: 'end',
     firstDir: 'desc',
     fold: 'wide',
     // The first carries the (i) that explains all four, so it is a little wider.
-    size: window === 30 ? 100 : 84,
+    size: window === 30 ? 116 : 98,
   };
 }
 
@@ -236,6 +237,8 @@ export function onState(s: InventorySkill): 'on' | 'some' | 'user' | 'off' {
 }
 
 const ON_RANK = { on: 0, some: 1, user: 2, off: 3 } as const;
+/** The On filter's choices: the cell also names projects, which would make nearly every row its own choice. */
+const ON_WORDS = { on: 'On', some: 'On in some places', user: 'User-only', off: 'Off' } as const;
 
 /**
  * The Skills table's columns. Each sorts either way; the first click goes names A to Z, most switched on
@@ -248,6 +251,8 @@ export function skillColumns(projects: number, now = Date.now()): GridColumn<Inv
       id: 'name',
       header: 'Skill',
       value: (s) => s.name,
+      filter: 'text',
+      filterOn: (s) => `${s.name} ${s.description}`,
       size: 300,
       minSize: 140,
       hideable: false,
@@ -258,6 +263,8 @@ export function skillColumns(projects: number, now = Date.now()): GridColumn<Inv
       header: 'On',
       value: (s) => ON_RANK[onState(s)],
       text: (s) => onLine(s, projects),
+      filter: 'choice',
+      filterOn: (s) => ON_WORDS[onState(s)],
       size: 140,
     },
     madeColumn(),
@@ -269,7 +276,7 @@ export function skillColumns(projects: number, now = Date.now()): GridColumn<Inv
       firstDir: 'desc',
       filter: 'choice',
       fold: 'wide',
-      size: 110,
+      size: 124,
     },
     runsColumn(30),
     runsColumn(60),
@@ -280,20 +287,27 @@ export function skillColumns(projects: number, now = Date.now()): GridColumn<Inv
       header: 'Last used',
       value: (s) => (s.usage?.last_used ? Date.parse(s.usage.last_used) : null),
       text: (s) => lastText(s, now),
+      filter: 'date',
       align: 'end',
       firstDir: 'desc',
       fold: 'wide',
-      size: 104,
+      size: 120,
     },
     {
       id: 'tokens',
       header: 'Context',
       value: (s) => s.tokens,
       text: (s) => tokenText(s.tokens),
+      filter: 'number',
+      ranges: [
+        { label: 'None', min: 0, max: 0 },
+        { label: '50 or more', min: 50, max: null },
+        { label: '100 or more', min: 100, max: null },
+      ],
       align: 'end',
       firstDir: 'desc',
       fold: 'roomy',
-      size: 100,
+      size: 116,
     },
     {
       id: 'listed',
@@ -302,7 +316,7 @@ export function skillColumns(projects: number, now = Date.now()): GridColumn<Inv
       text: listedText,
       filter: 'choice',
       fold: 'roomy',
-      size: 120,
+      size: 136,
     },
   ];
 }

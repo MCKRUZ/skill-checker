@@ -143,19 +143,9 @@
     font-weight: 600;
   }
 
-  .scroll-x {
-    overflow-x: auto;
+  sc-setup-table {
+    display: block;
     margin: 12px 0 0 16px;
-  }
-
-  td.act {
-    text-align: right;
-    white-space: nowrap;
-  }
-
-  td.mono {
-    max-width: 52ch;
-    overflow-wrap: anywhere;
   }
 
   footer {

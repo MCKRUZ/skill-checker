@@ -3,6 +3,7 @@ import { Router, provideRouter } from '@angular/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Engine } from '../../core/engine';
 import { EngineEvent } from '../../core/models';
+import { filterText, pickFilter } from '../../shared/filters/filters.testing';
 import { DiscoverPage } from './discover-page';
 import { SearchHit } from './discover-words';
 import { hit } from './discover-words.spec';
@@ -136,23 +137,9 @@ describe('DiscoverPage', () => {
   it('should keep only the rows a column filter picks, and say when none are left', async () => {
     const { el, settle, names, search } = await setup();
     await search();
-    [...el().querySelectorAll<HTMLButtonElement>('.bar button')]
-      .find((b) => b.textContent!.trim() === 'Filters')!
-      .click();
-    await settle();
-    const status = el().querySelector<HTMLSelectElement>(
-      'select[aria-label="Show only rows whose Status is"]',
-    )!;
-    status.value = 'Imported';
-    status.dispatchEvent(new Event('change'));
-    await settle();
+    await pickFilter(el(), 'status', 'Imported', settle);
     expect(names()).toEqual(['alpha']);
-    const skill = el().querySelector<HTMLInputElement>(
-      'input[aria-label="Show only rows whose Skill contains"]',
-    )!;
-    skill.value = 'zzz';
-    skill.dispatchEvent(new Event('input'));
-    await settle();
+    await filterText(el(), 'name', 'zzz', settle);
     expect(el().querySelector('.none')!.textContent).toContain('No skills match.');
   });
 

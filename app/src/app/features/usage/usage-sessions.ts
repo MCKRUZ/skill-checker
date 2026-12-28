@@ -5,14 +5,27 @@ import {
   effect,
   inject,
   input,
+  linkedSignal,
   output,
   signal,
 } from '@angular/core';
 import { Engine } from '../../core/engine';
 import { Notifier } from '../../core/notifier';
-import { counted, outcomeText, outcomeTone, plainLabel } from '../insights/insight-words';
-import { DayRange, SessionDetail, SessionPage, SessionRow } from '../../core/token-models';
 import {
+  counted,
+  outcomeRank,
+  outcomeText,
+  outcomeTone,
+  plainLabel,
+} from '../insights/insight-words';
+import { DayRange, SessionDetail, SessionList, SessionRow } from '../../core/token-models';
+import { GridColumn } from '../../shared/data-grid/grid-model';
+import { FilterChips } from '../../shared/filters/filter-chips';
+import { FilterState } from '../../shared/filters/filter-state';
+import { timeOf } from '../../shared/format';
+import {
+  COST_FILTER,
+  TOKEN_FILTER,
   breakdown,
   cacheShare,
   dayLabel,
@@ -27,9 +40,27 @@ import {
   whenText,
 } from './usage-words';
 
+/** How many sessions the list shows before "Show more", and how many more each press adds. */
+const STEP = 50;
+
+const COLUMNS: readonly GridColumn<SessionRow>[] = [
+  { id: 'project', header: 'Project', value: projectName, filter: 'choice' },
+  {
+    id: 'outcome',
+    header: 'How it went',
+    value: (s) => outcomeRank(s.outcome),
+    text: (s) => (s.outcome ? outcomeText(s.outcome) : 'Not judged'),
+    filter: 'choice',
+  },
+  { id: 'cost', header: 'Cost', value: (s) => s.cost, ...COST_FILTER },
+  { id: 'tokens', header: 'Tokens', value: (s) => s.tokens, ...TOKEN_FILTER },
+  { id: 'last', header: 'Last active', value: (s) => timeOf(s.last), filter: 'date' },
+];
+
 /** Every session with a reply in the window, newest first, and what one of them used. */
 @Component({
   selector: 'sc-usage-sessions',
+  imports: [FilterChips],
   templateUrl: './usage-sessions.html',
   styleUrls: ['./usage-common.scss', './usage-sessions.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -44,21 +75,35 @@ export class UsageSessions {
   readonly clearProject = output<void>();
 
   protected readonly query = signal('');
-  protected readonly rows = signal<readonly SessionRow[]>([]);
-  protected readonly total = signal<number | null>(null);
-  protected readonly loadingMore = signal(false);
+  protected readonly rows = signal<readonly SessionRow[] | null>(null);
+  private readonly found = computed(() => {
+    const words = this.query().trim().toLowerCase();
+    return (this.rows() ?? []).filter((r) =>
+      `${sessionName(r)} ${r.name} ${r.project} ${r.session}`.toLowerCase().includes(words),
+    );
+  });
+  protected readonly filters = new FilterState(
+    () => COLUMNS,
+    () => this.found(),
+  );
+  private readonly limit = linkedSignal({
+    source: () => this.filters.kept(),
+    computation: () => STEP,
+  });
+  protected readonly listed = computed(() => this.filters.kept().slice(0, this.limit()));
+  protected readonly more = computed(() => this.filters.kept().length - this.listed().length);
+  protected readonly step = STEP;
   private readonly chosen = signal<string | null>(null);
   protected readonly detail = signal<SessionDetail | null>(null);
   private asked = 0;
 
   protected readonly selected = computed(() => {
-    const rows = this.rows();
+    const rows = this.filters.kept();
     return rows.find((r) => r.session === this.chosen()) ?? rows[0] ?? null;
   });
-  protected readonly more = computed(() => (this.total() ?? 0) - this.rows().length);
   protected readonly projectLabel = computed(() => {
     const p = this.project();
-    return p === null ? '' : projectName({ project: p, name: this.rows()[0]?.name ?? '' });
+    return p === null ? '' : projectName({ project: p, name: this.rows()?.[0]?.name ?? '' });
   });
 
   protected readonly sessionName = sessionName;
@@ -80,9 +125,9 @@ export class UsageSessions {
 
   constructor() {
     effect(() => {
-      const params = { days: this.days(), project: this.project(), query: this.query() };
+      const params = { days: this.days(), project: this.project() };
       this.revision();
-      void this.load(params, 0);
+      void this.load(params);
     });
     effect(() => {
       const s = this.selected()?.session;
@@ -91,23 +136,18 @@ export class UsageSessions {
     });
   }
 
-  private async load(params: Record<string, unknown>, offset: number): Promise<void> {
+  private async load(params: Record<string, unknown>): Promise<void> {
     const ask = ++this.asked;
     try {
-      const page = await this.engine.call<SessionPage>('tokens.sessions', { ...params, offset });
-      if (ask !== this.asked) return;
-      this.rows.set(offset ? [...this.rows(), ...page.sessions] : page.sessions);
-      this.total.set(page.total);
+      const list = await this.engine.call<SessionList>('tokens.sessions', params);
+      if (ask === this.asked) this.rows.set(list.sessions);
     } catch (e) {
       this.notify.error('Could not list the sessions', e);
     }
   }
 
-  protected async showMore(): Promise<void> {
-    this.loadingMore.set(true);
-    const params = { days: this.days(), project: this.project(), query: this.query() };
-    await this.load(params, this.rows().length);
-    this.loadingMore.set(false);
+  protected showMore(): void {
+    this.limit.update((n) => n + STEP);
   }
 
   private async loadDetail(session: string | null): Promise<void> {

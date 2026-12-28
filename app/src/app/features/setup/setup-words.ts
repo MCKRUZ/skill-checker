@@ -1,5 +1,7 @@
+import { GridColumn, NumberRange } from '../../shared/data-grid/grid-model';
 import { SetupItem, SetupRow, SetupState, SetupView } from '../../core/setup-models';
-import { dollars, relativeTime } from '../../shared/format';
+import { outcomeRank } from '../insights/insight-words';
+import { dollars, relativeTime, timeOf } from '../../shared/format';
 
 export const STATE_TEXT: Readonly<Record<SetupState, string>> = {
   bad: 'Needs attention',
@@ -129,6 +131,69 @@ export function cell(row: SetupRow, c: Column, now = Date.now()): string {
     default:
       return String(v);
   }
+}
+
+/** What a number is counted in, and the one-click ranges that suit it. */
+const NUMBERS: Readonly<Record<string, { unit?: string; ranges?: readonly NumberRange[] }>> = {
+  tokens: {
+    unit: 'tokens',
+    ranges: [
+      { label: '1,000 or more', min: 1000, max: null },
+      { label: '5,000 or more', min: 5000, max: null },
+    ],
+  },
+  dollars: {
+    unit: 'US dollars',
+    ranges: [
+      { label: '10 or more', min: 10, max: null },
+      { label: '100 or more', min: 100, max: null },
+    ],
+  },
+  ms: {
+    unit: 'milliseconds',
+    ranges: [
+      { label: 'Half a second or more', min: 500, max: null },
+      { label: '1 second or more', min: 1000, max: null },
+    ],
+  },
+  seconds: {
+    unit: 'seconds',
+    ranges: [
+      { label: '1 minute or more', min: 60, max: null },
+      { label: '10 minutes or more', min: 600, max: null },
+    ],
+  },
+  runs: {
+    ranges: [
+      { label: '100 or more', min: 100, max: null },
+      { label: '1,000 or more', min: 1000, max: null },
+    ],
+  },
+};
+const CHOICES = ['label', 'event'];
+
+/** An item's columns as its filters need them: the same words as the cells, with numbers and dates as themselves. */
+export function filterColumns(item: SetupItem): readonly GridColumn<SetupRow>[] {
+  return columns(item).map((c): GridColumn<SetupRow> => {
+    const asks = c.kind ?? c.key;
+    const base = { id: c.key, header: c.label, text: (row: SetupRow) => cell(row, c) };
+    if (NUMBERS[asks]) {
+      const value = (row: SetupRow) => {
+        const v = row[c.key];
+        return v === null || v === undefined || v === '' ? null : Number(v);
+      };
+      return { ...base, value, filter: 'number', ...NUMBERS[asks] };
+    }
+    if (c.kind === 'when') {
+      const value = (row: SetupRow) => timeOf(row[c.key] as string | null | undefined);
+      return { ...base, value, filter: 'date' };
+    }
+    if (c.kind === 'outcome') {
+      const value = (row: SetupRow) => outcomeRank(String(row[c.key] ?? ''));
+      return { ...base, value, filter: 'choice' };
+    }
+    return { ...base, value: base.text, filter: CHOICES.includes(asks) ? 'choice' : 'text' };
+  });
 }
 
 export interface Group {

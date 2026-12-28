@@ -11,6 +11,13 @@
     <a class="btn" routerLink="/recipes">Add a tool recipe</a>
   </div>
 
+  @if (tools().length) {
+    <sc-filter-chips class="above" [filters]="filters" [all]="true" />
+    @if (!filters.kept().length) {
+      <div class="card empty">No tool matches.</div>
+    }
+  }
+
   @for (g of groups(); track g.id) {
     <section class="card group">
       <h2>{{ g.title }}</h2>
@@ -24,7 +31,7 @@
                   class="pill"
                   [class]="t.skipped_by_user ? 'unused' : t.state.replace(' ', '-')"
                 >
-                  {{ t.skipped_by_user ? 'not used' : t.state }}
+                  {{ stateOf(t) }}
                 </span>
               </td>
               <td class="what">

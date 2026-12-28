@@ -1,4 +1,5 @@
 import { SameNameCopy, SwitchChange, SwitchInfo } from '../core/models';
+import { capital } from './format';
 import { folderName } from './origin-tags';
 
 function where(project: string): string {
@@ -12,8 +13,6 @@ const WORDS: Readonly<Record<State, string>> = { on: 'on', user: 'user-only', of
 function stateOf(value: unknown): State {
   return value === 'off' ? 'off' : value === 'user-invocable-only' ? 'user' : 'on';
 }
-
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** The state after "Switched": "on", "off", "to user-only". */
 function toState(state: State): string {

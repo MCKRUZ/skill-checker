@@ -18,9 +18,12 @@ import {
   viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { ColumnFiltersState, RowData, Updater, injectTable } from '@tanstack/angular-table';
+import { RowData, Updater, injectTable } from '@tanstack/angular-table';
 import { Engine } from '../../core/engine';
 import { Notifier } from '../../core/notifier';
+import { FilterButton } from '../filters/filter-button';
+import { FilterChips } from '../filters/filter-chips';
+import { FilterState } from '../filters/filter-state';
 import { InfoTip } from '../info-tip';
 import { GridColumnsMenu } from './grid-columns-menu';
 import { saveCsv } from './grid-export';
@@ -52,14 +55,14 @@ const apply = <S>(u: Updater<S>, old: S): S =>
   typeof u === 'function' ? (u as (o: S) => S)(old) : u;
 
 /**
- * The app's list table: sort by any column either way, a filter per column, columns that resize, move and
- * hide (remembered per table), grouping (the page's own, by any column, or none), CSV export, a sticky
- * header, and keyboard row selection. The table engine sorts and filters; grouping is done here so the
- * page's own groups keep their set order.
+ * The app's list table: sort by any column either way, a filter in every column's header, columns that resize,
+ * move and hide (remembered per table), grouping (the page's own, by any column, or none), CSV export, a
+ * sticky header, and keyboard row selection. FilterState filters and the table engine sorts; grouping is done
+ * here so the page's own groups keep their set order.
  */
 @Component({
   selector: 'sc-data-grid',
-  imports: [GridColumnsMenu, InfoTip, NgTemplateOutlet],
+  imports: [FilterButton, FilterChips, GridColumnsMenu, InfoTip, NgTemplateOutlet],
   templateUrl: './data-grid.html',
   styleUrl: './data-grid.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -101,9 +104,11 @@ export class DataGrid<T extends RowData> implements OnInit {
   private readonly scroll = viewChild<ElementRef<HTMLElement>>('scroll');
 
   protected readonly layout = new GridLayoutState(this.storage, () => this.tableId());
-  protected readonly filters = signal<ColumnFiltersState>([]);
+  protected readonly filters = new FilterState<T>(
+    () => this.columns(),
+    () => this.rows(),
+  );
   protected readonly closed = signal<ReadonlySet<string>>(new Set());
-  protected readonly filtersOpen = signal(false);
   protected readonly dragging = signal<string | null>(null);
   protected readonly dropAt = signal<string | null>(null);
   private readonly width = signal(Number.POSITIVE_INFINITY);
@@ -130,17 +135,15 @@ export class DataGrid<T extends RowData> implements OnInit {
   protected readonly table = injectTable<GridFeatures, T>(() => ({
     features: GRID_FEATURES,
     columns: this.defs(),
-    data: this.rows(),
+    data: this.filters.kept(),
     columnResizeMode: 'onChange',
     state: {
       sorting: this.layout.sorting(),
-      columnFilters: this.filters(),
       columnSizing: this.layout.sizing(),
       columnOrder: this.layout.order(),
       columnVisibility: this.visibility(),
     },
     onSortingChange: (u) => this.layout.sorting.update((o) => apply(u, o)),
-    onColumnFiltersChange: (u) => this.filters.update((o) => apply(u, o)),
     onColumnSizingChange: (u) => this.layout.sizing.update((o) => apply(u, o)),
     onColumnOrderChange: (u) => this.layout.order.update((o) => apply(u, o)),
   }));
@@ -177,13 +180,11 @@ export class DataGrid<T extends RowData> implements OnInit {
   protected readonly groupable = computed(() =>
     this.columns().filter((c) => c.groupable !== false),
   );
-  protected readonly choices = computed<Readonly<Record<string, readonly string[]>>>(() =>
-    Object.fromEntries(
-      this.columns()
-        .filter((c) => c.filter === 'choice')
-        .map((c) => [c.id, columnGrouper(c, this.rows()).order ?? []]),
-    ),
-  );
+  /** Columns with no header to hold a filter button: hidden by the person, or folded away when narrow. */
+  protected readonly offscreen = computed(() => {
+    const on = this.heads().map((h) => h.id);
+    return this.ordered().flatMap((c) => (on.includes(c.id) ? [] : [c.id]));
+  });
   /** The rows the filters keep, in the sorted order. */
   protected readonly kept = computed(() => this.table.getRowModel().rows.map((r) => r.original));
   private readonly active = computed<readonly GridGrouper<T>[]>(() => {
@@ -221,8 +222,6 @@ export class DataGrid<T extends RowData> implements OnInit {
     const keys = this.keys();
     return sel !== null && keys.includes(sel) ? sel : (keys[0] ?? null);
   });
-  protected readonly filterCount = computed(() => this.filters().length);
-  protected readonly filtersShown = computed(() => this.filtersOpen() || this.filterCount() > 0);
 
   constructor() {
     effect(() => {
@@ -261,21 +260,6 @@ export class DataGrid<T extends RowData> implements OnInit {
 
   protected sortBy(id: string): void {
     this.layout.sortBy(id, this.byId().get(id)?.firstDir === 'desc');
-  }
-
-  protected filterValue(id: string): string {
-    return String(this.filters().find((f) => f.id === id)?.value ?? '');
-  }
-
-  protected setFilter(id: string, value: string): void {
-    this.filters.update((fs) => [
-      ...fs.filter((f) => f.id !== id),
-      ...(value.trim() ? [{ id, value }] : []),
-    ]);
-  }
-
-  protected clearFilters(): void {
-    this.filters.set([]);
   }
 
   protected setGroupBy(value: string): void {

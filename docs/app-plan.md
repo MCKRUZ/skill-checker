@@ -696,3 +696,13 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
     `service/review_cost.py` is set from those two: cost follows the number of pieces, and research cost $1.26, not
     $0.36. It now gives $5.92 and $6.51. The split between review and check is assumed, because those runs kept only
     totals; each review now stores what every step cost (`step_usd` in its result) to correct it from.
+  - *Column filters on every table (Matt, Dec 28).* The old filters matched numbers as text (1 also found 12) and
+    took one value each, and many screens had none. One engine in `shared/filters/` now serves every table and list:
+    a funnel in each header (`sc-filter-button`), and above the table the active filters as chips, "x of y shown"
+    and the one popover (`sc-filter-chips`; `[all]` gives a named button per column where there are no headers).
+    Matt picked this layout from three mockups. Kinds: text, tick several values, number range, how long ago; "Not in
+    90 days" counts never-run. `GridColumn.filter` is required, so a new column can't ship without one. Filters
+    reset when the page closes, because a table that opens with rows missing misleads. They replace Workflow's four
+    selects, Plugins' Show list and the findings' tool list; Workflow's bulk buttons still act only on what is shown.
+    `tokens.sessions` sends every session in the window, not 50 at a time, so a filter can't miss one (775 sessions:
+    0.9 s, 314 KB). The consensus grid has none: it is a map of severities, not a list.

@@ -24,6 +24,12 @@ export function outcomeText(outcome: string): string {
   return OUTCOMES[outcome]?.label ?? plainLabel(outcome);
 }
 
+/** Best to worst, then any other word /insights used, then not judged. */
+export function outcomeRank(outcome: string): number {
+  const at = Object.keys(OUTCOMES).indexOf(outcome);
+  return at >= 0 ? at : outcome ? 90 : 99;
+}
+
 export function outcomeTone(outcome: string): OutcomeTone {
   return OUTCOMES[outcome]?.tone ?? 'unknown';
 }

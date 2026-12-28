@@ -84,10 +84,7 @@ export interface SessionRow extends TokenTotal {
   readonly outcome: string;
 }
 
-export interface SessionPage {
-  readonly total: number;
-  readonly offset: number;
-  readonly page_size: number;
+export interface SessionList {
   readonly sessions: readonly SessionRow[];
 }
 

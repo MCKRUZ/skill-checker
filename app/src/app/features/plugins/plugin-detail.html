@@ -200,18 +200,19 @@
       Skills <span class="count">{{ info.skills.length }}</span>
     </h3>
     <div class="scroll">
+      <sc-filter-chips class="above" [filters]="filters" />
       <table class="data">
         <thead>
           <tr>
-            <th>Skill</th>
-            <th>What it does</th>
-            <th class="num">Runs, 30 d</th>
-            <th>Last run</th>
-            <th>Check</th>
+            <th>Skill <sc-filter-button [filters]="filters" column="name" /></th>
+            <th>What it does <sc-filter-button [filters]="filters" column="does" /></th>
+            <th class="num">Runs, 30 d <sc-filter-button [filters]="filters" column="runs" /></th>
+            <th>Last run <sc-filter-button [filters]="filters" column="last" /></th>
+            <th>Check <sc-filter-button [filters]="filters" column="check" /></th>
           </tr>
         </thead>
         <tbody>
-          @for (s of skills(); track s.name) {
+          @for (s of filters.kept(); track s.name) {
             <tr>
               <td>
                 <div class="skill">
