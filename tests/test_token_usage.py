@@ -88,6 +88,14 @@ class PricesTest(unittest.TestCase):
         self.assertAlmostEqual(priced("claude-haiku-5-5", million, long=True), 2.5)
         self.assertAlmostEqual(priced("claude-opus-5-5", million, long=True), 20)
 
+    def test_the_newest_opus_and_sonnet_are_priced(self) -> None:
+        each = Tokens(input=1_000_000, output=1_000_000, cache_read=1_000_000, cache_5m=1_000_000, cache_1h=1_000_000)
+        self.assertAlmostEqual(cost("claude-opus-5-6", each), 4 + 20 + 0.20 + 5 + 8)
+        self.assertAlmostEqual(cost("claude-sonnet-5-6", each), 2 + 10 + 0.10 + 2.50 + 4)
+        million = Tokens(input=1_000_000)
+        self.assertAlmostEqual(cost("claude-opus-5-6", million, speed="fast"), 8)
+        self.assertIsNone(cost("claude-sonnet-5-6", million, speed="fast"), "no fast price listed")
+
     def test_a_model_without_a_listed_price_has_none(self) -> None:
         self.assertIsNone(cost("claude-3-5-haiku-20241022", Tokens(input=5)))
         self.assertIsNone(cost("some-other-model", Tokens(input=5)))

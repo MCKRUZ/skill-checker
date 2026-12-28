@@ -6,7 +6,7 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from skillcheck import price_feed
+from skillcheck import model_prices, price_feed
 from skillcheck.price_feed import PriceCheckError, Rates
 from skillcheck.service import api
 from skillcheck.service.protocol import ApiError
@@ -64,11 +64,17 @@ class CompareTest(unittest.TestCase):
         self.assertEqual({(d["table"], d["model"], d["field"], d["ours"], d["page"]) for d in differ},
                          {("app", "claude-fable-5-2", "output", 40, 45), ("relay", "claude-fable-5-2", "output", 40, 45)})
 
+    def test_every_current_model_on_the_page_has_a_price_so_no_session_counts_as_free(self) -> None:
+        current = {m for m, p in price_feed.parse(PAGE, TODAY).items() if not p.retired}
+        self.assertEqual(current - set(model_prices.PRICES), set())
+
     def test_lists_models_the_page_has_and_skillcheck_lacks_but_not_retired_ones(self) -> None:
-        new = price_feed.check(TODAY, read=lambda: PAGE)["new_on_page"]
-        self.assertIn("claude-opus-5-6", new)
-        self.assertIn("claude-sonnet-5-6", new)
-        self.assertNotIn("claude-opus-4-1", new)
+        row = "| Claude Opus 5.6 |"
+        self.assertEqual(PAGE.count(row), 1)
+        page = PAGE.replace(row, "| Claude Opus 99 | $1 / MTok | $1.25 / MTok | $2 / MTok | $0.10 / MTok | $5 / MTok |\n"
+                            "| Claude Opus 98 (retired) | $1 / MTok | $1.25 / MTok | $2 / MTok | $0.10 / MTok | "
+                            "$5 / MTok |\n" + row)
+        self.assertEqual(price_feed.check(TODAY, read=lambda: page)["new_on_page"], ["claude-opus-99"])
 
     def test_lists_models_skillcheck_prices_that_the_page_no_longer_has(self) -> None:
         trimmed = "\n".join(l for l in PAGE.splitlines() if "Claude Haiku 4.5" not in l)

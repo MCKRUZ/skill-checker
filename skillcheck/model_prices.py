@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-PRICES_AS_OF = "2026-12-16"
+PRICES_AS_OF = "2026-12-28"
 PRICES_URL = "https://platform.claude.com/docs/en/about-claude/pricing"
 WRITE_5M = 1.25
 WRITE_1H = 2.0
@@ -39,6 +39,7 @@ PRICES: dict[str, Price] = {
     "claude-mythos-5-1": Price(10, 50, 0.25),
     "claude-fable-5": Price(10, 50, 1.00),
     "claude-mythos-5": Price(10, 50, 1.00),
+    "claude-opus-5-6": Price(4, 20, 0.20, fast=2),
     "claude-opus-5-5": Price(4, 20, 0.20, fast=2),
     "claude-opus-5": Price(5, 25, 0.50, fast=2),
     "claude-opus-4-8": _OPUS_45,
@@ -47,6 +48,7 @@ PRICES: dict[str, Price] = {
     "claude-opus-4-5": Price(5, 25, 0.50, us_only=False),
     "claude-opus-4-1": _OPUS_41,
     "claude-opus-4": _OPUS_41,
+    "claude-sonnet-5-6": Price(2, 10, 0.10),
     "claude-sonnet-5-5": Price(2, 10, 0.10),
     "claude-sonnet-5": Price(2, 10, 0.20),
     "claude-sonnet-4-6": _SONNET_46,
