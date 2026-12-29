@@ -102,18 +102,25 @@
 
     @if (c.proposal; as p) {
       <div class="claude">
-        <h4>Claude’s fix</h4>
+        <h4>{{ p.changes ? 'Claude’s fix' : 'Claude found nothing to change' }}</h4>
         <p class="answer">{{ p.why }}</p>
-        <div class="change">
-          <div>
-            <h4>Now</h4>
-            <pre class="code mono">{{ p.before }}</pre>
+        @if (p.changes) {
+          <div class="change">
+            <div>
+              <h4>Now</h4>
+              <pre class="code mono">{{ p.before }}</pre>
+            </div>
+            <div>
+              <h4>After the fix</h4>
+              <pre class="code mono">{{ p.after }}</pre>
+            </div>
           </div>
-          <div>
-            <h4>After the fix</h4>
-            <pre class="code mono">{{ p.after }}</pre>
-          </div>
-        </div>
+        } @else {
+          <p class="source">
+            If you agree, press Keep on its card in Review, and it’s no longer listed as worth a
+            look.
+          </p>
+        }
         @if (p.script; as s) {
           <h4>Its script, {{ s.name }}, line by line</h4>
           <pre class="code mono diff">{{ s.diff }}</pre>
@@ -121,21 +128,28 @@
         @if (costText(p); as cost) {
           <p class="source">{{ cost }}</p>
         }
-        <div class="actions">
-          @if (p.can_try) {
-            <button type="button" class="btn small" [disabled]="!!busy()" (click)="tryIt('claude')">
-              {{ busy() === 'try' ? 'Running…' : 'Try it' }}
+        @if (p.changes) {
+          <div class="actions">
+            @if (p.can_try) {
+              <button
+                type="button"
+                class="btn small"
+                [disabled]="!!busy()"
+                (click)="tryIt('claude')"
+              >
+                {{ busy() === 'try' ? 'Running…' : 'Try it' }}
+              </button>
+            }
+            <button
+              type="button"
+              class="btn small primary"
+              [disabled]="!!busy()"
+              (click)="applyClaude()"
+            >
+              {{ busy() === 'apply' ? 'Applying…' : 'Apply Claude’s fix' }}
             </button>
-          }
-          <button
-            type="button"
-            class="btn small primary"
-            [disabled]="!!busy()"
-            (click)="applyClaude()"
-          >
-            {{ busy() === 'apply' ? 'Applying…' : 'Apply Claude’s fix' }}
-          </button>
-        </div>
+          </div>
+        }
         @if (p.try_note) {
           <p class="source">{{ p.try_note }}</p>
         }
