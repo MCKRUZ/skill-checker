@@ -49,8 +49,12 @@
         </p>
         @if (e.waiting) {
           <p class="note">
-            This project’s own copy (in its .mcp.json) waits for your approval; yours runs
-            meanwhile.
+            This project lists its own version in its shared setup file.
+            {{
+              e.waiting.left
+                ? 'You left it as it is, so yours runs here.'
+                : 'Yours runs here until you choose.'
+            }}
           </p>
         }
         <div class="actions">
@@ -73,7 +77,16 @@
               [attr.aria-disabled]="busy() || null"
               (click)="open($event, a)"
             >
-              {{ a.action === 'approve' ? 'Approve its copy…' : 'Reject its copy…' }}
+              {{ a.action === 'approve' ? 'Approve its version…' : 'Reject its version…' }}
+            </button>
+          }
+          @if (e.waiting; as w) {
+            <button
+              class="btn small ghost"
+              type="button"
+              (click)="leave.emit({ server: w.server, left: !w.left })"
+            >
+              {{ w.left ? 'Ask me again' : 'Leave it' }}
             </button>
           }
           <button

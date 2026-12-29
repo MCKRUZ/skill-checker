@@ -81,7 +81,7 @@
         </ul>
         @if (reviews()) {
           <p class="reviews">
-            {{ reviews() }} review {{ reviews() === 1 ? 'note' : 'notes' }} on their rows.
+            {{ reviews() }} setup {{ reviews() === 1 ? 'note' : 'notes' }} on their rows.
           </p>
         }
       </section>
@@ -139,12 +139,12 @@
                 </p>
                 <p>
                   “Approve or reject”: nothing of this server runs in that project until you decide.
-                  “Your copy runs”: your own copy runs there meanwhile; approving switches the
-                  project to its copy, rejecting keeps yours and stops the question.
+                  “Optional”: yours runs there meanwhile. Press Choose to approve the project’s
+                  version, reject it, or leave it as it is.
                 </p>
                 <p>
-                  Problems and notes to review come from skillcheck’s check of how the server is set
-                  up. Open the row to read them.
+                  Problems and setup notes come from skillcheck’s check of how the server is set up.
+                  Open the row to read them.
                 </p>
               </ng-template>
               <ng-template scGridTip="cost">
@@ -161,6 +161,16 @@
               <ng-template #needs let-r>
                 @for (n of r.needs; track n.text) {
                   <span [class.waiting]="n.urgent">{{ n.text }}</span>
+                }
+                @if (r.needs.length) {
+                  <button
+                    class="btn small choose"
+                    type="button"
+                    [attr.aria-label]="'Choose for ' + r.group.name"
+                    (click)="goToChoices(r.group.name)"
+                  >
+                    Choose…
+                  </button>
                 }
                 @if (r.notes.text) {
                   <span [class.problem]="r.notes.problems">{{ r.notes.text }}</span>
@@ -233,6 +243,7 @@
                   (ask)="ask($event)"
                   (undo)="undo($event)"
                   (test)="test($event)"
+                  (leave)="leave($event)"
                 />
               }
             }
@@ -267,8 +278,8 @@
                 that won’t start there until you approve them.
               </p>
               <p>
-                “Yours runs meanwhile”: the project lists its own copy of a server you also set up
-                for yourself. Your copy runs until you approve or reject the project’s copy.
+                “Optional”: the project lists its own version of a server you also set up for
+                yourself. Yours runs there until you approve or reject the project’s, or leave it.
               </p>
             </ng-template>
             <ng-template scGridTip="cost">
@@ -329,6 +340,7 @@
                 [testing]="testing()"
                 (ask)="ask($event)"
                 (test)="test($event)"
+                (leave)="leave($event)"
               />
             }
           </section>

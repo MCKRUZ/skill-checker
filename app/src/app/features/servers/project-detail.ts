@@ -5,6 +5,7 @@ import { ClaudeModelMenu } from '../../shared/claude-model-menu';
 import { ACTION_LABEL, SUMMARY_HINT, ServerAsk, TestAsk } from './server-detail';
 import { copyLabel } from './server-groups';
 import { ProjectNames, aboutLine, nameParts, stateWords, testWords, tokenText } from './server-words';
+import type { LeaveAsk } from './waiting-choices';
 
 /**
  * Every MCP server as one project sees it: the copy that loads there, its status and context cost, and switches
@@ -26,6 +27,7 @@ export class ProjectDetail {
   readonly testing = input<ReadonlySet<string>>(new Set());
   readonly ask = output<ServerAsk>();
   readonly test = output<TestAsk>();
+  readonly leave = output<LeaveAsk>();
 
   protected readonly labels = ACTION_LABEL;
   protected readonly nameParts = nameParts;
@@ -41,7 +43,7 @@ export class ProjectDetail {
       ...e,
       actions: entryActions(e, this.project().path),
       waitingActions: e.waiting
-        ? entryActions({ copy: e.waiting, state: 'pending' }, this.project().path)
+        ? entryActions({ copy: e.waiting.server, state: 'pending' }, this.project().path)
         : [],
     })),
   );

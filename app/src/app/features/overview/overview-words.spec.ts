@@ -98,6 +98,7 @@ export function server(name: string, over: Partial<Server> = {}): Server {
     env_names: [],
     header_names: [],
     always_load: false,
+    left: false,
     states: {},
     notes: [],
     changes: [],
@@ -231,7 +232,7 @@ describe('serversCard', () => {
       ]),
     );
     expect(card.count).toBe(3);
-    expect(texts(card.lines)).toEqual(['! 1 has a problem', '! 2 notes to review']);
+    expect(texts(card.lines)).toEqual(['! 1 has a problem', '! 2 setup notes to read']);
   });
 
   it('should have no lines when nothing is wrong', () => {

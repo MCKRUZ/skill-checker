@@ -100,6 +100,9 @@ CREATE TABLE IF NOT EXISTS hooks_aside (
 CREATE TABLE IF NOT EXISTS server_tests (
     id TEXT PRIMARY KEY, at TEXT NOT NULL, result_json TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS servers_left (
+    id TEXT PRIMARY KEY, version TEXT NOT NULL, at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS pack_changes (
     id TEXT PRIMARY KEY, repo TEXT NOT NULL, names_json TEXT NOT NULL, agents_json TEXT NOT NULL, claude_json TEXT,
     backup TEXT NOT NULL, at TEXT NOT NULL, put_back_at TEXT

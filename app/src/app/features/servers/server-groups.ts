@@ -1,6 +1,7 @@
 import { Server, ServerState } from '../../core/server-models';
 import { GridColumn, GridGrouper } from '../../shared/data-grid/grid-model';
 import { ProjectNames, aboutLine, projectName, rank, testFailed, tokenText } from './server-words';
+import { optionalLine, waitingCopies } from './waiting';
 
 /**
  * One MCP server as Matt thinks of it: every copy that shares a name, wherever it is set up
@@ -69,23 +70,21 @@ export interface Ask {
 
 /**
  * The approvals waiting on Matt. Where one of his own copies already runs (Claude Code uses it until the project's
- * copy is approved), the question is optional, so it is worded gently and kept apart from the urgent ones.
+ * copy is approved), the question is optional, so it is worded gently, kept apart from the urgent ones, and gone
+ * once he leaves it as it is.
  */
 export function needsYou(group: ServerGroup, names: ProjectNames): Ask[] {
-  const waiting = projectsIn(group, 'pending');
-  const on = projectsIn(group, 'on');
-  const covered = [...waiting].filter((p) => on.has(p));
-  const bare = [...waiting].filter((p) => !on.has(p));
+  const waiting = waitingCopies(group.copies);
+  const bare = waiting.filter((w) => !w.runsNow).map((w) => w.project);
+  const covered = waiting.filter((w) => w.runsNow && !w.left).map((w) => w.project);
   const asks: Ask[] = [];
   if (bare.length) {
     const where = bare.length === 1 ? byName(bare, names)[0] : `${bare.length} projects`;
     asks.push({ text: `Approve or reject in ${where}`, urgent: true });
   }
   if (covered.length) {
-    const where =
-      covered.length <= 2 ? byName(covered, names).join(' and ') : `${covered.length} projects`;
-    const own = covered.length === 1 ? 'it has its own waiting' : 'each has its own waiting';
-    asks.push({ text: `Your copy runs in ${where}; ${own}`, urgent: false });
+    const who = covered.length === 1 ? byName(covered, names)[0] : `${covered.length} projects`;
+    asks.push({ text: optionalLine(covered.length, who), urgent: false });
   }
   return asks;
 }
@@ -102,7 +101,7 @@ export function groupNotes(group: ServerGroup): {
   const reviews = notes.length - notes.filter((n) => n.level === 'problem').length;
   const text = [
     problems ? `${problems} ${problems === 1 ? 'problem' : 'problems'}` : '',
-    reviews ? `${reviews} to review` : '',
+    reviews ? `${reviews} setup ${reviews === 1 ? 'note' : 'notes'} to read` : '',
   ]
     .filter(Boolean)
     .join(', ');
@@ -208,7 +207,7 @@ function needsText(r: ServerRow): string {
 }
 
 /** The Needs you filter's choices, by needsRank; a server that needs nothing has none. */
-const NEEDS = ['Decision or problem', 'Optional approval', 'To review'];
+const NEEDS = ['Decision or problem', 'Optional choice', 'Setup note'];
 
 /** The server table's columns. Under 720px wide, Needs you and the context fold under the name. */
 export function serverColumns(): GridColumn<ServerRow>[] {

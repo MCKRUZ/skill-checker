@@ -92,6 +92,8 @@ export interface Server {
   readonly always_load: boolean;
   readonly states: Readonly<Record<string, ServerState>>;
   readonly notes: readonly ServerNote[];
+  /** Matt chose to leave this project copy undecided; clears when the copy changes. */
+  readonly left: boolean;
   readonly changes: readonly ServerChange[];
   /** Null until the server has been tested. */
   readonly test: ServerTest | null;
