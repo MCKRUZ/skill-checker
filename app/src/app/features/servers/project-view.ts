@@ -140,6 +140,9 @@ function asksRank(p: ProjectRow): number | null {
   return p.asks.length ? 1 : null;
 }
 
+/** The Needs you filter's choices, by asksRank; a project with nothing waiting has none. */
+const ASKS = ['Waits for your approval', 'Project copy waits'];
+
 /** The project table's columns. Under 720px wide, Needs you and the context fold under the name. */
 export function projectColumns(): GridColumn<ProjectRow>[] {
   return [
@@ -147,6 +150,7 @@ export function projectColumns(): GridColumn<ProjectRow>[] {
       id: 'name',
       header: 'Project',
       value: (p) => p.name,
+      filter: 'text',
       size: 240,
       minSize: 140,
       hideable: false,
@@ -156,6 +160,7 @@ export function projectColumns(): GridColumn<ProjectRow>[] {
       id: 'starts',
       header: 'Servers that start',
       value: (p) => p.starts,
+      filter: 'number',
       align: 'end',
       firstDir: 'desc',
       size: 150,
@@ -165,6 +170,8 @@ export function projectColumns(): GridColumn<ProjectRow>[] {
       header: 'Needs you',
       value: asksRank,
       text: (p) => p.asks.map((a) => a.text).join('; '),
+      filter: 'choice',
+      filterOn: (p) => ASKS[asksRank(p) ?? -1] ?? 'Nothing',
       fold: 'wide',
       size: 240,
     },
@@ -173,6 +180,11 @@ export function projectColumns(): GridColumn<ProjectRow>[] {
       header: 'Context at start',
       value: (p) => (p.cost.measured ? p.cost.tokens : null),
       text: (p) => costText(p.cost),
+      filter: 'number',
+      ranges: [
+        { label: '1,000 or more', min: 1000, max: null },
+        { label: '5,000 or more', min: 5000, max: null },
+      ],
       align: 'end',
       firstDir: 'desc',
       fold: 'wide',

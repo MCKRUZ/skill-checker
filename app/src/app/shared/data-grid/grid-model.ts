@@ -3,7 +3,19 @@
  * remembers, and what it exports. The table component (data-grid.ts) draws these.
  */
 
-/** One column. `value` sorts, filters and exports it; null is "no value", always sorted last. */
+export type FilterKind = 'text' | 'choice' | 'number' | 'date';
+
+/** A range of numbers a person can pick in one click, both ends included; null leaves an end open. */
+export interface NumberRange {
+  readonly label: string;
+  readonly min: number | null;
+  readonly max: number | null;
+}
+
+/**
+ * One column. `value` sorts it, and a number or date filter reads it (a date as milliseconds); null is "no value",
+ * always sorted last.
+ */
 export interface GridColumn<T> {
   readonly id: string;
   readonly header: string;
@@ -16,8 +28,14 @@ export interface GridColumn<T> {
   readonly minSize?: number;
   /** The direction of a first click: names A to Z, most of something first. */
   readonly firstDir?: 'asc' | 'desc';
-  /** 'choice' filters by picking one of the shown values; typed words that the cell contains otherwise. */
-  readonly filter?: 'text' | 'choice';
+  /** How its filter asks: words it contains, values to tick, a range of numbers, or how long ago. */
+  readonly filter: FilterKind;
+  /** What the filter reads when that isn't the words shown: the value to tick, or more words to look in. */
+  readonly filterOn?: (row: T) => string;
+  /** One-click ranges for a number filter, when "1 or more" and "5 or more" don't suit it. */
+  readonly ranges?: readonly NumberRange[];
+  /** What a number filter counts in, when the column doesn't show it: "US dollars", "milliseconds". */
+  readonly unit?: string;
   /** False keeps the column on screen; true by default. */
   readonly hideable?: boolean;
   /** False leaves it out of "Group by"; true by default. */

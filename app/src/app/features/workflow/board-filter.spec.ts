@@ -1,12 +1,6 @@
 import { SkillSummary, SkillUsage, SwitchInfo } from '../../core/models';
-import {
-  fromOptions,
-  matches,
-  sharedNames,
-  stateOptions,
-  usedOptions,
-  whereOptions,
-} from './board-filter';
+import { ColumnFilter, Filters, When, choices, keptRows } from '../../shared/filters/filter-model';
+import { boardColumns, matchesText } from './board-filter';
 
 function skill(
   name: string,
@@ -38,7 +32,6 @@ const proj = skill('rota', { applies: 'project', project: 'C:\\Repos\\RotasAI', 
 const gh = skill('pdf', { type: 'github', owner: 'anthropics', repo: 'skills' });
 const aside = skill('old', { applies: 'aside', via: 'own' });
 const all = [own, plug, proj, gh];
-const none = { text: '', where: '', from: '', used: '', state: '' };
 const NOW = Date.parse('2026-12-14T12:00:00Z');
 
 function used(last: string, uses30: number, uses90: number): SkillUsage {
@@ -63,62 +56,73 @@ const old = skill('old', { applies: 'global', via: 'own' }, used('2026-06-01T00:
 const never = skill('never', { applies: 'global', via: 'own' });
 const byUse = [recent, quiet, old, never];
 
+const only = (...picked: string[]): ColumnFilter => ({ kind: 'choice', picked });
+const ago = (when: When): ColumnFilter => ({ kind: 'date', when });
+const kept = (skills: readonly SkillSummary[], filters: Filters) =>
+  keptRows(boardColumns(skills, true), filters, skills, '', NOW);
+const offered = (skills: readonly SkillSummary[], id: string) => {
+  const column = boardColumns(skills, true).find((c) => c.id === id)!;
+  return choices(column, {}, skills, skills).map((c) => [c.value, c.count]);
+};
+
 describe('board filter', () => {
   it('should keep every skill when nothing is chosen', () => {
-    expect(all.filter((s) => matches(s, none))).toEqual(all);
+    expect(kept(all, {})).toEqual(all);
+    expect(all.filter((s) => matchesText(s, ' '))).toEqual(all);
   });
 
   it('should keep only the skills that apply where chosen', () => {
-    expect(all.filter((s) => matches(s, { ...none, where: 'global' }))).toEqual([own, plug]);
-    expect(all.filter((s) => matches(s, { ...none, where: 'project:C:\\Repos\\RotasAI' }))).toEqual(
-      [proj],
-    );
-    expect(all.filter((s) => matches(s, { ...none, where: 'none' }))).toEqual([gh]);
+    expect(kept(all, { where: only('Global') })).toEqual([own, plug]);
+    expect(kept(all, { where: only('RotasAI', 'Not loaded by Claude Code') })).toEqual([proj, gh]);
+  });
+
+  it('should tell apart two projects whose folders have the same name', () => {
+    const at = (project: string) => skill(project, { applies: 'project', project, via: 'project' });
+    const apps = [at('C:\\one\\src\\app'), at('C:\\two\\src\\app'), at('C:\\two\\site')];
+    expect(offered(apps, 'where').map(([value]) => value)).toEqual([
+      'C:\\one\\src\\app',
+      'C:\\two\\src\\app',
+      'site',
+    ]);
+    expect(kept(apps, { where: only('C:\\one\\src\\app') })).toEqual([apps[0]]);
   });
 
   it('should keep only the skills that came from the chosen place, combined with the other filters', () => {
-    expect(all.filter((s) => matches(s, { ...none, from: 'plugin' }))).toEqual([plug]);
-    expect(all.filter((s) => matches(s, { ...none, where: 'global', from: 'own' }))).toEqual([own]);
+    expect(kept(all, { from: only('Plugins') })).toEqual([plug]);
+    expect(kept(all, { where: only('Global'), from: only('Your skills folder') })).toEqual([own]);
   });
 
   it('should match typed text against the labels too', () => {
-    expect(all.filter((s) => matches(s, { ...none, text: 'rotasai' }))).toEqual([proj]);
-    expect(all.filter((s) => matches(s, { ...none, text: 'plugin: deep' }))).toEqual([plug]);
+    expect(all.filter((s) => matchesText(s, 'rotasai'))).toEqual([proj]);
+    expect(all.filter((s) => matchesText(s, 'Plugin: deep'))).toEqual([plug]);
   });
 
   it('should offer only the choices some skill has, Global first and the rest last', () => {
-    expect(whereOptions(all).map((o) => [o.value, o.label, o.count])).toEqual([
-      ['global', 'Global', 2],
-      ['project:C:\\Repos\\RotasAI', 'RotasAI', 1],
-      ['none', 'Not loaded by Claude Code', 1],
+    expect(offered([gh, aside, proj, plug, own], 'where')).toEqual([
+      ['Global', 2],
+      ['RotasAI', 1],
+      ['Set aside', 1],
+      ['Not loaded by Claude Code', 1],
     ]);
-    expect(fromOptions(all).map((o) => o.value)).toEqual(['own', 'plugin', 'project', 'github']);
-  });
-
-  it('should list global copies set aside after the projects and before skills never loaded', () => {
-    expect(whereOptions([...all, aside]).map((o) => [o.value, o.label])).toEqual([
-      ['global', 'Global'],
-      ['project:C:\\Repos\\RotasAI', 'RotasAI'],
-      ['aside', 'Set aside'],
-      ['none', 'Not loaded by Claude Code'],
+    expect(offered(all, 'from').map(([value]) => value)).toEqual([
+      'Your skills folder',
+      'Plugins',
+      'Project folders',
+      'GitHub imports',
     ]);
   });
 
   it('should keep skills by how recently they ran, counting never-run skills as unused', () => {
-    const pick = (u: string) => byUse.filter((s) => matches(s, { ...none, used: u }, NOW));
-    expect(pick('recent')).toEqual([recent]);
-    expect(pick('idle30')).toEqual([quiet, old, never]);
-    expect(pick('idle90')).toEqual([old, never]);
-    expect(pick('never')).toEqual([never]);
+    expect(kept(byUse, { last: ago('30') })).toEqual([recent]);
+    expect(kept(byUse, { last: ago('not30') })).toEqual([quiet, old, never]);
+    expect(kept(byUse, { last: ago('not90') })).toEqual([old, never]);
+    expect(kept(byUse, { last: ago('never') })).toEqual([never]);
+    expect(kept(byUse, { runs: { kind: 'number', min: 1, max: null } })).toEqual([recent]);
   });
 
-  it('should count each usage choice', () => {
-    expect(usedOptions(byUse, NOW).map((o) => [o.value, o.count])).toEqual([
-      ['recent', 1],
-      ['idle30', 3],
-      ['idle90', 2],
-      ['never', 1],
-    ]);
+  it('should leave the usage filters out until the logs have been read', () => {
+    const ids = boardColumns([], false).map((c) => c.id);
+    expect(ids).toEqual(['where', 'from', 'switch', 'copies', 'check']);
   });
 
   it('should keep skills by their switch, and names that more than one skill has', () => {
@@ -131,21 +135,15 @@ describe('board filter', () => {
     });
     const some = skill('some', { applies: 'global', via: 'own' }, null, { ...on, state: 'some' });
     const user = skill('mine', { applies: 'global', via: 'own' }, null, { ...on, state: 'user' });
-    const board = [tidy, twin, some, user, plug];
-    const shared = sharedNames(board);
-    const pick = (state: string) =>
-      board.filter((s) => matches(s, { ...none, state }, NOW, shared));
-    expect(pick('switchable')).toEqual([tidy, twin, some, user]);
-    expect(pick('off')).toEqual([tidy, twin]);
-    expect(pick('user')).toEqual([user]);
-    expect(pick('some')).toEqual([some]);
-    expect(pick('multi')).toEqual([tidy, twin]);
-    expect(stateOptions(board).map((o) => [o.value, o.count])).toEqual([
-      ['switchable', 4],
-      ['off', 2],
-      ['user', 1],
-      ['some', 1],
-      ['multi', 2],
+    const board = [plug, tidy, twin, some, user];
+    expect(offered(board, 'switch')).toEqual([
+      ['Off or user-only in some projects', 1],
+      ['User-only', 1],
+      ['Switched off', 2],
+      ['Can’t be switched', 1],
     ]);
+    expect(kept(board, { switch: only('Switched off') })).toEqual([tidy, twin]);
+    expect(kept(board, { switch: only('User-only', 'Switched off') })).toEqual([tidy, twin, user]);
+    expect(kept(board, { copies: only('In more than one place') })).toEqual([tidy, twin]);
   });
 });

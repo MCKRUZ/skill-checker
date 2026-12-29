@@ -88,6 +88,14 @@ class PricesTest(unittest.TestCase):
         self.assertAlmostEqual(priced("claude-haiku-5-5", million, long=True), 2.5)
         self.assertAlmostEqual(priced("claude-opus-5-5", million, long=True), 20)
 
+    def test_the_newest_opus_and_sonnet_are_priced(self) -> None:
+        each = Tokens(input=1_000_000, output=1_000_000, cache_read=1_000_000, cache_5m=1_000_000, cache_1h=1_000_000)
+        self.assertAlmostEqual(cost("claude-opus-5-6", each), 4 + 20 + 0.20 + 5 + 8)
+        self.assertAlmostEqual(cost("claude-sonnet-5-6", each), 2 + 10 + 0.10 + 2.50 + 4)
+        million = Tokens(input=1_000_000)
+        self.assertAlmostEqual(cost("claude-opus-5-6", million, speed="fast"), 8)
+        self.assertIsNone(cost("claude-sonnet-5-6", million, speed="fast"), "no fast price listed")
+
     def test_a_model_without_a_listed_price_has_none(self) -> None:
         self.assertIsNone(cost("claude-3-5-haiku-20241022", Tokens(input=5)))
         self.assertIsNone(cost("some-other-model", Tokens(input=5)))
@@ -216,18 +224,24 @@ class TokenStoreTest(unittest.TestCase):
         self.assertEqual([d["day"] for d in overview["by_day"]], [local.strftime("%Y-%m-%d")])
         self.assertEqual([h["hour"] for h in overview["by_hour"] if h["replies"]], [local.hour])
 
-    def test_sessions_are_named_found_and_paged(self) -> None:
+    def test_sessions_are_named_and_listed_newest_first(self) -> None:
         self.write(self.alpha / "s1.jsonl", title("ai-title", "Claude's name"), reply("m1", ago(3)),
                    title("custom-title", "Fix the build"))
         self.write(self.root / "C--work-beta" / "s2.jsonl", reply("m2", ago(1), session="s2", cwd=BETA))
         self.scan()
         page = self.tokens.sessions(30)
         self.assertEqual([(s["session"], s["title"]) for s in page["sessions"]], [("s2", ""), ("s1", "Fix the build")])
-        self.assertEqual([s["session"] for s in self.tokens.sessions(30, query="build")["sessions"]], ["s1"])
         self.assertEqual([s["session"] for s in self.tokens.sessions(30, project=BETA)["sessions"]], ["s2"])
-        self.assertEqual(self.tokens.sessions(30, offset=50)["sessions"], [])
         projects = self.tokens.projects(30)
         self.assertEqual(sorted(p["project"] for p in projects), sorted([ALPHA, BETA]))
+
+    def test_every_session_is_sent_so_a_filter_cannot_miss_one(self) -> None:
+        for i in range(60):
+            self.write(self.alpha / f"n{i}.jsonl", reply(f"m{i}", ago(1), session=f"n{i}"))
+        self.scan()
+        sessions = self.tokens.sessions(30)["sessions"]
+        self.assertEqual(len(sessions), 60)
+        self.assertTrue(all(s["replies"] == 1 for s in sessions), "each comes with its own total")
 
     def test_a_session_belongs_to_the_one_project_it_started_in_whatever_folder_it_moved_to(self) -> None:
         sub = os.path.join(ALPHA, "app", "src")
@@ -246,7 +260,7 @@ class TokenStoreTest(unittest.TestCase):
         self.assertEqual(projects[ALPHA]["replies"], 3, "every reply of the session counts where it started")
         for p in projects.values():
             listed = self.tokens.sessions(30, project=p["project"])
-            self.assertEqual(p["sessions"], listed["total"], f"{p['project']}: the count matches the list it opens")
+            self.assertEqual(p["sessions"], len(listed["sessions"]), f"{p['project']}: the count matches the list it opens")
 
     def test_the_page_asks_through_the_service(self) -> None:
         handlers = self.service.handlers()

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { Engine } from '../../core/engine';
 import { CheckReport, Finding, ToolRun } from '../../core/models';
 import { Notifier } from '../../core/notifier';
+import { openFilter, pickFilter } from '../../shared/filters/filters.testing';
 import { FindingsTable } from './findings-table';
 
 function finding(over: Partial<Finding> = {}): Finding {
@@ -135,5 +136,45 @@ describe('marking a finding as checked', () => {
     expect(t.error).toHaveBeenCalledOnce();
     expect(t.changed).not.toHaveBeenCalled();
     expect(t.el.querySelector('textarea')?.value).toBe('Fine');
+  });
+});
+
+describe('filtering the findings', () => {
+  const files = (el: HTMLElement) =>
+    [...el.querySelectorAll('tbody tr td:last-child')].map((td) => td.textContent!.trim());
+
+  it('starts without the notes that are only information, and says some are hidden', async () => {
+    const t = await setup();
+    expect(files(t.el)).toEqual(['a.js:9', 'b.js:6', 'e.js:9', 'c.js:9', 'd.js:9']);
+    expect(t.el.querySelector('.tally')!.textContent).toContain('5 of 6 shown');
+    await t.click('Clear filters');
+    expect(t.el.textContent).toContain('A note');
+    expect(t.el.querySelector('.tally')).toBeNull();
+  });
+
+  it('keeps the severity chips and the column filter saying the same thing', async () => {
+    const t = await setup();
+    await t.click('critical 4');
+    expect(files(t.el)).toEqual(['c.js:9']);
+    const editor = await openFilter(t.el, 'severity', t.settle);
+    const ticked = [...editor.querySelectorAll<HTMLInputElement>('input:checked')].length;
+    expect(ticked, 'high, medium and low').toBe(3);
+    await t.click('critical 4');
+    await t.click('info 1');
+    expect(t.el.querySelector('.tally'), 'every severity on is no filter').toBeNull();
+  });
+
+  it('leaves the last severity on, since none picked would bring every one back', async () => {
+    const t = await setup();
+    for (const s of ['critical 4', 'high 0', 'medium 0']) await t.click(s);
+    expect(files(t.el)).toEqual(['c.js:9']);
+    await t.click('low 1');
+    expect(files(t.el)).toEqual(['c.js:9']);
+  });
+
+  it('keeps one tool’s findings', async () => {
+    const t = await setup();
+    await pickFilter(t.el, 'tool', 'other', t.settle);
+    expect(files(t.el)).toEqual(['e.js:9']);
   });
 });

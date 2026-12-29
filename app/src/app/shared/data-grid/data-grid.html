@@ -11,18 +11,6 @@
       }
     </select>
   </label>
-  <button
-    type="button"
-    class="btn small ghost"
-    [attr.aria-pressed]="filtersShown()"
-    [attr.aria-disabled]="filterCount() ? true : null"
-    (click)="filterCount() || filtersOpen.set(!filtersOpen())"
-  >
-    Filters
-    @if (filterCount()) {
-      <span class="badge">{{ filterCount() }}</span>
-    }
-  </button>
   <sc-grid-columns-menu
     [columns]="ordered()"
     [hidden]="layout.hidden()"
@@ -31,10 +19,8 @@
     (move)="layout.move($event.id, $event.by)"
     (reset)="resetLayout()"
   />
+  <sc-filter-chips [filters]="filters" [offscreen]="offscreen()" />
   <span class="grow"></span>
-  @if (filterCount()) {
-    <span class="tally">{{ kept().length }} of {{ rows().length }} shown</span>
-  }
   <button type="button" class="btn small ghost" [disabled]="!kept().length" (click)="exportCsv()">
     Export CSV
   </button>
@@ -69,6 +55,7 @@
                   ><ng-container [ngTemplateOutlet]="tip"
                 /></sc-info-tip>
               }
+              <sc-filter-button [filters]="filters" [column]="h.id" />
             </span>
             @if (h.canResize) {
               <span
@@ -88,35 +75,6 @@
           </th>
         }
       </tr>
-      @if (filtersShown()) {
-        <tr class="filters">
-          @for (h of heads(); track h.id) {
-            <th [class.lead]="h.id === lead()">
-              @if (h.col.filter === 'choice') {
-                <select
-                  [attr.aria-label]="'Show only rows whose ' + h.col.header + ' is'"
-                  (change)="setFilter(h.id, $any($event.target).value)"
-                >
-                  <option value="" [selected]="!filterValue(h.id)">All</option>
-                  @for (o of choices()[h.id]; track o) {
-                    <option [value]="o" [selected]="filterValue(h.id) === o">
-                      {{ o || '(none)' }}
-                    </option>
-                  }
-                </select>
-              } @else {
-                <input
-                  type="search"
-                  placeholder="Filter"
-                  [attr.aria-label]="'Show only rows whose ' + h.col.header + ' contains'"
-                  [value]="filterValue(h.id)"
-                  (input)="setFilter(h.id, $any($event.target).value)"
-                />
-              }
-            </th>
-          }
-        </tr>
-      }
     </thead>
     @for (section of sections(); track section.key) {
       <tbody [attr.data-tone]="section.tone || null" (keydown)="step($event)">
@@ -195,8 +153,8 @@
         <tr>
           <td [attr.colspan]="heads().length" class="none">
             {{ emptyText() }}
-            @if (filterCount()) {
-              <button class="btn small ghost" type="button" (click)="clearFilters()">
+            @if (filters.count()) {
+              <button class="btn small ghost" type="button" (click)="filters.clear()">
                 Clear filters
               </button>
             }

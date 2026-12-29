@@ -117,6 +117,7 @@ export function memoryColumns(): GridColumn<MemoryItem>[] {
       id: 'name',
       header: 'File',
       value: (m) => m.name,
+      filter: 'text',
       size: 300,
       minSize: 140,
       hideable: false,

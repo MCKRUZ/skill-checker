@@ -11,21 +11,12 @@ import {
   GradingDone,
   GradingEstimate,
   SetupFix,
-  SetupRow,
   SetupView,
 } from '../../core/setup-models';
 import { ClaudeButton } from '../../shared/claude-button';
 import { dollars } from '../../shared/format';
-import {
-  BASIS_TEXT,
-  Column,
-  STATE_TEXT,
-  cell,
-  columns,
-  counts,
-  gradeLine,
-  groups,
-} from './setup-words';
+import { BASIS_TEXT, STATE_TEXT, columns, counts, gradeLine, groups } from './setup-words';
+import { SetupTable } from './setup-table';
 
 /** A fix waiting for a yes: what it will change, as its own page words it. */
 interface Pending {
@@ -54,7 +45,7 @@ const PAGES: Readonly<Record<string, { path: string; label: string }>> = {
  */
 @Component({
   selector: 'sc-setup-page',
-  imports: [ClaudeButton, RouterLink],
+  imports: [ClaudeButton, RouterLink, SetupTable],
   templateUrl: './setup-page.html',
   styleUrl: './setup-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -93,7 +84,6 @@ export class SetupPage {
   protected readonly STATE_TEXT = STATE_TEXT;
   protected readonly BASIS_TEXT = BASIS_TEXT;
   protected readonly columns = columns;
-  protected readonly cell = cell;
   protected readonly gradeLine = gradeLine;
   protected readonly dollars = dollars;
 
@@ -123,10 +113,6 @@ export class SetupPage {
     } finally {
       this.reading.set(false);
     }
-  }
-
-  protected rowName(row: SetupRow): string {
-    return String(row['name'] ?? row['command'] ?? row['title'] ?? '');
   }
 
   protected async ask(fix: SetupFix, name: string): Promise<void> {
@@ -218,9 +204,5 @@ export class SetupPage {
     } finally {
       this.busy.set(false);
     }
-  }
-
-  protected numeric(c: Column): boolean {
-    return ['tokens', 'dollars', 'when', 'ms', 'seconds'].includes(c.kind ?? '');
   }
 }

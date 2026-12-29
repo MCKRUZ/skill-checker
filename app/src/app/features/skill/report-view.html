@@ -60,17 +60,18 @@
     means more scanners agree.
   </p>
   @if (clusters().length) {
+    <sc-filter-chips class="above" [filters]="filters" />
     <table class="data">
       <thead>
         <tr>
-          <th>Issue</th>
-          <th>Where</th>
-          <th>Severity</th>
-          <th>Agreement</th>
+          <th>Issue <sc-filter-button [filters]="filters" column="issue" /></th>
+          <th>Where <sc-filter-button [filters]="filters" column="where" /></th>
+          <th>Severity <sc-filter-button [filters]="filters" column="severity" /></th>
+          <th>Agreement <sc-filter-button [filters]="filters" column="agreement" /></th>
         </tr>
       </thead>
       <tbody>
-        @for (c of clusters(); track $index) {
+        @for (c of filters.kept(); track c) {
           <tr>
             <td>
               <strong>{{ category(c.category) }}</strong>
@@ -142,7 +143,7 @@
 <section class="card">
   <h2>Checkers</h2>
   <p class="sub">Every checker skillcheck knows about, and what each one said.</p>
-  <sc-tools-table [runs]="r.runs" />
+  <sc-tools-table [runs]="r.runs" [checkId]="check().id" />
 </section>
 
 <section class="card">

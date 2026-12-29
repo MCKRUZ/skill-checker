@@ -220,19 +220,21 @@
 
           <section class="detail-pane" aria-label="Server details">
             @if (selected(); as g) {
-              <sc-server-detail
-                [server]="selectedCopy()!"
-                [copies]="g.copies"
-                [names]="names()"
-                [everywhere]="everywhere()"
-                [busy]="busy()"
-                [testing]="testing().has(selectedCopy()!.key)"
-                [summaries]="list()?.summaries ?? false"
-                (pick)="chosenCopy.set($event)"
-                (ask)="ask($event)"
-                (undo)="undo($event)"
-                (test)="test($event)"
-              />
+              @if (selectedCopy(); as copy) {
+                <sc-server-detail
+                  [server]="copy"
+                  [copies]="g.copies"
+                  [names]="names()"
+                  [everywhere]="everywhere()"
+                  [busy]="busy()"
+                  [testing]="testing().has(copy.key)"
+                  [summaries]="list()?.summaries ?? false"
+                  (pick)="chosenCopy.set($event)"
+                  (ask)="ask($event)"
+                  (undo)="undo($event)"
+                  (test)="test($event)"
+                />
+              }
             }
           </section>
         } @else {

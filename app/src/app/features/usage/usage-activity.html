@@ -55,17 +55,24 @@
       />
       <details class="numbers">
         <summary>Show the numbers</summary>
+        <sc-filter-chips class="above" [filters]="filters" />
         <table class="data">
           <thead>
             <tr>
-              <th scope="col">Day</th>
-              <th scope="col" class="num">Cost</th>
-              <th scope="col" class="num">Tokens</th>
-              <th scope="col" class="num">Replies</th>
+              <th scope="col">Day <sc-filter-button [filters]="filters" column="day" /></th>
+              <th scope="col" class="num">
+                Cost <sc-filter-button [filters]="filters" column="cost" />
+              </th>
+              <th scope="col" class="num">
+                Tokens <sc-filter-button [filters]="filters" column="tokens" />
+              </th>
+              <th scope="col" class="num">
+                Replies <sc-filter-button [filters]="filters" column="replies" />
+              </th>
             </tr>
           </thead>
           <tbody>
-            @for (r of d.by_day.slice().reverse(); track r.day) {
+            @for (r of filters.kept(); track r.day) {
               <tr>
                 <td>{{ dayLabel(r.day) }}, {{ r.day.slice(0, 4) }}</td>
                 <td class="num">{{ dollars(r.cost) }}</td>

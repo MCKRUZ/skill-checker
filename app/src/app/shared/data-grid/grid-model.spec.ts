@@ -26,12 +26,13 @@ const FRUIT: readonly Fruit[] = [
 ];
 
 const COLUMNS: readonly GridColumn<Fruit>[] = [
-  { id: 'name', header: 'Name', value: (f) => f.name, hideable: false },
-  { id: 'farm', header: 'Farm', value: (f) => f.farm },
+  { id: 'name', header: 'Name', value: (f) => f.name, filter: 'text', hideable: false },
+  { id: 'farm', header: 'Farm', value: (f) => f.farm, filter: 'text' },
   {
     id: 'price',
     header: 'Price',
     value: (f) => f.price,
+    filter: 'number',
     text: (f) => (f.price === null ? '—' : `$${f.price}`),
   },
 ];

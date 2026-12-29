@@ -15,9 +15,13 @@ import { Engine } from '../../core/engine';
 import { CheckReport, InstallPreview, SkillDetail, Version } from '../../core/models';
 import { Notifier } from '../../core/notifier';
 import { SkillsStore } from '../../core/skills.store';
-import { AgoPipe, OutcomePipe, StagePipe, originLabel } from '../../shared/format';
+import { GridColumn } from '../../shared/data-grid/grid-model';
+import { FilterButton } from '../../shared/filters/filter-button';
+import { FilterChips } from '../../shared/filters/filter-chips';
+import { FilterState } from '../../shared/filters/filter-state';
+import { AgoPipe, OutcomePipe, StagePipe, originLabel, timeOf } from '../../shared/format';
 import { originTags } from '../../shared/origin-tags';
-import { VerdictBadge } from '../../shared/verdict-badge';
+import { VerdictBadge, verdictWord } from '../../shared/verdict-badge';
 import { CheckProgressView } from './check-progress';
 import { FilesView } from './files-view';
 import { DiffView } from './diff-view';
@@ -32,6 +36,25 @@ import { TrialsTab } from './trials-tab';
 import { offeredPlan, pickVersion } from './version-pick';
 
 type Tab = 'report' | 'test' | 'files' | 'versions' | 'history';
+
+const verdictOf = (v: Version) => v.checks?.[0]?.verdict;
+
+/** The Versions tab's columns. */
+const VERSION_COLUMNS: readonly GridColumn<Version>[] = [
+  { id: 'version', header: 'Version', value: (v) => v.number, filter: 'number' },
+  { id: 'by', header: 'Made by', value: (v) => v.created_by, filter: 'choice' },
+  {
+    id: 'verdict',
+    header: 'Verdict',
+    value: (v) => {
+      const said = verdictOf(v);
+      return said ? verdictWord(said) : 'Not checked';
+    },
+    filter: 'choice',
+  },
+  { id: 'note', header: 'Note', value: (v) => v.note, filter: 'text' },
+  { id: 'created', header: 'Created', value: (v) => timeOf(v.created_at), filter: 'date' },
+];
 
 @Component({
   selector: 'sc-skill-page',
@@ -53,6 +76,8 @@ type Tab = 'report' | 'test' | 'files' | 'versions' | 'history';
     AgoPipe,
     StagePipe,
     OutcomePipe,
+    FilterButton,
+    FilterChips,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './skill-page.html',
@@ -72,6 +97,11 @@ export class SkillPage {
   protected readonly tab = signal<Tab>('report');
   /** The version whose changes (against its parent) are open in the Versions tab. */
   protected readonly compareId = signal<string>('');
+  protected readonly versionFilters = new FilterState(
+    () => VERSION_COLUMNS,
+    () => this.skill()?.versions ?? [],
+    () => this.id(),
+  );
   protected readonly report = signal<CheckReport | null>(null);
   protected readonly missing = signal(false);
   /** The install offer the user opened; shown only while its version is the one on screen. */

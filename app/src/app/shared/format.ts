@@ -25,6 +25,17 @@ export function relativeTime(iso: string | Date | null | undefined, now = Date.n
   return d === 1 ? 'yesterday' : `${d} days ago`;
 }
 
+/** With its first letter in upper case. */
+export function capital(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** A time as a number, for sorting and date filters; null when there is none. */
+export function timeOf(iso: string | null | undefined): number | null {
+  const t = iso ? Date.parse(iso) : Number.NaN;
+  return Number.isNaN(t) ? null : t;
+}
+
 @Pipe({ name: 'ago' })
 export class AgoPipe implements PipeTransform {
   transform(value: string | Date | null | undefined): string {
@@ -70,6 +81,8 @@ export function originLabel(origin: Readonly<Record<string, unknown>>): string {
     const path = origin['rel'] && origin['rel'] !== '.' ? `/${String(origin['rel'])}` : '';
     return `${String(origin['owner'])}/${String(origin['repo'])}${path}`;
   }
-  const parts = String(origin['path'] ?? origin['input'] ?? '').split(/[\\/]+/).filter(Boolean);
+  const parts = String(origin['path'] ?? origin['input'] ?? '')
+    .split(/[\\/]+/)
+    .filter(Boolean);
   return parts.length > 2 ? `…/${parts.slice(-2).join('/')}` : parts.join('/');
 }

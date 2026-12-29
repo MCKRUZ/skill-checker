@@ -1,0 +1,87 @@
+:host {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12.5px;
+}
+
+/* Above a table in a card: no gap until a filter is on. */
+:host(.above:has(button)) {
+  margin-bottom: 10px;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.name,
+.on {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--grid);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  max-width: 100%;
+}
+
+.name {
+  gap: 5px;
+  padding: 2px 10px;
+
+  &:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+
+  span {
+    font-size: 10px;
+  }
+}
+
+.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  overflow: hidden;
+
+  button {
+    padding: 2px 4px 2px 10px;
+    border: 0;
+    background: transparent;
+    color: var(--ink-2);
+    text-align: left;
+    min-width: 0;
+    overflow-wrap: anywhere;
+
+    &:hover {
+      background: var(--hover);
+      color: var(--ink);
+    }
+
+    &:focus-visible {
+      outline-offset: -2px;
+    }
+  }
+
+  b {
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .off {
+    flex: none;
+    align-self: stretch;
+    padding: 0 9px 0 6px;
+    font-size: 15px;
+    line-height: 1;
+  }
+}
+
+.tally {
+  margin-left: 4px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}

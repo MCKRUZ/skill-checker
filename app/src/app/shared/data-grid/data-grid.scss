@@ -34,31 +34,6 @@
   flex: 1;
 }
 
-.tally {
-  font-size: 12.5px;
-  color: var(--ink-2);
-  font-variant-numeric: tabular-nums;
-}
-
-.badge {
-  margin-left: 4px;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--ink);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.btn[aria-pressed='true'] {
-  background: var(--hover);
-  color: var(--ink);
-}
-
-.btn[aria-disabled='true'] {
-  cursor: default;
-}
-
 /* ------------------------------------------------------------------ table */
 .scroll {
   flex: 1;
@@ -70,7 +45,7 @@ table.data {
   table-layout: fixed;
 }
 
-/* Both header rows, names and filters, stay at the top together, above the pinned row column. */
+/* The column names stay at the top, above the pinned row column. */
 thead {
   position: sticky;
   top: 0;
@@ -82,19 +57,6 @@ thead th {
   background: var(--surface);
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.filters th {
-  padding: 4px 6px 6px;
-
-  input,
-  select {
-    width: 100%;
-    box-sizing: border-box;
-    padding: 3px 7px;
-    font-size: 12.5px;
-    font-weight: 400;
-  }
 }
 
 /* Where a dragged column would land. */
@@ -135,7 +97,7 @@ th.drop {
   }
 }
 
-/* A column name and its (i) explanation sit side by side; a long name wraps to a second line. */
+/* A column name, its (i) explanation and its filter sit side by side; a long name wraps to a second line. */
 .head {
   display: inline-flex;
   align-items: center;
@@ -325,11 +287,7 @@ td.nest::before,
   bottom: 0;
   left: 17px;
   width: max(0px, calc(var(--indent) - var(--step) + 1px));
-  background: repeating-linear-gradient(
-    to right,
-    var(--axis) 0 1px,
-    transparent 1px var(--step)
-  );
+  background: repeating-linear-gradient(to right, var(--axis) 0 1px, transparent 1px var(--step));
   pointer-events: none;
 }
 

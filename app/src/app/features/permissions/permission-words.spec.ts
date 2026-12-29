@@ -113,14 +113,12 @@ describe('permission words', () => {
 
   it('should show whose file it is and its counts, biggest first', () => {
     const cols = permissionColumns();
-    expect(
-      cols.map((c) => [c.id, c.header, c.fold ?? '', c.filter ?? 'text', c.firstDir ?? 'asc']),
-    ).toEqual([
+    expect(cols.map((c) => [c.id, c.header, c.fold ?? '', c.filter, c.firstDir ?? 'asc'])).toEqual([
       ['name', 'Settings file', '', 'text', 'asc'],
       ['whose', 'Whose', 'wide', 'choice', 'asc'],
-      ['allow', 'Allowed', 'wide', 'text', 'desc'],
-      ['ask', 'Asks', 'wide', 'text', 'desc'],
-      ['deny', 'Never', 'wide', 'text', 'desc'],
+      ['allow', 'Allowed', 'wide', 'number', 'desc'],
+      ['ask', 'Asks', 'wide', 'number', 'desc'],
+      ['deny', 'Never', 'wide', 'number', 'desc'],
     ]);
     expect(cols[0].hideable).toBe(false);
     expect(cols[0].groupable).toBe(false);

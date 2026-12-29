@@ -1,5 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { CheckReport, Finding, FindingRef, SEVERITIES, Severity, ToolRun } from '../../core/models';
+import { GridColumn } from '../../shared/data-grid/grid-model';
+import { FilterButton } from '../../shared/filters/filter-button';
+import { FilterChips } from '../../shared/filters/filter-chips';
+import { ColumnFilter, Filters } from '../../shared/filters/filter-model';
+import { FilterState } from '../../shared/filters/filter-state';
+import { capital } from '../../shared/format';
 import { FindingMark } from './finding-mark';
 import { SecondLook } from './second-look';
 
@@ -11,10 +17,30 @@ interface Row extends Finding {
   readonly settled: boolean;
 }
 
+const where = (f: Finding) => f.file + (f.line ? `:${f.line}` : '');
+
+const COLUMNS: readonly GridColumn<Row>[] = [
+  {
+    id: 'severity',
+    header: 'Severity',
+    value: (f) => SEVERITIES.indexOf(f.severity),
+    text: (f) => capital(f.severity),
+    filter: 'choice',
+  },
+  { id: 'finding', header: 'Finding', value: (f) => f.title, filter: 'text' },
+  { id: 'tool', header: 'Tool', value: (f) => f.display, filter: 'choice' },
+  { id: 'where', header: 'Where', value: where, filter: 'text' },
+];
+
+const only = (picked: readonly Severity[]): ColumnFilter => ({
+  kind: 'choice',
+  picked: picked.map(capital),
+});
+
 /** Every finding from every tool, filterable. Skill text is shown through interpolation only (escaped). */
 @Component({
   selector: 'sc-findings-table',
-  imports: [FindingMark, SecondLook],
+  imports: [FindingMark, SecondLook, FilterButton, FilterChips],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="filters">
@@ -29,33 +55,28 @@ interface Row extends Finding {
         @for (s of severities; track s) {
           <button
             class="chip sev-{{ s }}"
-            [class.on]="!hidden().has(s)"
+            [class.on]="showing(s)"
             (click)="toggle(s)"
-            [attr.aria-pressed]="!hidden().has(s)"
+            [attr.aria-pressed]="showing(s)"
           >
             <span class="dot" [style.background]="'var(--sev)'"></span>{{ s }} {{ counts()[s] }}
           </button>
         }
       </div>
-      <select [value]="tool()" (change)="tool.set($any($event.target).value)" aria-label="Tool">
-        <option value="">All tools</option>
-        @for (t of tools(); track t.tool) {
-          <option [value]="t.tool">{{ t.display }}</option>
-        }
-      </select>
     </div>
-    @if (rows().length) {
+    <sc-filter-chips class="above" [filters]="filters" />
+    @if (filters.kept().length) {
       <table class="data">
         <thead>
           <tr>
-            <th>Severity</th>
-            <th>Finding</th>
-            <th>Tool</th>
-            <th>Where</th>
+            <th>Severity <sc-filter-button [filters]="filters" column="severity" /></th>
+            <th>Finding <sc-filter-button [filters]="filters" column="finding" /></th>
+            <th>Tool <sc-filter-button [filters]="filters" column="tool" /></th>
+            <th>Where <sc-filter-button [filters]="filters" column="where" /></th>
           </tr>
         </thead>
         <tbody>
-          @for (f of rows(); track f.key) {
+          @for (f of filters.kept(); track f.key) {
             <tr
               class="click"
               [class.checked]="f.settled"
@@ -107,7 +128,7 @@ interface Row extends Finding {
                 }
               </td>
               <td class="muted nowrap">{{ f.display }}</td>
-              <td class="mono muted">{{ f.file }}{{ f.line ? ':' + f.line : '' }}</td>
+              <td class="mono muted">{{ where(f) }}</td>
             </tr>
           }
         </tbody>
@@ -198,8 +219,7 @@ export class FindingsTable {
   readonly changed = output<CheckReport>();
   protected readonly severities = SEVERITIES;
   protected readonly query = signal('');
-  protected readonly tool = signal('');
-  protected readonly hidden = signal<ReadonlySet<Severity>>(new Set<Severity>(['info']));
+  protected readonly where = where;
   protected readonly open = signal('');
 
   protected readonly all = computed<readonly Row[]>(() =>
@@ -213,7 +233,6 @@ export class FindingsTable {
       })),
     ),
   );
-  protected readonly tools = computed(() => this.runs().filter((r) => r.findings.length));
   protected readonly counts = computed(() => {
     const c: Record<string, number> = Object.fromEntries(SEVERITIES.map((s) => [s, 0]));
     this.all().forEach((f) => (c[f.severity] += 1));
@@ -226,26 +245,36 @@ export class FindingsTable {
     return this.all()
       .filter((f) => f.key !== one.key && !f.settled && f.tool === one.tool)
       .filter((f) => f.rule === one.rule && f.severity === one.severity)
-      .map((f) => ({ ref: f.ref, where: `${f.file}${f.line ? ':' + f.line : ''}` }));
+      .map((f) => ({ ref: f.ref, where: where(f) }));
   });
   protected readonly rows = computed(() => {
     const q = this.query().trim().toLowerCase();
     const rank = (s: Severity) => SEVERITIES.indexOf(s);
     return this.all()
-      .filter((f) => !this.hidden().has(f.severity))
-      .filter((f) => !this.tool() || f.tool === this.tool())
       .filter(
         (f) => !q || `${f.title} ${f.message} ${f.file} ${f.display}`.toLowerCase().includes(q),
       )
       .sort((a, b) => +a.settled - +b.settled || rank(a.severity) - rank(b.severity));
   });
 
+  protected readonly filters = new FilterState(
+    () => COLUMNS,
+    () => this.rows(),
+    () => this.checkId(),
+    // Notes that are only for information start hidden, and the chip above says so.
+    (): Filters =>
+      this.counts()['info'] ? { severity: only(SEVERITIES.filter((s) => s !== 'info')) } : {},
+  );
+
+  protected showing(s: Severity): boolean {
+    const f = this.filters.get('severity');
+    return f?.kind !== 'choice' || f.picked.includes(capital(s));
+  }
+
   protected toggle(s: Severity): void {
-    this.hidden.update((h) => {
-      const next = new Set(h);
-      if (next.has(s)) next.delete(s);
-      else next.add(s);
-      return next;
-    });
+    const picked = SEVERITIES.filter((x) => (x === s ? !this.showing(x) : this.showing(x)));
+    // The last one stays on: with none picked there is no filter, and every severity would come back.
+    if (!picked.length) return;
+    this.filters.set('severity', picked.length === SEVERITIES.length ? null : only(picked));
   }
 }

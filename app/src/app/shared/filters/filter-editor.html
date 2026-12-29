@@ -1,0 +1,114 @@
+<div
+  #box
+  class="editor"
+  popover
+  role="dialog"
+  [attr.aria-label]="column() ? 'Filter ' + column()!.header : 'More filters'"
+  (beforetoggle)="toggled($event)"
+>
+  @if (picks().length) {
+    <p class="title">Filter by</p>
+    <div class="list">
+      @for (c of picks(); track c.id) {
+        <button type="button" (click)="pick(c.id)">{{ c.header }}</button>
+      }
+    </div>
+  }
+  @if (column(); as c) {
+    <p class="title">{{ c.header }}</p>
+    @switch (c.filter) {
+      @case ('text') {
+        <input
+          type="search"
+          placeholder="Contains"
+          [attr.aria-label]="c.header + ' contains'"
+          [value]="typed()"
+          (input)="filters().set(c.id, { kind: 'text', text: $any($event.target).value })"
+          (keydown.enter)="filters().close()"
+        />
+      }
+      @case ('choice') {
+        @if (many()) {
+          <input
+            type="search"
+            placeholder="Find in this list"
+            [attr.aria-label]="'Find a value for ' + c.header"
+            [value]="find()"
+            (input)="find.set($any($event.target).value)"
+          />
+        }
+        <div class="options" role="group" [attr.aria-label]="c.header">
+          @for (o of found(); track o.value) {
+            <label>
+              <input type="checkbox" [checked]="isPicked(o.value)" (change)="tick(c.id, o.value)" />
+              <span class="value">{{ o.value || '(none)' }}</span>
+              <span class="count">{{ o.count }}</span>
+            </label>
+          } @empty {
+            <p class="hint">Nothing to pick here.</p>
+          }
+        </div>
+      }
+      @case ('number') {
+        <div class="ranges">
+          @for (r of ranges(); track r.label) {
+            <button type="button" [attr.aria-pressed]="isRange(r)" (click)="setRange(c.id, r)">
+              {{ r.label }}
+            </button>
+          }
+          @if (gaps() || isMissing()) {
+            <button type="button" [attr.aria-pressed]="isMissing()" (click)="setMissing(c.id)">
+              No number
+            </button>
+          }
+        </div>
+        <div class="between">
+          <input
+            type="number"
+            placeholder="From"
+            [attr.aria-label]="c.header + ' from'"
+            [value]="bound('min') ?? ''"
+            (input)="setBound(c.id, 'min', $any($event.target))"
+            (keydown.enter)="filters().close()"
+          />
+          <span>to</span>
+          <input
+            type="number"
+            placeholder="To"
+            [attr.aria-label]="c.header + ' to'"
+            [value]="bound('max') ?? ''"
+            (input)="setBound(c.id, 'max', $any($event.target))"
+            (keydown.enter)="filters().close()"
+          />
+        </div>
+        @if (c.unit) {
+          <p class="hint">In {{ c.unit }}.</p>
+        }
+      }
+      @case ('date') {
+        <div class="ranges">
+          @for (w of whens(); track w.when) {
+            <button
+              type="button"
+              [attr.aria-pressed]="isWhen(w.when)"
+              (click)="setWhen(c.id, w.when)"
+            >
+              {{ w.label }}
+            </button>
+          }
+        </div>
+      }
+    }
+    <div class="foot">
+      <button
+        type="button"
+        class="btn small ghost"
+        [disabled]="!filter()"
+        (click)="filters().set(c.id, null)"
+      >
+        Clear
+      </button>
+      <button type="button" class="btn small ghost" (click)="filters().close()">Done</button>
+    </div>
+  }
+</div>

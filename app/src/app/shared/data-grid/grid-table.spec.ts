@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ColumnFiltersState, RowData, SortingState, injectTable } from '@tanstack/angular-table';
+import { RowData, SortingState, injectTable } from '@tanstack/angular-table';
 import { describe, expect, it } from 'vitest';
 import { GridColumn } from './grid-model';
 import { GRID_FEATURES, columnDefs } from './grid-table';
@@ -21,17 +21,16 @@ const ROWS: readonly Pick[] = [
 ];
 
 const COLUMNS: readonly GridColumn<Pick>[] = [
-  { id: 'name', header: 'Name', value: (p) => p.name },
-  { id: 'runs', header: 'Runs', value: (p) => p.runs },
+  { id: 'name', header: 'Name', value: (p) => p.name, filter: 'text' },
+  { id: 'runs', header: 'Runs', value: (p) => p.runs, filter: 'number' },
   { id: 'kind', header: 'Kind', value: (p) => p.kind, filter: 'choice' },
 ];
 
-/** The rows as the shared table's engine sorts and filters them; for page specs too. */
+/** The rows as the shared table's engine sorts them; for page specs too. */
 export function arranged<T extends RowData>(
   columns: readonly GridColumn<T>[],
   rows: readonly T[],
   sorting: SortingState,
-  filters: ColumnFiltersState = [],
 ): T[] {
   const defs = columnDefs(columns);
   const table = TestBed.runInInjectionContext(() =>
@@ -39,17 +38,17 @@ export function arranged<T extends RowData>(
       features: GRID_FEATURES,
       columns: defs,
       data: rows,
-      state: { sorting: signal(sorting)(), columnFilters: filters },
+      state: { sorting: signal(sorting)() },
     })),
   );
   return table.getRowModel().rows.map((r) => r.original);
 }
 
-function shown(sorting: SortingState, filters: ColumnFiltersState = []): string[] {
-  return arranged(COLUMNS, ROWS, sorting, filters).map((p) => p.name);
+function shown(sorting: SortingState): string[] {
+  return arranged(COLUMNS, ROWS, sorting).map((p) => p.name);
 }
 
-describe('the shared table’s sorting and filters', () => {
+describe('the shared table’s sorting', () => {
   it('should sort names as people read them, either way', () => {
     expect(shown([{ id: 'name', desc: false }])).toEqual([
       'alpha',
@@ -82,11 +81,5 @@ describe('the shared table’s sorting and filters', () => {
       'beta',
       'echo',
     ]);
-  });
-
-  it('should keep rows whose words contain a text filter, or equal a choice', () => {
-    expect(shown([], [{ id: 'name', value: 'LPH' }])).toEqual(['alpha']);
-    expect(shown([], [{ id: 'kind', value: 'vine' }])).toEqual(['beta', 'echo']);
-    expect(shown([], [{ id: 'kind', value: 'vin' }])).toEqual([]);
   });
 });

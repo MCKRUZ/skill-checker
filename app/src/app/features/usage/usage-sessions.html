@@ -20,21 +20,24 @@
       </button>
     </span>
   }
-  @if (total() !== null) {
+  @if (rows(); as all) {
     <span class="faint"
-      >{{ total() }} {{ total() === 1 ? 'session' : 'sessions' }} active in
+      >{{ all.length }} {{ all.length === 1 ? 'session' : 'sessions' }} active in
       {{ rangeText(days()) }}</span
     >
   }
 </div>
+@if (rows()?.length) {
+  <sc-filter-chips class="above" [filters]="filters" [all]="true" />
+}
 
-@if (total() === 0) {
+@if (rows() && !filters.kept().length) {
   <div class="card empty">No session matches.</div>
-} @else if (total() !== null) {
+} @else if (rows()) {
   <div class="split">
     <div class="card list">
       <ul>
-        @for (r of rows(); track r.session) {
+        @for (r of listed(); track r.session) {
           @let on = r.session === selected()?.session;
           <li [class.selected]="on">
             <button
@@ -63,13 +66,8 @@
         }
       </ul>
       @if (more() > 0) {
-        <button
-          type="button"
-          class="btn small more"
-          [disabled]="loadingMore()"
-          (click)="showMore()"
-        >
-          Show {{ more() < 50 ? more() : 50 }} more of {{ more() }}
+        <button type="button" class="btn small more" (click)="showMore()">
+          Show {{ more() < step ? more() : step }} more of {{ more() }}
         </button>
       }
     </div>

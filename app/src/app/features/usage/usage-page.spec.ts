@@ -6,7 +6,8 @@ import { EngineEvent } from '../../core/models';
 import { TokenState } from '../../core/token-models';
 import { judged, outcomes } from '../insights/insight-words.spec';
 import { UsagePage } from './usage-page';
-import { overview, projectRows, sessionDetail, sessionPage, state } from './usage-words.spec';
+import { filterText, pickFilter } from '../../shared/filters/filters.testing';
+import { overview, projectRows, sessionDetail, sessionList, state } from './usage-words.spec';
 
 class FakeEngine {
   readonly calls: { method: string; params: Record<string, unknown> }[] = [];
@@ -31,7 +32,7 @@ class FakeEngine {
       },
       'tokens.scan': { id: 'job_1', kind: 'token-scan', status: 'running' },
       'tokens.overview': overview({ days: (params['days'] as 30) ?? 30 }),
-      'tokens.sessions': sessionPage(),
+      'tokens.sessions': sessionList(),
       'tokens.session':
         params['session'] === 's1'
           ? sessionDetail({
@@ -158,6 +159,50 @@ describe('the Usage page', () => {
     ]);
   });
 
+  it('should filter every session, not only the fifty on screen', async () => {
+    const [one] = sessionList().sessions;
+    const many = Array.from({ length: 120 }, (_, i) => ({
+      ...one,
+      session: `n${i}`,
+      title: `Session ${i}`,
+      cost: i === 110 ? 40 : 1,
+    }));
+    class Busy extends FakeEngine {
+      override call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
+        const reply = super.call<T>(method, params);
+        return method === 'tokens.sessions' ? Promise.resolve({ sessions: many } as T) : reply;
+      }
+    }
+    const { el, engine, click, settle } = await setup(new Busy());
+    await click('Sessions');
+    const names = () => [...el().querySelectorAll('.row .name')].map((n) => n.textContent!.trim());
+    expect(names().length).toBe(50);
+    await click('Show 50 more of 70');
+    expect(names().length).toBe(100);
+    await pickFilter(el(), 'cost', '10 or more', settle);
+    expect(names()).toEqual(['Session 110']);
+    expect(engine.made('tokens.session').at(-1), 'and opens the one left').toEqual({
+      session: 'n110',
+    });
+    await click('Clear filters');
+    expect(names().length, 'a new list starts from the top').toBe(50);
+    const box = el().querySelector<HTMLInputElement>('.search')!;
+    box.value = 'session 119';
+    box.dispatchEvent(new Event('input'));
+    await settle();
+    expect(names()).toEqual(['Session 119']);
+  });
+
+  it('should filter the projects and keep the totals of all of them', async () => {
+    const { el, click, settle } = await setup();
+    await click('Projects');
+    await filterText(el(), 'project', 'work/alpha', settle);
+    const names = [...el().querySelectorAll('.projects .name')].map((n) => n.textContent!.trim());
+    expect(names).toEqual(['alpha']);
+    expect(el().querySelector('.head')!.textContent).toContain('2 projects');
+    expect(el().querySelector('.head')!.textContent).toContain('$10.00 in all');
+  });
+
   it("should open a project's sessions from the comparison, and let the filter go", async () => {
     const { el, engine, click } = await setup();
     await click('Projects');
@@ -167,8 +212,6 @@ describe('the Usage page', () => {
     expect(engine.made('tokens.sessions').at(-1)).toEqual({
       days: 30,
       project: 'C:/work/alpha',
-      query: '',
-      offset: 0,
     });
     expect(el().querySelector('.filter')).not.toBeNull();
     el().querySelector<HTMLButtonElement>('.filter .clear')!.click();
@@ -176,8 +219,6 @@ describe('the Usage page', () => {
     expect(engine.made('tokens.sessions').at(-1)).toEqual({
       days: 30,
       project: null,
-      query: '',
-      offset: 0,
     });
   });
 

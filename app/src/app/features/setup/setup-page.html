@@ -73,49 +73,7 @@
             }
 
             @if (item.rows.length && columns(item).length) {
-              <div class="scroll-x">
-                <table class="data">
-                  <thead>
-                    <tr>
-                      @for (c of columns(item); track c.key) {
-                        <th scope="col">{{ c.label }}</th>
-                      }
-                      @if (item.group === 'unused' || item.id === 'slow_hooks') {
-                        <th scope="col"><span class="sr-only">Fix</span></th>
-                      }
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (row of item.rows; track $index) {
-                      <tr>
-                        @for (c of columns(item); track c.key) {
-                          <td [class.mono]="c.kind === 'mono'" [class.num]="numeric(c)">
-                            @if (c.kind === 'skill' && row['board_id']) {
-                              <a [routerLink]="['/skills', row['board_id']]">{{ cell(row, c) }}</a>
-                            } @else {
-                              {{ cell(row, c) }}
-                            }
-                          </td>
-                        }
-                        @if (item.group === 'unused' || item.id === 'slow_hooks') {
-                          <td class="act">
-                            @if (row.fix; as f) {
-                              <button
-                                type="button"
-                                class="btn small"
-                                [disabled]="busy()"
-                                (click)="ask(f, rowName(row))"
-                              >
-                                {{ f.label }}
-                              </button>
-                            }
-                          </td>
-                        }
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
+              <sc-setup-table [item]="item" [busy]="busy()" (ask)="ask($event.fix, $event.name)" />
             }
 
             @if (item.grading; as gr) {

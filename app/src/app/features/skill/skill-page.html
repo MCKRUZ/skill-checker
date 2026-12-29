@@ -150,19 +150,20 @@
       }
       @case ('versions') {
         <div class="card">
+          <sc-filter-chips class="above" [filters]="versionFilters" />
           <table class="data">
             <thead>
               <tr>
-                <th>Version</th>
-                <th>Made by</th>
-                <th>Verdict</th>
-                <th>Note</th>
-                <th>Created</th>
+                <th>Version <sc-filter-button [filters]="versionFilters" column="version" /></th>
+                <th>Made by <sc-filter-button [filters]="versionFilters" column="by" /></th>
+                <th>Verdict <sc-filter-button [filters]="versionFilters" column="verdict" /></th>
+                <th>Note <sc-filter-button [filters]="versionFilters" column="note" /></th>
+                <th>Created <sc-filter-button [filters]="versionFilters" column="created" /></th>
                 <th><span class="sr-only">Changes</span></th>
               </tr>
             </thead>
             <tbody>
-              @for (v of s.versions; track v.id) {
+              @for (v of versionFilters.kept(); track v.id) {
                 <tr class="click" (click)="versionId.set(v.id); tab.set('report')">
                   <td>
                     <strong>v{{ v.number }}</strong>

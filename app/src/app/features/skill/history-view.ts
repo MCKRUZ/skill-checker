@@ -1,13 +1,44 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
-import { SkillDetail } from '../../core/models';
-import { AgoPipe, OutcomePipe, dollars } from '../../shared/format';
+import { Make, SkillDetail } from '../../core/models';
+import { GridColumn } from '../../shared/data-grid/grid-model';
+import { FilterButton } from '../../shared/filters/filter-button';
+import { FilterChips } from '../../shared/filters/filter-chips';
+import { FilterState } from '../../shared/filters/filter-state';
+import { AgoPipe, OutcomePipe, dollars, timeOf } from '../../shared/format';
 import { VerdictBadge } from '../../shared/verdict-badge';
+
+const said = (m: Make) => m.error || m.summary;
+const ended = (m: Make) => (m.status === 'no_change' ? 'no change' : m.status);
+
+/** The maker runs' columns. A run that made a version shows which; all of those share one choice. */
+const COLUMNS: readonly GridColumn<Make>[] = [
+  { id: 'when', header: 'When', value: (m) => timeOf(m.started_at), filter: 'date' },
+  { id: 'maker', header: 'Maker', value: (m) => m.maker, filter: 'choice' },
+  {
+    id: 'result',
+    header: 'Result',
+    value: (m) => (m.to_version_id ? 'new version' : ended(m)),
+    filter: 'choice',
+  },
+  {
+    id: 'cost',
+    header: 'Cost',
+    value: (m) => m.cost_usd,
+    filter: 'number',
+    unit: 'US dollars',
+    ranges: [
+      { label: '0.10 or more', min: 0.1, max: null },
+      { label: '1 or more', min: 1, max: null },
+    ],
+  },
+  { id: 'did', header: 'What it did', value: said, filter: 'text' },
+];
 
 /** What happened to a skill over time: workflow runs step by step, and every maker run with its cost. */
 @Component({
   selector: 'sc-history-view',
-  imports: [AgoPipe, OutcomePipe, VerdictBadge, DecimalPipe],
+  imports: [AgoPipe, OutcomePipe, VerdictBadge, DecimalPipe, FilterButton, FilterChips],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let s = skill();
@@ -62,18 +93,19 @@ import { VerdictBadge } from '../../shared/verdict-badge';
     <section class="card">
       <h3>Maker runs</h3>
       @if (s.makes.length) {
+        <sc-filter-chips class="above" [filters]="filters" />
         <table class="data">
           <thead>
             <tr>
-              <th>When</th>
-              <th>Maker</th>
-              <th>Result</th>
-              <th>Cost</th>
-              <th>What it did</th>
+              <th>When <sc-filter-button [filters]="filters" column="when" /></th>
+              <th>Maker <sc-filter-button [filters]="filters" column="maker" /></th>
+              <th>Result <sc-filter-button [filters]="filters" column="result" /></th>
+              <th>Cost <sc-filter-button [filters]="filters" column="cost" /></th>
+              <th>What it did <sc-filter-button [filters]="filters" column="did" /></th>
             </tr>
           </thead>
           <tbody>
-            @for (m of s.makes; track m.id) {
+            @for (m of filters.kept(); track m.id) {
               <tr>
                 <td class="muted">{{ m.started_at | ago }}</td>
                 <td>{{ m.maker }}</td>
@@ -81,11 +113,11 @@ import { VerdictBadge } from '../../shared/verdict-badge';
                   @if (m.to_version_id) {
                     {{ label(m.from_version_id) }} → {{ label(m.to_version_id) }}
                   } @else {
-                    {{ m.status === 'no_change' ? 'no change' : m.status }}
+                    {{ ended(m) }}
                   }
                 </td>
                 <td class="muted">{{ cost(m.cost_usd) }}</td>
-                <td class="summary">{{ m.error || m.summary }}</td>
+                <td class="summary">{{ said(m) }}</td>
               </tr>
             }
           </tbody>
@@ -135,6 +167,13 @@ import { VerdictBadge } from '../../shared/verdict-badge';
 })
 export class HistoryView {
   readonly skill = input.required<SkillDetail>();
+  protected readonly said = said;
+  protected readonly ended = ended;
+  protected readonly filters = new FilterState(
+    () => COLUMNS,
+    () => this.skill().makes,
+    () => this.skill().id,
+  );
   private readonly numbers = computed(
     () => new Map(this.skill().versions.map((v) => [v.id, v.number] as const)),
   );
