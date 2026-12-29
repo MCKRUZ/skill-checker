@@ -33,6 +33,7 @@ function server(over: Partial<Server> = {}): Server {
     env_names: [],
     header_names: [],
     always_load: false,
+    left: false,
     states: {},
     notes: [],
     changes: [],
@@ -78,7 +79,7 @@ describe('projectEntries', () => {
     const [entry] = projectEntries(groups, A);
     expect(entry.copy.scope).toBe('user');
     expect(entry.state).toBe('on');
-    expect(entry.waiting?.scope).toBe('project');
+    expect(entry.waiting?.server.scope).toBe('project');
   });
 
   it('should leave out servers that do not apply to the project and copies another copy replaces', () => {
@@ -149,7 +150,11 @@ describe('projectRows', () => {
     const rows = projectRows(groupServers(servers), servers, PROJECTS, NAMES);
     expect(rows.map((r) => [r.name, r.starts, r.asks.map((a) => [a.text, a.urgent])])).toEqual([
       ['beta', 1, [['1 server waits for your approval', true]]],
-      ['alpha', 2, [['1 project copy waits; yours runs meanwhile', false]]],
+      [
+        'alpha',
+        2,
+        [['Optional: 1 server has its own version here. Yours runs until you choose.', false]],
+      ],
     ]);
     const alpha = rows.find((r) => r.name === 'alpha')!;
     expect(costText(alpha.cost)).toBe('~1.8k tokens · 1 of 2 measured');

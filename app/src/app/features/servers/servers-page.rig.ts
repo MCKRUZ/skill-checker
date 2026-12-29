@@ -26,6 +26,7 @@ export const SERVER: Server = {
   env_names: [],
   header_names: [],
   always_load: false,
+  left: false,
   states: { [A]: 'on' },
   notes: [],
   changes: [],
@@ -102,6 +103,8 @@ export class FakeEngine {
   testReply: unknown = null;
   list: ServersList = LIST;
   tests: Record<string, unknown>[] = [];
+  /** Every servers.leave call, as sent. */
+  leaves: Record<string, unknown>[] = [];
 
   on(handler: (e: EngineEvent) => void): () => void {
     this.handlers = [...this.handlers, handler];
@@ -110,6 +113,7 @@ export class FakeEngine {
 
   call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
     if (method === 'servers.list') this.lists++;
+    if (method === 'servers.leave') this.leaves = [...this.leaves, params];
     if (method === 'servers.test') {
       this.tests = [...this.tests, params];
       return Promise.resolve(this.testReply as T);

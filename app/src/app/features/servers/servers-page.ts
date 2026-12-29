@@ -39,6 +39,7 @@ import {
   tokenText,
 } from './server-words';
 import { SwitchDialog } from './switch-dialog';
+import { LeaveAsk } from './waiting-choices';
 
 /** What a finished switch or undo job carries. */
 type FinishedJob = Pick<JobView, 'id' | 'title' | 'status' | 'error'> & {
@@ -241,6 +242,29 @@ export class ServersPage {
     );
     row?.focus();
     row?.scrollIntoView({ block: 'nearest' });
+  }
+
+  /** The Needs you column's Choose button: the row's decisions, ready for the keyboard. */
+  protected goToChoices(name: string): void {
+    this.chosen.set(name);
+    afterNextRender(
+      () => {
+        const title = this.host.nativeElement.querySelector<HTMLElement>('#choices-title');
+        title?.focus();
+        title?.scrollIntoView({ block: 'nearest' });
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /** Stop asking about a project's copy, or ask again; nothing Claude Code reads changes. */
+  protected async leave(a: LeaveAsk): Promise<void> {
+    try {
+      await this.engine.call('servers.leave', { key: a.server.key, left: a.left });
+      await this.load();
+    } catch (e) {
+      this.notify.error(`Could not save your choice for ${a.server.name}`, e);
+    }
   }
 
   protected ask(a: ServerAsk): void {

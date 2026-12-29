@@ -18,6 +18,7 @@ import {
   transportWords,
 } from './server-words';
 import { copyLabel } from './server-groups';
+import { LeaveAsk, WaitingChoices } from './waiting-choices';
 
 /** A request to open the switch dialog; the dialog keeps its own copy of the server. */
 export interface ServerAsk {
@@ -49,7 +50,7 @@ export const ACTION_LABEL: Readonly<Record<ServerAction, string>> = {
 /** Everything about one MCP server, as a datasheet, with its switches and history. */
 @Component({
   selector: 'sc-server-detail',
-  imports: [DatePipe, ClaudeModelMenu],
+  imports: [DatePipe, ClaudeModelMenu, WaitingChoices],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './server-detail.html',
   styleUrl: './server-detail.scss',
@@ -68,6 +69,7 @@ export class ServerDetail {
   readonly ask = output<ServerAsk>();
   readonly undo = output<string>();
   readonly test = output<TestAsk>();
+  readonly leave = output<LeaveAsk>();
   /** The key of the copy to show instead. */
   readonly pick = output<string>();
 

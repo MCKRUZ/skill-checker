@@ -1,0 +1,78 @@
+@if (rows().length) {
+  <section class="choices" aria-labelledby="choices-title">
+    <h3 id="choices-title" tabindex="-1">{{ title() }}</h3>
+    <ul>
+      @for (r of rows(); track r.server.key) {
+        <li>
+          <p class="project">
+            <strong>{{ r.name }}</strong> lists
+            {{ r.runsNow ? 'its own version' : 'this server' }} in its shared setup file.
+            @if (!r.runsNow) {
+              <span class="urgent">Nothing runs there until you decide.</span>
+            } @else if (r.left) {
+              You left it as it is, so yours runs there.
+            } @else {
+              Yours runs there until you choose.
+            }
+          </p>
+          <dl>
+            <dt>{{ r.same ? 'Both run' : r.runsNow ? 'Its version' : 'It runs' }}</dt>
+            <dd>{{ r.runs }}</dd>
+            @if (r.runsNow && !r.same) {
+              <dt>Yours</dt>
+              <dd>{{ r.yours }}</dd>
+            }
+          </dl>
+          <div class="actions" role="group" [attr.aria-label]="'Choose for ' + r.name">
+            <button
+              class="btn small"
+              type="button"
+              [attr.aria-disabled]="busy() || null"
+              (click)="open($event, r, 'approve')"
+            >
+              Approve…
+            </button>
+            <button
+              class="btn small danger"
+              type="button"
+              [attr.aria-disabled]="busy() || null"
+              (click)="open($event, r, 'reject')"
+            >
+              Reject…
+            </button>
+            @if (r.runsNow) {
+              <button
+                class="btn small ghost"
+                type="button"
+                (click)="leave.emit({ server: r.server, left: !r.left })"
+              >
+                {{ r.left ? 'Ask me again' : 'Leave it' }}
+              </button>
+            }
+          </div>
+        </li>
+      }
+    </ul>
+    <ul class="meaning">
+      <li>
+        <strong>Approve</strong>
+        {{ optional() ? 'starts the project’s version there.' : 'starts it there.' }}
+      </li>
+      <li>
+        <strong>Reject</strong>
+        {{
+          optional()
+            ? 'turns the project’s version down and keeps yours where it runs now.'
+            : 'keeps it off there.'
+        }}
+        Claude Code stops asking.
+      </li>
+      @if (optional()) {
+        <li>
+          <strong>Leave it</strong> changes nothing in Claude Code. Only skillcheck stops asking,
+          until the project’s version changes.
+        </li>
+      }
+    </ul>
+  </section>
+}

@@ -122,7 +122,7 @@ export function serversCard(list: ServersList): Card {
     unit: list.servers.length === 1 ? 'MCP server' : 'MCP servers',
     lines: [
       ...some(broken, `${plural(broken, 'has', 'have')} a problem`, true),
-      ...some(review, `${plural(review, 'note', 'notes')} to review`, true),
+      ...some(review, `${plural(review, 'setup note', 'setup notes')} to read`, true),
     ],
   };
 }

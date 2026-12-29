@@ -15,6 +15,13 @@
       <p class="hint">{{ hint() }}</p>
     }
   </div>
+  <sc-waiting-choices
+    [copies]="copies()"
+    [names]="names()"
+    [busy]="busy()"
+    (ask)="ask.emit($event)"
+    (leave)="leave.emit($event)"
+  />
   @if (copies().length > 1) {
     <fieldset class="copies">
       <legend>Set up in {{ copies().length }} places. Showing:</legend>

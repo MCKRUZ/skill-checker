@@ -43,6 +43,7 @@ function server(over: Partial<Server> = {}): Server {
     env_names: [],
     header_names: [],
     always_load: false,
+    left: false,
     states: {},
     notes: [],
     changes: [],

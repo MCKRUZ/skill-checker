@@ -2,6 +2,7 @@ import { Server, ServerAction, ServerProject, ServerState } from '../../core/ser
 import { GridColumn } from '../../shared/data-grid/grid-model';
 import { Ask, ServerGroup } from './server-groups';
 import { ProjectNames, projectCost, projectName, tokenText } from './server-words';
+import { WaitingCopy, waitingCopies } from './waiting';
 
 /** One server as one project sees it: the copy that loads there, and a project copy still waiting beside it. */
 export interface ProjectEntry {
@@ -9,7 +10,7 @@ export interface ProjectEntry {
   readonly copy: Server;
   readonly state: ServerState;
   /** The project's own copy, waiting for approval while another copy runs. */
-  readonly waiting: Server | null;
+  readonly waiting: WaitingCopy | null;
 }
 
 /** A switch the project view offers, always scoped to that one project. */
@@ -44,9 +45,7 @@ export function projectEntries(groups: readonly ServerGroup[], path: string): Pr
       if (!copy) return [];
       const state = copy.states[path];
       const waiting =
-        state === 'on'
-          ? (here.find((c) => c !== copy && c.states[path] === 'pending') ?? null)
-          : null;
+        state === 'on' ? (waitingCopies(here).find((w) => w.project === path) ?? null) : null;
       return [{ group, copy, state, waiting }];
     })
     .sort(
@@ -90,7 +89,7 @@ export function projectRows(
     .map((p) => {
       const entries = projectEntries(groups, p.path);
       const bare = entries.filter((e) => e.state === 'pending').length;
-      const covered = entries.filter((e) => e.waiting).length;
+      const covered = entries.filter((e) => e.waiting && !e.waiting.left).length;
       const asks: Ask[] = [
         ...(bare
           ? [
@@ -103,7 +102,10 @@ export function projectRows(
         ...(covered
           ? [
               {
-                text: `${plural(covered, 'project copy waits', 'project copies wait')}; yours runs meanwhile`,
+                text:
+                  covered === 1
+                    ? 'Optional: 1 server has its own version here. Yours runs until you choose.'
+                    : `Optional: ${covered} servers have their own version here. Yours run until you choose.`,
                 urgent: false,
               },
             ]
@@ -141,7 +143,7 @@ function asksRank(p: ProjectRow): number | null {
 }
 
 /** The Needs you filter's choices, by asksRank; a project with nothing waiting has none. */
-const ASKS = ['Waits for your approval', 'Project copy waits'];
+const ASKS = ['Waits for your approval', 'Optional choice'];
 
 /** The project table's columns. Under 720px wide, Needs you and the context fold under the name. */
 export function projectColumns(): GridColumn<ProjectRow>[] {

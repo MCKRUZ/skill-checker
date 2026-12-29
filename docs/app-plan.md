@@ -706,3 +706,11 @@ file (`.cmd`/`.bat`) is never handed cmd.exe syntax (`& | < > ^ % ! "`).
     selects, Plugins' Show list and the findings' tool list; Workflow's bulk buttons still act only on what is shown.
     `tokens.sessions` sends every session in the window, not 50 at a time, so a filter can't miss one (775 sessions:
     0.9 s, 314 KB). The consensus grid has none: it is a map of severities, not a list.
+  - *Needs you: plain words and the choices beside them (Matt, Dec 29).* "Your copy runs in …; each has its own
+    waiting" made no sense to Matt, and Approve and Reject showed only after picking the project's copy in the detail
+    pane, which opens on his own. The column now says "Optional: 2 projects have their own version. Yours runs there
+    until you choose." with a Choose… button. It leads to one line per waiting project (`sc-waiting-choices`), with
+    what each version runs, Approve, Reject and Leave it; By project has the same three. Leave it is skillcheck's
+    own note (`servers.leave`, table `servers_left`): it writes nothing Claude Code reads, clears when the project's
+    copy changes, and never hides a project where nothing runs until he decides. "To review" is now "setup notes to
+    read".

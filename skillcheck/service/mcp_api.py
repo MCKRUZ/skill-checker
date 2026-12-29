@@ -6,9 +6,14 @@ secrets spotted in a command line or address are masked before anything is sent,
 Each server comes with what is known of what it does (mcp_about): Claude's summary and the server's own words from
 its last test, its package's description, its plugin's. npm is asked in the background, never while listing, a
 package at a time, at most once a week (a day after a failure), and never in offline mode. Claude sums up a tested
-server only with Use LLM analysis on."""
+server only with Use LLM analysis on.
+
+A project's copy still waiting for approval can be left that way on purpose. That is skillcheck's own note, not a
+setting: Claude Code's files stay as they are, and the mark holds only while that copy is set up the same way."""
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import threading
 from datetime import datetime, timedelta
@@ -43,6 +48,11 @@ def _action(p: dict) -> tuple[str, str, str]:
     return _need(p, "key"), action, _need(p, "scope")
 
 
+def _version(s: mcp_servers.Server) -> str:
+    """Changes when what the app shows of a server's set-up does. A hash, so no address or argument is stored."""
+    return hashlib.sha256(json.dumps(s.public(), sort_keys=True).encode()).hexdigest()
+
+
 class McpApi:
     def __init__(self, store: Store, jobs: Jobs, log: SwitchLog, user_home: Path, settings: Settings) -> None:
         self.store = store
@@ -57,6 +67,7 @@ class McpApi:
             "servers.list": lambda p: self.list(),
             "servers.preview": lambda p: self.switch.preview(*_action(p)),
             "servers.apply": self.apply,
+            "servers.leave": self.leave,
             "servers.test": self.test,
         }
 
@@ -64,12 +75,14 @@ class McpApi:
         inv = mcp_servers.inventory(self.home)
         npm = self._npm_descriptions(inv.servers)
         plugins = self._plugin_descriptions(inv.servers)
+        left = {r["id"]: r["version"] for r in self.store.all("SELECT * FROM servers_left")}
         servers = []
         for s in inv.servers:
             states = {str(p): st for p in inv.projects if (st := inv.state(s, p)) is not None}
             tested = self.store.one("SELECT * FROM server_tests WHERE id = ?", s.key)
             test = tested and {**tested["result"], "at": tested["at"]}
             servers.append({**mcp_risks.masked(s.public()), "states": states, "notes": mcp_risks.notes(s),
+                            "left": s.key in left and left[s.key] == _version(s),
                             "changes": self.changes(s.name), "test": test, "about": _about(s, test, npm, plugins)})
         return {"servers": servers, "projects": [{"path": str(p), "name": inv.label(p)} for p in inv.projects],
                 "everywhere": EVERYWHERE, "summaries": bool(self.settings.get("llm"))}
@@ -137,6 +150,23 @@ class McpApi:
             return done
 
         return self.jobs.start("switch", f"{VERBS[action]} {name} {where}", key, work).view()
+
+    def leave(self, p: dict) -> dict:
+        """Stop asking about a project's copy that waits for approval, or ask again."""
+        key, left = _need(p, "key"), p.get("left")
+        if not isinstance(left, bool):
+            raise ApiError("left must be true or false")
+        if left:
+            inv = mcp_servers.inventory(self.home)
+            server = next((s for s in inv.servers if s.key == key), None)
+            if server is None or not any(inv.state(server, q) == mcp_servers.PENDING for q in inv.projects):
+                raise ApiError("That MCP server isn't waiting for your approval any more.")
+        with self.store.transaction() as db:
+            db.execute("DELETE FROM servers_left WHERE id = ?", (key,))
+            if left:
+                db.execute("INSERT INTO servers_left (id, version, at) VALUES (?, ?, ?)",
+                           (key, _version(server), now()))
+        return {"key": key, "left": left}
 
     # ------------------------------------------------------------------ test connection
     def test(self, p: dict) -> dict:

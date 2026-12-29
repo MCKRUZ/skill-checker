@@ -40,6 +40,7 @@ function server(over: Partial<Server> = {}): Server {
     env_names: [],
     header_names: [],
     always_load: false,
+    left: false,
     states: {},
     notes: [],
     changes: [],
@@ -177,7 +178,10 @@ describe('needsYou', () => {
   it('should ask gently where your own copy runs in the meantime', () => {
     const [group] = groupServers([user(), shared(C, 'pending'), shared(D, 'pending')]);
     expect(needsYou(group, NAMES)).toEqual([
-      { text: 'Your copy runs in delta and gamma; each has its own waiting', urgent: false },
+      {
+        text: 'Optional: 2 projects have their own version. Yours runs there until you choose.',
+        urgent: false,
+      },
     ]);
   });
 
@@ -189,7 +193,10 @@ describe('needsYou', () => {
     ]);
     expect(needsYou(group, NAMES)).toEqual([
       { text: 'Approve or reject in alpha', urgent: true },
-      { text: 'Your copy runs in beta; it has its own waiting', urgent: false },
+      {
+        text: 'Optional: beta has its own version. Yours runs there until you choose.',
+        urgent: false,
+      },
     ]);
   });
 });
@@ -203,7 +210,11 @@ describe('groupNotes', () => {
         test: tested({ status: 'timed_out' }),
       }),
     ]);
-    expect(groupNotes(group)).toEqual({ problems: 2, reviews: 1, text: '2 problems, 1 to review' });
+    expect(groupNotes(group)).toEqual({
+      problems: 2,
+      reviews: 1,
+      text: '2 problems, 1 setup note to read',
+    });
   });
 
   it('should be empty for a clean server', () => {
@@ -323,7 +334,7 @@ describe('serverColumns', () => {
       2,
       null,
     ]);
-    expect(cellText(col('needs'), review)).toBe('1 to review');
+    expect(cellText(col('needs'), review)).toBe('1 setup note to read');
     expect(cellText(col('needs'), nothing)).toBe('');
   });
 
