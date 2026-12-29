@@ -265,6 +265,26 @@ describe('HookFixPanel', () => {
     ]);
   });
 
+  it('should say there is nothing to fix, with nothing to apply, when Claude’s answer changes nothing', async () => {
+    const engine = new FakeEngine();
+    engine.claude = claudeOf({
+      proposal: proposalOf({
+        changes: false,
+        why: 'No change was needed.',
+        after: 'SAME',
+        before: 'SAME',
+      }),
+    });
+    const { button, text } = await setup(engine, REVIEW);
+    expect(text()).toContain('Claude found nothing to change');
+    expect(text()).toContain('No change was needed.');
+    expect(text()).toContain('press Keep on its card in Review');
+    expect(text()).toContain('Claude’s answer cost $0.080.');
+    expect(text()).not.toContain('SAME');
+    expect(button('Apply Claude’s fix')).toBeUndefined();
+    expect(button('Try it')).toBeUndefined();
+  });
+
   it('should try Claude’s fix as Claude proposed it', async () => {
     const engine = new FakeEngine();
     engine.claude = claudeOf({ proposal: proposalOf() });

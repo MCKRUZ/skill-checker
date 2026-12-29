@@ -42,6 +42,7 @@ export function offerOf(over: Partial<HookFixOffer> = {}): HookFixOffer {
 export function proposalOf(over: Partial<HookClaudeProposal> = {}): HookClaudeProposal {
   return {
     why: 'It now reads the file from its input.',
+    changes: true,
     before: '{ "matcher": "Write(*.ts)" }',
     after: '{ "matcher": "Write|Edit" }',
     script: null,

@@ -29,7 +29,9 @@ export function askConfirm(price: number): string {
   );
 }
 
-/** What Claude's fix cost, or '' when that isn't known. */
+/** What Claude's fix, or its answer that nothing needs one, cost; '' when that isn't known. */
 export function costText(p: HookClaudeProposal): string {
-  return p.cost_usd === null ? '' : `Claude’s fix cost ${dollars(p.cost_usd)}.`;
+  return p.cost_usd === null
+    ? ''
+    : `Claude’s ${p.changes ? 'fix' : 'answer'} cost ${dollars(p.cost_usd)}.`;
 }

@@ -14,6 +14,8 @@ Its reply is a proposal, checked before it's shown and again before it's applied
 
 A proposal is tried before it's applied only if it runs the same program the hook ran.
 
+An answer that changes nothing (Claude looked and found the hook fine) is shown as that, and can't be applied.
+
 An answer is kept for the exact text asked about, so an unchanged hook is never asked about twice; a refused one is
 kept too, since it was paid for. Both count toward the same daily limit as Explain. Applying writes the settings
 through the hooks page's change log and the script through the file-change log, each with its own Undo.
@@ -145,6 +147,8 @@ class HookClaudeFix:
 
     def apply(self, hook_id: str, version: str) -> dict:
         ctx, proposal, groups, new = self.proposed(hook_id, version)
+        if not changes(ctx, proposal):
+            raise ApiError("Claude found nothing to change in this hook, so there's nothing to apply.")
         path, project = self.fixes.hooks._yours(ctx["row"]["file"])
         text = f"Fixed a {ctx['row']['event']} hook with Claude's help"
         change = self.fixes.hooks.log.write(SECTION, ctx["row"]["event"], path, project, new, groups, [text])
@@ -185,9 +189,10 @@ class HookClaudeFix:
         new = _fixed_groups(groups, ctx["row"], proposal)
         gi = ctx["row"]["group"]
         script = None if proposal["script"] is None else _script_view(ctx, proposal["script"])
-        return {"why": proposal["why"], "before": _shown(groups[gi]), "after": _shown(new[gi]), "script": script,
-                **trial_allowed(ctx["hook"], proposal), "cost_usd": (answer or {}).get("cost_usd"),
-                "at": (answer or {}).get("at")}
+        return {"why": proposal["why"], "changes": changes(ctx, proposal),
+                "before": _shown(groups[gi]), "after": _shown(new[gi]), "script": script,
+                **trial_allowed(ctx["hook"], proposal),
+                "cost_usd": (answer or {}).get("cost_usd"), "at": (answer or {}).get("at")}
 
     def _answer(self, key: str) -> dict | None:
         row = self.store.one("SELECT reply, refused, cost_usd, at, model FROM hook_fix_answers WHERE key = ?", key)
@@ -232,10 +237,18 @@ def check(reply: str, ctx: dict) -> dict:
         if _risks(event, script) - _risks(event, ctx.get("script_text", "")):
             raise ApiError("its script adds something that downloads code, deletes folders or holds a key")
         _no_more_danger(ctx.get("script_text", ""), script, "its script")
+        if script.splitlines() == ctx.get("script_text", "").splitlines():
+            script = None    # sent back whole but unchanged; line endings don't count
     left = hook_slips.slips(event, matcher, hook)
     if left:
         raise ApiError(f"it still has a problem: {left[0]['text']}")
     return {"matcher": matcher, "hook": hook, "script": script, "why": hook_traits.masked_text(why.strip())}
+
+
+def changes(ctx: dict, proposal: dict) -> bool:
+    """Whether the proposal changes anything: Claude may look and answer that nothing needs fixing."""
+    return (proposal["script"] is not None or proposal["hook"] != ctx["hook"]
+            or proposal["matcher"] != ctx["matcher"])
 
 
 def _no_more_danger(old: str, new: str, where: str) -> None:

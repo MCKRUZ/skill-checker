@@ -277,6 +277,8 @@ export interface HookScriptProposal {
 /** Claude's proposed fix, checked by the engine; see skillcheck/service/hook_claude_fix.py. */
 export interface HookClaudeProposal {
   readonly why: string;
+  /** False when Claude looked and found nothing to change: there's nothing to apply. */
+  readonly changes: boolean;
   readonly before: string;
   readonly after: string;
   readonly script: HookScriptProposal | null;

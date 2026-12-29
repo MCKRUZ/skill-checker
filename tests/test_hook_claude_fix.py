@@ -64,6 +64,7 @@ class HookClaudeFixTest(FixHome):
         self.assertIn("Write(*.cs)", proposal["before"])
         self.assertIn('"if": "Write(*.cs)"', proposal["after"])
         self.assertIn("C# files", proposal["why"])
+        self.assertTrue(proposal["changes"])
         self.assertEqual(self.status("dotnet format")["proposal"]["why"], proposal["why"])
         self.assertAlmostEqual(self.service.hook_detail.spent_today(), 0.07, msg="it counts toward the day's limit")
         self.ask("dotnet format")
@@ -80,6 +81,33 @@ class HookClaudeFixTest(FixHome):
         self.assertIsNone(out["script_change_id"])
         self.call["hooks.undo"]({"change_id": out["change_id"]})
         self.assertEqual(self.user_hooks(), before)
+
+    def test_an_answer_that_changes_nothing_is_not_a_fix(self):
+        """Claude may answer "no change was needed". Applying that wrote the same settings again and said "Fixed"."""
+        hook = {"type": "command", "command": f"pwsh -File {self.script.as_posix()}", "timeout": 15}
+        self.script.write_bytes(b"$p = 1\r\nWrite-Output $p\r\n")
+        same = {"matcher": "", "hook": hook, "script": None, "why": "No change was needed."}
+        cases = {
+            "the same hook": ({"hooks": [hook]}, same),
+            "an empty matcher": ({"matcher": "", "hooks": [hook]}, same),
+            "its own matcher": ({"matcher": "Write", "hooks": [hook]}, {**same, "matcher": "Write"}),
+            "the whole script, unchanged": ({"hooks": [hook]}, {**same, "script": "$p = 1\nWrite-Output $p\n"}),
+        }
+        for name, (group, reply) in cases.items():
+            with self.subTest(name):
+                with self.service.store.transaction() as db:
+                    db.execute("DELETE FROM hook_fix_answers")
+                self.write_hooks({"PostToolUse": [group]})
+                self.claude.reply = reply
+                proposal = self.ask("fmt.ps1")
+                self.assertFalse(proposal["changes"])
+                self.assertIsNone(proposal["script"])
+                self.assertIn("No change", proposal["why"], "the answer was paid for, so it is still shown")
+                h, before = self.row("fmt.ps1"), self.user.read_bytes()
+                with self.assertRaisesRegex(ApiError, "nothing to change"):
+                    self.call["hooks.fix_claude_apply"]({"id": h["id"], "version": h["version"]})
+                self.assertEqual(self.user.read_bytes(), before)
+                self.assertEqual(self.service.store.all("SELECT id FROM switch_changes"), [], "no empty Undo is kept")
 
     def test_replies_that_are_refused(self):
         bad = {
