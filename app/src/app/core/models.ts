@@ -223,6 +223,14 @@ export interface Install {
   readonly removed_at: string | null;
 }
 
+/** What to do with a folder already at the target: keep it in skillcheck's backups, or delete it. */
+export type ExistingCopy = 'archive' | 'replace';
+
+/** An install that just finished. `leftover` is the old folder, when it was to be deleted and couldn't be. */
+export interface InstallDone extends Install {
+  readonly leftover: string;
+}
+
 export interface SkillDetail extends SkillSummary {
   readonly versions: readonly Version[];
   readonly installs: readonly Install[];

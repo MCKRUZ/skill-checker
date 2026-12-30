@@ -3,8 +3,10 @@
 Rules:
 - Only a version with a finished check can be installed. PASS installs; REVIEW and INCOMPLETE need the user's
   explicit override; BLOCK never installs.
-- Nothing in the skills folder is deleted. A folder already at the target is moved to a backup first, and
-  uninstalling moves the app's copy to a backup and puts the previous folder back.
+- A folder already at the target is archived (moved to backups) unless the user chose to install over it, and
+  uninstalling moves the app's copy to backups and puts the archived folder back.
+- Installing over a folder deletes that folder only, once the new copy is in place and verified. What was archived
+  before it is kept, and is what uninstalling puts back.
 """
 from __future__ import annotations
 
@@ -23,6 +25,10 @@ from ..runner import remove_tree
 SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
 # Windows device names, which can't be used as a folder name with or without an extension.
 _RESERVED = re.compile(r"(?i)(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?")
+
+
+# What to do with a folder already at the target: keep it in backups, or delete it.
+EXISTING = ("archive", "replace")
 
 
 def safe_install_name(name: str) -> bool:
@@ -114,9 +120,13 @@ class Installs:
                 "changed": sorted(k for k in set(new) & set(old) if new[k] != old[k])}
 
     # ------------------------------------------------------------------ actions
-    def install(self, version_id: str, override: bool = False) -> dict:
-        """Copy a checked version into the install root. Whatever is there is moved to backups first; if it was
-        one of our installs, the new install records that it replaced it, so uninstalling undoes one step."""
+    def install(self, version_id: str, override: bool = False, existing: str = "archive") -> dict:
+        """Copy a checked version into the install root. Whatever is there is moved to backups first. With
+        `existing` "archive" it stays there, and if it was one of our installs the new one records that it replaced
+        it, so uninstalling undoes one step. With "replace" it is deleted at the end, and the new install takes over
+        its way back to whatever came before."""
+        if existing not in EXISTING:
+            raise ApiError("Say whether to archive or replace what is already installed")
         plan = self.preview(version_id)
         if plan["allowed"] == "no" or (plan["allowed"] == "override" and not override):
             raise ApiError(plan["reason"])
@@ -137,6 +147,24 @@ class Installs:
             # Something else put a folder there after the preview. It isn't ours, so it stays as it is.
             kept = f"; what was there before is in {backup}" if backup else ""
             raise ApiError(f"{target} appeared during the install and was left alone{kept}") from None
+        self._copy(version, target, backup)
+        way_back, replaces = backup, replaced["id"] if replaced else None
+        if existing == "replace" and backup:
+            way_back, replaces = (replaced["backup_path"], replaced["replaces_id"]) if replaced else ("", None)
+        if replaced:
+            self.store.update("installs", replaced["id"], {"removed_at": now()})
+        row = self.store.insert("installs", {"id": install_id, "skill_id": version["skill_id"],
+                                             "version_id": version_id, "target_path": str(target),
+                                             "backup_path": way_back, "verdict": plan["verdict"],
+                                             "digest": digest(target), "installed_at": now(),
+                                             "replaces_id": replaces})
+        self.store.update("skills", version["skill_id"], {"stage": "installed", "updated_at": now()})
+        # Deleting comes last: the new copy is in place and on record, whatever happens to the old one.
+        gone = existing != "replace" or not backup or (remove_tree(backup) and remove_tree(Path(backup).parent))
+        return {**row, "leftover": "" if gone else backup}
+
+    def _copy(self, version: dict, target: Path, backup: str) -> None:
+        """Copy a version into the empty folder at `target`; if that fails, put back what was there before."""
         try:
             copy_skill(self.workspace.version_dir(version), target, claimed=True)
             if digest(target) != version["digest"]:
@@ -150,15 +178,6 @@ class Installs:
             if backup:
                 shutil.move(backup, str(target))
             raise
-        if replaced:
-            self.store.update("installs", replaced["id"], {"removed_at": now()})
-        row = self.store.insert("installs", {"id": install_id, "skill_id": version["skill_id"],
-                                             "version_id": version_id, "target_path": str(target),
-                                             "backup_path": backup, "verdict": plan["verdict"],
-                                             "digest": digest(target), "installed_at": now(),
-                                             "replaces_id": replaced["id"] if replaced else None})
-        self.store.update("skills", version["skill_id"], {"stage": "installed", "updated_at": now()})
-        return row
 
     def uninstall(self, install_id: str) -> dict:
         """Undo one install: move our copy to backups and put back what it replaced. If that was an earlier

@@ -205,13 +205,13 @@ export class SkillsPage {
     if (!s.install) return;
     if (
       !confirm(
-        `Uninstall ${s.name}? Its folder is moved to a backup and any folder it replaced is put back.`,
+        `Uninstall ${s.name}? Its folder is archived. If one was archived before it, that one is put back.`,
       )
     )
       return;
     try {
       await this.engine.call('installs.uninstall', { install_id: s.install.id });
-      this.notify.info(`Uninstalled ${s.name}`, 'The installed copy was moved to a backup.');
+      this.notify.info(`Uninstalled ${s.name}`, 'The installed copy was archived.');
       await this.load();
     } catch (e) {
       this.notify.error('Uninstall failed', e);

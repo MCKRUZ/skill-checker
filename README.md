@@ -20,7 +20,8 @@ skillcheck check .\my-skill `
 3. **Make & improve**: on REVIEW, Claude rewrites a copy of the skill from the findings, and the new version is
    checked again. The workflow stops when the score stops going up.
 4. **Install approved**: PASS installs into your skills folder; REVIEW needs an override and BLOCK never
-   installs. An existing folder is moved to `~/.skillcheck/backups`, never deleted, and put back on uninstall.
+   installs. If the skill is already installed you choose: archive that copy in
+   `~/.skillcheck/backups` (the default; uninstalling puts it back) or install over it, which deletes it.
 
 The **Skills** page also shows what Claude was really told about each skill in a recent chat: its description, part
 of it, or only its name. Claude Code's list of skills has a fixed size, and a full list drops descriptions. This is read

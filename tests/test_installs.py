@@ -1,5 +1,5 @@
-"""Install approved: only checked versions install, BLOCK never does, and nothing in the skills folder is deleted.
-Every test installs into a temporary folder, never the user's real skills folder."""
+"""Install approved: only checked versions install, BLOCK never does, and a folder already there is archived
+unless the user chose to install over it. Every test installs into a temporary folder, never the user's real one."""
 import os
 import shutil
 import stat
@@ -136,6 +136,87 @@ class InstallsTest(unittest.TestCase):
         self.service.installs.uninstall(first["id"])
         self.assertEqual((self.target() / "SKILL.md").read_text(encoding="utf-8"), "the user's own tidy skill\n")
         self.assertEqual(self.active(), [])
+
+    def test_installing_over_a_folder_keeps_no_copy_of_it(self):
+        # The user chose not to archive it, so uninstalling has nothing to put back and must not pretend to.
+        self.target().mkdir(parents=True)
+        (self.target() / "SKILL.md").write_text("the user's own tidy skill\n", encoding="utf-8")
+        self.checked("PASS")
+        row = self.service.installs.install(self.version["id"], existing="replace")
+        self.assertEqual((self.target() / "SKILL.md").read_text(encoding="utf-8"), SKILL_MD)
+        self.assertEqual(list(self.service.installs.backups.iterdir()), [])
+        self.assertEqual((row["backup_path"], row["leftover"]), ("", ""))
+
+        self.assertEqual(self.service.installs.uninstall(row["id"])["restored"], "")
+        self.assertFalse(self.target().exists())
+        self.assertEqual(self.active(), [])
+
+    def test_installing_over_our_copy_still_leads_back_to_the_users_own_folder(self):
+        # Only the copy being replaced goes. What was archived before it was never part of the choice.
+        self.target().mkdir(parents=True)
+        (self.target() / "SKILL.md").write_text("the user's own tidy skill\n", encoding="utf-8")
+        self.checked("PASS")
+        self.service.installs.install(self.version["id"])
+        second = self.service.installs.install(self.new_version("Second.\n")["id"], existing="replace")
+        self.assertEqual(self.active(), [second["id"]])
+
+        self.service.installs.uninstall(second["id"])
+        self.assertEqual((self.target() / "SKILL.md").read_text(encoding="utf-8"), "the user's own tidy skill\n")
+        self.assertEqual(self.active(), [])
+
+    def test_installing_over_the_newest_copy_keeps_the_step_before_it(self):
+        self.checked("PASS")
+        first = self.service.installs.install(self.version["id"])
+        self.service.installs.install(self.new_version("Second.\n")["id"])
+        third = self.service.installs.install(self.new_version("Third.\n")["id"], existing="replace")
+
+        self.service.installs.uninstall(third["id"])
+        self.assertEqual((self.target() / "SKILL.md").read_text(encoding="utf-8"), SKILL_MD)
+        self.assertEqual(self.active(), [first["id"]])
+
+    def test_a_failed_install_over_a_folder_puts_that_folder_back(self):
+        # The old folder may only go once the new one is in place and verified.
+        self.target().mkdir(parents=True)
+        (self.target() / "SKILL.md").write_text("the user's own tidy skill\n", encoding="utf-8")
+        self.checked("PASS")
+        with mock.patch("skillcheck.service.installs.copy_skill", side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                self.service.installs.install(self.version["id"], existing="replace")
+        self.assertEqual((self.target() / "SKILL.md").read_text(encoding="utf-8"), "the user's own tidy skill\n")
+
+    def test_an_old_folder_that_cannot_be_deleted_is_reported_and_the_install_stands(self):
+        self.target().mkdir(parents=True)
+        (self.target() / "SKILL.md").write_text("the user's own tidy skill\n", encoding="utf-8")
+        self.checked("PASS")
+        with mock.patch("skillcheck.service.installs.remove_tree", return_value=False):
+            row = self.service.installs.install(self.version["id"], existing="replace")
+        self.assertTrue(Path(row["leftover"]).is_dir())
+        self.assertEqual(self.active(), [row["id"]])
+        self.assertEqual((self.target() / "SKILL.md").read_text(encoding="utf-8"), SKILL_MD)
+
+    def test_installing_over_a_link_removes_the_link_and_never_what_it_points_to(self):
+        real = self.tmp / "project" / "tidy"
+        real.mkdir(parents=True)
+        (real / "SKILL.md").write_text("the project's tidy skill\n", encoding="utf-8")
+        self.root.mkdir(parents=True)
+        try:
+            os.symlink(real, self.target(), target_is_directory=True)
+        except OSError:
+            import _winapi
+            _winapi.CreateJunction(str(real), str(self.target()))
+        self.checked("PASS")
+        self.service.installs.install(self.version["id"], existing="replace")
+        self.assertEqual((self.target() / "SKILL.md").read_text(encoding="utf-8"), SKILL_MD)
+        self.assertEqual((real / "SKILL.md").read_text(encoding="utf-8"), "the project's tidy skill\n")
+
+    def test_an_install_request_archives_unless_it_says_replace(self):
+        self.target().mkdir(parents=True)
+        (self.target() / "SKILL.md").write_text("the user's own tidy skill\n", encoding="utf-8")
+        self.checked("PASS")
+        with self.assertRaises(ApiError):
+            self.service.installs_apply({"version_id": self.version["id"], "existing": "delete"})
+        row = self.service.installs_apply({"version_id": self.version["id"]})
+        self.assertTrue(row["backup_path"])
 
     def test_a_failed_copy_puts_the_users_folder_back(self):
         self.target().mkdir(parents=True)

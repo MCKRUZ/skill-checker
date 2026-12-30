@@ -22,6 +22,15 @@
   max-width: 880px;
 }
 
+/* The buttons drop under the title when the two don't fit side by side. */
+.page-head {
+  flex-wrap: wrap;
+}
+
+.page-head .grow {
+  flex-basis: 320px;
+}
+
 .actions {
   display: flex;
   gap: 8px;
@@ -89,6 +98,7 @@
 
 .installed-note code {
   font-family: var(--mono);
+  overflow-wrap: anywhere;
 }
 
 .running {
