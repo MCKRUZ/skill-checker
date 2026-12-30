@@ -1,7 +1,11 @@
 # skillcheck
 
-One command that runs every agent-skill scanner and evaluator it can find, merges their results, and writes a
-single self-contained HTML dashboard (plus `report.json`).
+Checks, improves and installs agent skills, and shows everything Claude Code loads on your computer. There are two ways
+to use it:
+
+* **The desktop app** (`app/`): for managing your whole Claude Code setup. See [Desktop app](#desktop-app).
+* **The command line**: one command that runs every agent-skill scanner and evaluator it can find, merges their results,
+  and writes a single self-contained HTML dashboard (plus `report.json`).
 
 ```powershell
 skillcheck check anthropics/skills/skills/skill-creator --open
@@ -13,7 +17,9 @@ skillcheck check .\my-skill `
 
 ## Desktop app
 
-`app/` is a Tauri 2 + Angular desktop app that runs the whole flow for many skills at once:
+`app/` is a Tauri 2 + Angular app. It has two jobs.
+
+### Take a skill from found to installed
 
 1. **Find & import** a skill from a folder, a GitHub URL or your installed library, or write a new one with Claude.
 2. **Check & evaluate** with every scanner below (live progress, one merged report per version).
@@ -23,9 +29,33 @@ skillcheck check .\my-skill `
    installs. If the skill is already installed you choose: archive that copy in
    `~/.skillcheck/backups` (the default; uninstalling puts it back) or install over it, which deletes it.
 
-The **Skills** page also shows what Claude was really told about each skill in a recent chat: its description, part
-of it, or only its name. Claude Code's list of skills has a fixed size, and a full list drops descriptions. This is read
-from Claude Code's own log.
+Improving a skill never changes the installed copy. The better version waits in skillcheck until you install it. A
+workflow installs a passing skill by itself only if you turn that on in Settings.
+
+### See and change what Claude Code loads
+
+| Page | What it shows |
+|---|---|
+| Overview | One card per area, with its count and what wants a look |
+| Your setup | What makes Claude Code slower or costlier here, why it matters and what to do |
+| Projects | Every project Claude Code has opened, and what loads in each |
+| Skills | Every skill Claude Code loads, where it comes from, its check and how often it runs |
+| Agents, Commands | Every agent and command file, which you can edit or set aside |
+| Hooks | Every hook, from each settings file and plugin, which you can edit or turn off |
+| Memory & rules | Every instruction file Claude Code reads into a session |
+| Permissions | The allow, ask and deny rules in every settings file |
+| Plugins, MCP servers | What is installed, what each one adds, and its on/off switches |
+| Profiles | Named sets of switches, applied and undone together |
+| Usage | Tokens from Claude Code's logs, priced at API rates |
+| Insights report | The report Claude Code's own `/insights` command wrote |
+
+These pages read your real files live. Edits and switches made on them can be undone.
+
+The Skills page also shows what Claude was really told about each skill in a recent chat: its description, part of it, or
+only its name. Claude Code's list of skills has a fixed size, and a full list drops descriptions. This is read from Claude
+Code's own log.
+
+### How it works
 
 Extra checkers and makers can be added without code as JSON recipes (Tool recipes page, or files in
 `~/.skillcheck/recipes`).
@@ -33,26 +63,36 @@ Extra checkers and makers can be added without code as JSON recipes (Tool recipe
 The app's engine is this Python package: `skillcheck serve` speaks JSON lines to the Tauri shell. Data lives in
 `~/.skillcheck` (`SKILLCHECK_HOME` overrides it).
 
-Run it from source (Rust, Node and the `.venv` set up first):
+### Build it
+
+**There is no installer yet.** One is planned for version 1.0. Until then you build the app on the computer that will run
+it, and it keeps using this folder: the app runs its engine from the `.venv` here, so don't move or delete the folder.
+
+You need Rust, Node and [uv](https://docs.astral.sh/uv/). Once, from this folder:
 
 ```powershell
-cd app; npm install; npx tauri dev
+uv venv; uv pip install -e .; npm --prefix app install
 ```
 
-Or build the app for this machine (`app\src-tauri\target\release\skillcheck.exe`; `-Shortcut` adds it to the Start
-menu). Until version 1.0 there is no installer: the built app runs its engine from this repo's `.venv`, so Python
-changes take effect at the next start, while changes to the screens need a rebuild.
+Then build it. This makes `app\src-tauri\target\release\skillcheck.exe`, and `-Shortcut` adds it to the Start menu:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build-app.ps1 -Shortcut
 ```
+
+To update, close skillcheck, run `git pull` and build again. Python changes need only a restart, but changes to the
+screens need the rebuild.
+
+### Work on it
+
+Run the app from source with `npx tauri dev` in `app/`.
 
 UI-only development against a browser: run `skillcheck serve --http 8765` with `SKILLCHECK_DEV_TOKEN=dev`, then
 `npm start` in `app/` and open http://localhost:4200.
 
 Python tests: `python -m unittest discover -s tests`. Angular tests: `npm test` in `app/`.
 
-## Setup
+## Set up the command line and the scanners
 
 Windows (PowerShell, from this folder):
 
@@ -200,5 +240,3 @@ dashboard pick it up automatically.
   checkers executes anything in a scanned skill.
 * `examples/library/shady-formatter` is an inert malicious-looking test fixture. Don't install it.
 * A PASS means no scanner found a known pattern. It is not a guarantee. Read the scripts of anything you install.
-
-Tests: `python -m unittest discover -s tests`
