@@ -12,7 +12,7 @@ import { ClaudeButton } from '../../shared/claude-button';
 import { Router, RouterLink } from '@angular/router';
 import { ActivityStore } from '../../core/activity.store';
 import { Engine } from '../../core/engine';
-import { CheckReport, InstallPreview, SkillDetail, Version } from '../../core/models';
+import { CheckReport, Install, InstallPreview, SkillDetail, Version } from '../../core/models';
 import { Notifier } from '../../core/notifier';
 import { SkillsStore } from '../../core/skills.store';
 import { GridColumn } from '../../shared/data-grid/grid-model';
@@ -141,6 +141,10 @@ export class SkillPage {
   protected readonly activeInstall = computed(() =>
     this.skill()?.installs.find((i) => !i.removed_at),
   );
+  protected readonly installedNumber = computed(
+    () =>
+      this.skill()?.versions.find((v) => v.id === this.activeInstall()?.version_id)?.number ?? '?',
+  );
 
   constructor() {
     effect(() => {
@@ -212,16 +216,14 @@ export class SkillPage {
     }
   }
 
-  protected async uninstall(installId: string): Promise<void> {
-    if (
-      !confirm(
-        'Uninstall? The installed folder is moved to a backup and any folder it replaced is put back.',
-      )
-    )
-      return;
+  protected async uninstall(inst: Install): Promise<void> {
+    const after = inst.backup_path
+      ? 'The folder archived before it is put back.'
+      : 'Nothing was archived before it, so the skill will no longer be installed.';
+    if (!confirm(`Uninstall? The installed folder is archived. ${after}`)) return;
     try {
-      await this.engine.call('installs.uninstall', { install_id: installId });
-      this.notify.info('Uninstalled', 'The installed copy was moved to a backup.');
+      await this.engine.call('installs.uninstall', { install_id: inst.id });
+      this.notify.info('Uninstalled', 'The installed copy was archived.');
       void this.load(this.id());
     } catch (e) {
       this.notify.error('Uninstall failed', e);

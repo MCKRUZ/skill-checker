@@ -37,8 +37,8 @@ Angular UI  ──invoke/listen──▶  Rust (Tauri)  ──stdin/stdout JSON 
    writes a new version into a fresh working copy, which is re-checked automatically. Diff shown. Attempts capped.
    "Make" can also create a brand-new skill from a description.
 4. **Install approved** – copies a chosen version to the install root (a setting; default `~/.claude/skills`).
-   BLOCK can't be installed; REVIEW needs an explicit override. An existing skill is backed up first and the
-   install is recorded (version, hash, verdict). **Overnight testing uses a temp install root only.**
+   BLOCK can't be installed; REVIEW needs an explicit override. An existing skill is archived first,
+   or deleted if you choose to install over it, and the install is recorded (version, hash, verdict). **Overnight testing uses a temp install root only.**
 
 A pipeline run chains the stages with a policy: auto-improve on REVIEW (up to N attempts), stop on BLOCK,
 queue PASS for install approval.

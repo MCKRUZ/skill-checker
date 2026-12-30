@@ -604,7 +604,8 @@ class Service:
     def installs_apply(self, p: dict) -> dict:
         version_id = self._version_id(p)
         self._free(self.workspace.version(version_id)["skill_id"])
-        row = self.installs.install(version_id, override=p.get("override") is True)
+        row = self.installs.install(version_id, override=p.get("override") is True,
+                                    existing=p.get("existing", "archive"))
         self.channel.event("skill.changed", {"skill_id": row["skill_id"]})
         return row
 
