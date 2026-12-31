@@ -14,6 +14,7 @@ from pathlib import Path
 from ..models import Finding, Skill, ToolRun
 from ..claude_cli import locked_args
 from ..runner import short_err, stream, which
+from ..skill_listing import hidden, listed_text
 from .base import Adapter, Context
 
 # ---------------------------------------------------------------- trigger routing test
@@ -53,12 +54,13 @@ class LLM:
             return "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
         # The prompt carries skill text, which is untrusted: no tools, no settings (so no hooks or plugins) and
         # no MCP servers, so the CLI can only answer in text. It goes on stdin, never on the command line.
+        # It runs in an empty folder, because Claude is told about the folder it starts in and that changes its picks.
         env = {k: None for k in os.environ if k == "CLAUDECODE" or k.startswith("CLAUDE_CODE_")}
         with tempfile.TemporaryDirectory(prefix="skillcheck-claude-", ignore_cleanup_errors=True) as config_dir:
             cmd = [self.cli, "-p", "--output-format", "text",
                    "--model", self.model,
                    *locked_args(Path(config_dir)), "--no-session-persistence", "--tools", ""]
-            res = stream(cmd, input_text=prompt, timeout=300, env=env)
+            res = stream(cmd, input_text=prompt, timeout=300, env=env, cwd=config_dir)
         if res.rc != 0:
             raise RuntimeError(short_err(res))
         return res.stdout
@@ -67,6 +69,24 @@ class LLM:
 def _json_from(text: str) -> object:
     m = re.search(r"\{.*\}|\[.*\]", text, re.S)
     return json.loads(m.group(0)) if m else None
+
+
+def catalog_of(skills: list[Skill]) -> str:
+    """The list of skills Claude chooses from: these, and some everyday ones when they are few."""
+    catalog = [(s.name, listed_text(s.frontmatter)[:600]) for s in skills]
+    names = {n for n, _ in catalog}
+    if len(catalog) < 4:
+        catalog += [d for d in GENERIC_DISTRACTORS if d[0] not in names]
+    return "\n".join(f"- {n}: {d}" for n, d in catalog)
+
+
+def pick(llm: LLM, catalog: str, request: str) -> str:
+    """The skill the model would load for a request, or "none"."""
+    ans = _json_from(llm.ask(
+        "You are an agent choosing which skill to load. Available skills:\n"
+        f"{catalog}\n\nUser request: {request}\n\n"
+        'Reply with JSON only: {"skill": "<exact skill name or none>"}', max_tokens=60)) or {}
+    return str(ans.get("skill", "none")).strip()
 
 
 class TriggerTest(Adapter):
@@ -84,34 +104,36 @@ class TriggerTest(Adapter):
             return False, "Needs ANTHROPIC_API_KEY or the claude CLI"
         return ok, why
 
+    @staticmethod
+    def _write_requests(llm: LLM, s: Skill) -> list[tuple[str, bool]]:
+        """New requests for a skill, each with whether the skill should be picked for it."""
+        gen = _json_from(llm.ask(
+            "You write test prompts for an AI agent skill.\n"
+            f"Skill name: {s.name}\nSkill description: {s.frontmatter.get('description', '')}\n"
+            f"Skill instructions (excerpt):\n{s.body[:1500]}\n\n"
+            "Write 3 realistic, varied user requests that SHOULD use this skill (do not reuse words from the "
+            "name), and 2 near-miss requests on a related topic that should NOT use it.\n"
+            'Reply with JSON only: {"should": ["..."], "should_not": ["..."]}'))
+        return ([(p, True) for p in list(gen.get("should", []))[:3]]
+                + [(p, False) for p in list(gen.get("should_not", []))[:2]])
+
     def run_library(self, skills: list[Skill], ctx: Context) -> tuple[dict[str, ToolRun], dict]:
         llm = LLM(ctx.llm_model)
         cap = int(os.environ.get("SKILLCHECK_TRIGGER_MAX_SKILLS", "25"))
-        catalog = [(s.name, str(s.frontmatter.get("description", ""))[:600]) for s in skills]
-        names = {n for n, _ in catalog}
-        if len(catalog) < 4:
-            catalog += [d for d in GENERIC_DISTRACTORS if d[0] not in names]
-        cat_text = "\n".join(f"- {n}: {d}" for n, d in catalog)
+        catalog = catalog_of(skills)
         runs: dict[str, ToolRun] = {}
         matrix: dict[str, dict[str, int]] = {}
         for s in skills[:cap]:
             r = self.new_run()
-            desc = str(s.frontmatter.get("description", ""))
+            if hidden(s.frontmatter):       # Claude never sees its description, so there is nothing to pick from
+                r.status, r.reason = "skipped", "Only you can start this skill, so Claude never picks it"
+                runs[s.rel or s.name] = r
+                continue
             try:
-                gen = _json_from(llm.ask(
-                    "You write test prompts for an AI agent skill.\n"
-                    f"Skill name: {s.name}\nSkill description: {desc}\nSkill instructions (excerpt):\n{s.body[:1500]}\n\n"
-                    "Write 3 realistic, varied user requests that SHOULD use this skill (do not reuse words from the "
-                    "name), and 2 near-miss requests on a related topic that should NOT use it.\n"
-                    'Reply with JSON only: {"should": ["..."], "should_not": ["..."]}'))
-                should, should_not = list(gen.get("should", []))[:3], list(gen.get("should_not", []))[:2]
-                picks: list[tuple[str, str, bool]] = []
-                for prompt, expect in [(p, True) for p in should] + [(p, False) for p in should_not]:
-                    ans = _json_from(llm.ask(
-                        "You are an agent choosing which skill to load. Available skills:\n"
-                        f"{cat_text}\n\nUser request: {prompt}\n\n"
-                        'Reply with JSON only: {"skill": "<exact skill name or none>"}', max_tokens=60)) or {}
-                    picks.append((prompt, str(ans.get("skill", "none")).strip(), expect))
+                requests = ctx.routing_requests or self._write_requests(llm, s)
+                should = [p for p, expect in requests if expect]
+                should_not = [p for p, expect in requests if not expect]
+                picks = [(prompt, pick(llm, catalog, prompt), expect) for prompt, expect in requests]
             except Exception as e:  # noqa: BLE001
                 r.status, r.reason = "error", f"{type(e).__name__}: {e}"
                 runs[s.rel or s.name] = r
