@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 
 from ..models import SEVERITY_RANK
+from ..skill_settings import KNOWN
 
 MAX_FINDINGS = 40
 MAX_FIELD = 300
@@ -43,10 +44,33 @@ def _is_note(f: dict) -> bool:
                                                          or str(f.get("title") or "").startswith("[Predicted")))
 
 
+# Remarks that a skill doesn't follow a checker's template: a section, tag, author or folder layout it expects, or a
+# low grade for having few examples. Acting on them pads a skill with text Claude then reads on every use.
+_TEMPLATE_RULES = {"SCHEMA:body_recommended_section", "SCHEMA:author_missing", "SCHEMA:folder_hierarchy",
+                   "SCHEMA:unexpected_file", "RUBRIC_EVAL:rubric_overall", "RUBRIC_EVAL:rubric_example_quality",
+                   "RUBRIC_EVAL:rubric_error_handling_quality", "RUBRIC_EVAL:rubric_workflow_completeness",
+                   "no-examples"}
+_TEMPLATE_TITLE = re.compile(r"SKILL_SPEC recommended field missing|No examples provided|No '[^']*' section|"
+                             r"No (limitations|prerequisites|troubleshooting|mention of error handling)\b")
+_UNLISTED_FIELDS = re.compile(r"(?:Unexpected fields in frontmatter|outside the agentskills\.io spec): ([\w, -]+)")
+
+
+def _is_template(f: dict) -> bool:
+    """A remark that only asks for a checker's template, or objects to a setting Claude Code reads. The second kind
+    is about other agents or the open spec; "fixing" it moves the setting where Claude Code no longer sees it."""
+    rule, title = str(f.get("rule") or ""), str(f.get("title") or "")
+    if rule in _TEMPLATE_RULES or _TEMPLATE_TITLE.match(title):
+        return True
+    if rule.startswith("HARNESS:") and rule.endswith(("-DMI-IGNORED", "-HIDDEN")):
+        return True
+    m = _UNLISTED_FIELDS.search(title)
+    return bool(m) and {name.strip() for name in m[1].split(",")} <= KNOWN
+
+
 def collect_findings(report: dict) -> list[dict]:
     """Every problem from the tools that ran, worst first, one per (title, file, line). Notes are left out: an
-    improver that acts on remarks about parts that passed breaks them. So are findings the owner
-    checked or a second look cleared."""
+    improver that acts on remarks about parts that passed breaks them. So are remarks that only ask for a checker's
+    template, and findings the owner checked or a second look cleared."""
     seen: set[tuple] = set()
     rows: list[dict] = []
     for result in report.get("results", []):
@@ -54,7 +78,7 @@ def collect_findings(report: dict) -> list[dict]:
             if run.get("status") != "ok":
                 continue
             for f in run.get("findings", []):
-                if _is_note(f) or f.get("checked") or (f.get("look") or {}).get("cleared"):
+                if _is_note(f) or _is_template(f) or f.get("checked") or (f.get("look") or {}).get("cleared"):
                     continue
                 key = (str(f.get("title", "")).lower(), f.get("file", ""), f.get("line"))
                 if key in seen:
@@ -179,8 +203,14 @@ Verdict: {result.get("verdict", "?")}. Scores (0-100, higher is better): {score_
 {listed}{more}
 </checker-findings>
 
-- Small findings count too: a missing "Use when" in the description or missing tags are worth the edit. Tags must
-  describe what the skill already does.{kept}
+- Small findings count too: a missing "Use when" in the description is worth the edit.{kept}
+- Claude reads the whole skill on every use, so each line must change what it does. Never add a section, example,
+  table, tag or file just to be thorough or to follow a template (Purpose, Prerequisites, Instructions, Examples,
+  Troubleshooting, Limitations). Fix a problem in the line that has it. If there is nothing real to fix, change nothing.
+- Leave every frontmatter setting (such as `allowed-tools`, `user-invocable` or `disable-model-invocation`) at the top
+  level with the value it has. A version that adds, drops, moves or changes one is thrown away.
+- Never swap a working path, command, name or value for a placeholder or an instruction to look it up. If a finding is
+  about one, leave it for the owner.
 - In the frontmatter, write a list with one item per line ("- item"), never as [a, b]: the spec's validator rejects
   that form.
 - Leave a finding alone if it is a false positive, or if only the skill's owner would know the answer (an author, a
