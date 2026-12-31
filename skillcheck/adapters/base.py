@@ -31,6 +31,7 @@ class Context:
     openrouter_key: str = ""  # the same, for embeddings through OpenRouter
     before_score: Callable[[SkillResult], None] = lambda result: None   # marks the findings the owner has checked
     known_tools: Any = None           # tool_names.KnownTools from the app's log records; None outside the app
+    routing_requests: list[tuple[str, bool]] = field(default_factory=list)  # (request, should it pick the skill) to ask again
     origin: dict = field(default_factory=dict)   # where the skill is installed: "applies", "via"
 
     def cancelled(self) -> bool:

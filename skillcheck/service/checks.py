@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from ..adapters import Context
+from ..adapters.live import TriggerTest
 from ..ai_keys import anthropic_key, openrouter_key
 from ..engine import run_check
 from ..models import Finding, SkillResult, skill_result, to_dict
@@ -118,6 +119,7 @@ class Checks:
         ctx.extra_adapters = recipe_adapters(self.recipes_dir)
         ctx.known_tools = self.known_tools()
         ctx.origin = skill.get("origin") or {}
+        ctx.routing_requests = self.picking_requests(version)
         folder = self.workspace.version_dir(version)
         ctx.before_score = lambda result: self._settle(job, skill, folder, result, opts["llm"], partial)
         try:
@@ -151,6 +153,21 @@ class Checks:
             else:
                 result.second_look = {"status": "off", "note": "", "asked": 0, "cost_usd": None}
         self.looks.apply(skill, folder, result)
+
+    def picking_requests(self, version: dict) -> list[tuple[str, bool]]:
+        """The requests the picking test asked the oldest version this one was made from, or [] to have new ones
+        written. New ones on every check would move the score by luck, and an improvement couldn't be told from a
+        loss. A version imported again starts afresh: its source may have changed what the skill is for."""
+        found: list[tuple[str, bool]] = []
+        while True:
+            for row in self.store.all("SELECT * FROM checks WHERE version_id = ? AND status = 'done' "
+                                      "ORDER BY started_at DESC", version["id"]):
+                if requests := _picking_requests(Path(row["report_dir"]) / "report.json"):
+                    found = requests
+                    break
+            if version["created_by"] == "import" or not version["parent_id"]:
+                return found
+            version = self.workspace.version(version["parent_id"])
 
     def report(self, check_id: str) -> dict:
         row = self.get(check_id)
@@ -229,6 +246,16 @@ class Checks:
         """The finished full check that decides this version's verdict (partial checks never do)."""
         return self.store.one(f"SELECT * FROM checks WHERE version_id = ? AND status = 'done' AND {FULL_CHECK} "
                               "ORDER BY started_at DESC LIMIT 1", version_id)
+
+
+def _picking_requests(report: Path) -> list[tuple[str, bool]]:
+    """The requests a saved report's picking test asked, each with whether the skill should have been picked."""
+    if not report.is_file():
+        return []
+    results = json.loads(report.read_text(encoding="utf-8")).get("results") or [{}]
+    return [(s["prompt"], s["should_trigger"]) for run in results[0].get("runs", [])
+            if run.get("tool") == TriggerTest.id and run.get("status") == "ok"
+            for s in run.get("metrics", {}).get("samples", [])]
 
 
 def _pick(result: SkillResult, refs: list) -> list[Finding]:

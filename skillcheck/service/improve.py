@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
+from dataclasses import replace
 from pathlib import Path
 from typing import Callable
 
@@ -16,6 +17,7 @@ from .briefs import create_brief, improve_brief, test_evidence
 from .checks import STAGE_FOR_VERDICT, Checks
 from .jobs import Job
 from .makers import AGENT_CONFIG, Maker, MakeRequest, MakeResult
+from .picking import lost_requests, with_description_of
 from .protocol import ApiError
 from .settings import Settings
 from .store import Store, new_id, now
@@ -23,8 +25,8 @@ from .workspace import Workspace, digest
 from .. import skill_settings, trigger_words
 from ..adapters.builtin import read_text
 from ..runner import remove_tree
-from ..skill_listing import LISTING_LIMIT, listed_text
-from ..targets import parse_frontmatter
+from ..skill_listing import LISTING_LIMIT, hidden, listed_text
+from ..targets import load_skill, parse_frontmatter
 
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}\Z")
 
@@ -103,7 +105,9 @@ class Improver:
                 if problem:
                     result = MakeResult(False, summary=result.summary, error=problem, cost_usd=result.cost_usd,
                                         log=result.log)
-                elif digest(workdir) != version["digest"]:
+                else:
+                    result = self._keep_picking(job, version, workdir, result)
+                if result.ok and digest(workdir) != version["digest"]:
                     new_version = self.workspace.add_version(
                         skill["id"], workdir, created_by=maker.id, parent_id=version_id,
                         note=_note(f"Improved by {maker.display}", result), practised=bool(evidence))
@@ -121,6 +125,29 @@ class Improver:
         row = self._finish_row(make_id, result, new_version)
         job.emit("skill.changed", {"skill_id": skill["id"]})
         return row
+
+    def _keep_picking(self, job: Job, version: dict, workdir: Path, result: MakeResult) -> MakeResult:
+        """Put the old description back if Claude picks the skill worse with the new one. The rest of the rewrite
+        stays. Needs the requests a check asked, so it does nothing for a skill checked with Claude checks off."""
+        old = self.workspace.load(version)
+        new = load_skill(workdir, workdir.parent)
+        requests = self.checks.picking_requests(version) if self.settings.get("llm") else []
+        if not requests or not old.frontmatter or hidden(old.frontmatter) \
+                or listed_text(old.frontmatter) == listed_text(new.frontmatter):
+            return result
+        job.step("Testing whether Claude still picks the skill")
+        try:
+            lost = lost_requests(old, new, requests, self.settings.model("checks"), job.cancelled)
+            why = f"with the new one Claude got {len(lost)} request(s) wrong that it used to get right" if lost else ""
+        except Exception as e:  # noqa: BLE001  untested wording must not go in, and the paid rewrite is worth keeping
+            why = f"the new one could not be tested ({type(e).__name__})"
+        if not why or job.cancelled():
+            return result
+        path = workdir / "SKILL.md"
+        newline = "\r\n" if b"\r\n" in path.read_bytes() else "\n"
+        text = with_description_of(read_text(Path(version["path"]) / "SKILL.md"), read_text(path))
+        path.write_text(text, encoding="utf-8", newline=newline)
+        return replace(result, summary=f"{result.summary}\n- skillcheck put the old description back: {why}.")
 
     # ------------------------------------------------------------------ create
     @staticmethod
@@ -207,7 +234,10 @@ def _frontmatter(folder: Path) -> dict:
 
 def _dropped(before: dict, workdir: Path) -> str:
     """Why a maker's shorter description can't be kept, or "" if it kept every word people ask for the skill with."""
-    gone = trigger_words.lost(before, _frontmatter(workdir))
+    after = _frontmatter(workdir)
+    if before and not after:
+        return "The maker left SKILL.md without readable frontmatter, so the result was discarded"
+    gone = trigger_words.lost(before, after)
     return (f"The maker shortened the description and dropped words people use to ask for the skill: "
             f"{', '.join(gone)}. Claude would stop picking it for those requests, so the result was discarded."
             if gone else "")
