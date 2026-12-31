@@ -20,7 +20,7 @@ from .protocol import ApiError
 from .settings import Settings
 from .store import Store, new_id, now
 from .workspace import Workspace, digest
-from .. import trigger_words
+from .. import skill_settings, trigger_words
 from ..adapters.builtin import read_text
 from ..runner import remove_tree
 from ..skill_listing import LISTING_LIMIT, listed_text
@@ -99,7 +99,7 @@ class Improver:
             result = self._run(job, maker, workdir, brief, "improve", model)
             new_version = None
             if result.ok:
-                problem = self._validate(workdir) or _dropped(listed, workdir)
+                problem = self._validate(workdir) or _dropped(listed, workdir) or _resettled(listed, workdir)
                 if problem:
                     result = MakeResult(False, summary=result.summary, error=problem, cost_usd=result.cost_usd,
                                         log=result.log)
@@ -211,6 +211,13 @@ def _dropped(before: dict, workdir: Path) -> str:
     return (f"The maker shortened the description and dropped words people use to ask for the skill: "
             f"{', '.join(gone)}. Claude would stop picking it for those requests, so the result was discarded."
             if gone else "")
+
+
+def _resettled(before: dict, workdir: Path) -> str:
+    """Why a maker's version can't be kept when it touched a setting Claude Code obeys, or "" if it left them alone."""
+    names = skill_settings.changed(before, _frontmatter(workdir))
+    return (f"The maker changed settings Claude Code reads at the top of SKILL.md: {', '.join(names)}. The skill would "
+            "load or run differently, so the result was discarded." if names else "")
 
 
 def _note(prefix: str, result: MakeResult) -> str:
