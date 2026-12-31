@@ -19,6 +19,7 @@ from ..models import Skill
 from ..runner import has_cmd_syntax, is_link, remove_tree
 from ..targets import SKIP_DIRS, load_skill, resolve
 from .protocol import ApiError
+from .stages import restage
 from .store import Store, new_id, now
 
 
@@ -125,8 +126,13 @@ class Workspace:
             raise ApiError(f"No such version: {version_id}")
         return v
 
+    def newest(self, skill_id: str) -> dict | None:
+        """The version the skill is at. One you turned down doesn't count."""
+        return self.store.one("SELECT * FROM versions WHERE skill_id = ? AND turned_down_at IS NULL "
+                              "ORDER BY number DESC LIMIT 1", skill_id)
+
     def latest_version(self, skill_id: str) -> dict:
-        v = self.store.one("SELECT * FROM versions WHERE skill_id = ? ORDER BY number DESC LIMIT 1", skill_id)
+        v = self.newest(skill_id)
         if not v:
             raise ApiError(f"Skill {skill_id} has no versions")
         return v
@@ -140,6 +146,14 @@ class Workspace:
     def load(self, version: dict) -> Skill:
         d = self.version_dir(version)
         return load_skill(d, d.parent)
+
+    def choose(self, version_id: str) -> None:
+        """You are using this version now, whatever you decided about it before. Newer ones are not in use."""
+        version = self.version(version_id)
+        self.store.update("versions", version_id, {"turned_down_at": None})
+        for v in self.store.all("SELECT id FROM versions WHERE skill_id = ? AND number > ? AND in_use_at IS NOT NULL",
+                                version["skill_id"], version["number"]):
+            self.store.update("versions", v["id"], {"in_use_at": None})
 
     # ------------------------------------------------------------------ import
     def import_source(self, source: str, refresh: bool = False, names: list[str] | None = None,
@@ -212,7 +226,14 @@ class Workspace:
             return self._new_skill(s, src_dir, origin_type, origin_ref, origin, source)
         if (existing["origin"], existing["origin_type"]) != (origin, origin_type):
             self.store.update("skills", existing["id"], {"origin": origin, "origin_type": origin_type})
-        if changed_from:
+        ours = changed_from and self.store.one(
+            "SELECT * FROM versions WHERE skill_id = ? AND number > ? AND digest = ? ORDER BY number DESC LIMIT 1",
+            existing["id"], changed_from["number"], digest(src_dir))
+        if ours:            # the folder holds a version made here, so it is in use, not a change to copy in
+            self.choose(ours["id"])
+            self.store.update("versions", ours["id"], {"in_use_at": now()})
+            restage(self.store, self.latest_version(existing["id"]))
+        elif changed_from:
             self.add_version(existing["id"], src_dir, created_by="import", note="Re-imported with changes",
                              parent_id=changed_from["id"])
         return self.skill(existing["id"])
@@ -241,12 +262,12 @@ class Workspace:
              {**base, "input": source, "rel": s.rel, "path": str(Path(s.path))}) for s in skills]
 
     def _changed_since_import(self, existing: dict, src_dir: Path) -> dict | None:
-        """The version last imported for this skill if the source differs from it, else None. Compared with what
-        was last imported, not the newest version: an improved version always differs from the source, and must
+        """The version last seen in this skill's source if the source differs from it, else None. Compared with what
+        was last seen there, not the newest version: an improved version always differs from the source, and must
         not be buried under a copy of an unchanged source."""
         last_import = self.store.one(
-            "SELECT * FROM versions WHERE skill_id = ? AND created_by = 'import' ORDER BY number DESC LIMIT 1",
-            existing["id"]) or self.latest_version(existing["id"])
+            "SELECT * FROM versions WHERE skill_id = ? AND (created_by = 'import' OR in_use_at IS NOT NULL) "
+            "ORDER BY number DESC LIMIT 1", existing["id"]) or self.latest_version(existing["id"])
         return last_import if last_import["digest"] != digest(src_dir) else None
 
     def _new_skill(self, s: Skill, src_dir: Path, origin_type: str, origin_ref: str, origin: dict,

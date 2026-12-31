@@ -15,6 +15,7 @@ import {
   stateLine,
   webLink,
 } from './plugin-words';
+import { improveState } from '../../shared/improve-state.testing';
 
 const NOW = Date.parse('2026-12-14T12:00:00Z');
 
@@ -89,6 +90,7 @@ function summary(
     latest_version: null,
     latest_check: verdict ? ({ verdict } as unknown as SkillSummary['latest_check']) : null,
     latest_pipeline: null,
+    improve: improveState(),
     usage: last
       ? {
           uses,

@@ -58,7 +58,8 @@ export const OUTCOME_LABEL: Record<PipelineOutcome, string> = {
   incomplete: 'Workflow: too few checkers ran',
   needs_review: 'Workflow: needs your review',
   no_progress: 'Workflow: improving stopped helping',
-  maker_failed: 'Workflow: the maker made no change',
+  nothing_to_change: 'Workflow: nothing worth changing',
+  maker_failed: 'Workflow: improving made no change',
   cancelled: 'Workflow cancelled',
   error: 'Workflow failed',
 };

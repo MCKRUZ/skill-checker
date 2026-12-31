@@ -61,7 +61,32 @@ export interface Version {
   readonly created_at: string;
   /** 1 when whoever made it saw results of some of the test tasks. */
   readonly practised?: number;
+  /** When you kept your own version over this one; it no longer counts as the newest. */
+  readonly turned_down_at?: string | null;
   readonly checks?: readonly Check[];
+}
+
+export interface ImproveBrief {
+  readonly id: string;
+  readonly number: number;
+  /** '' when it hasn't been checked. */
+  readonly verdict: Verdict | '';
+  readonly scores?: Check['scores'] | null;
+}
+
+/**
+ * Whether a skill needs a decision: a new version waits for your choice, there was nothing worth changing, you kept
+ * yours, or it is open to improving. `why` is what cleared the mark, or '' when it was never improved.
+ */
+export interface ImproveState {
+  readonly state: 'waiting' | 'nothing' | 'kept' | 'open';
+  readonly why: '' | 'skill' | 'checks' | 'installed';
+  readonly yours: ImproveBrief | null;
+  /** The version waiting for your choice, or the one you turned down. */
+  readonly offered: ImproveBrief | null;
+  readonly at: string;
+  readonly cost_usd: number | null;
+  readonly summary: string;
 }
 
 export interface SkillSummary {
@@ -77,6 +102,7 @@ export interface SkillSummary {
   readonly latest_version: Version | null;
   readonly latest_check: Check | null;
   readonly latest_pipeline: Pipeline | null;
+  readonly improve: ImproveState;
   /** Runs found in Claude Code's session logs; null when none were found. */
   readonly usage?: SkillUsage | null;
   /** A global copy set aside that is back in the skills folder (its installer, or a person, put it back). */
@@ -264,6 +290,7 @@ export type PipelineOutcome =
   | 'incomplete'
   | 'needs_review'
   | 'no_progress'
+  | 'nothing_to_change'
   | 'maker_failed'
   | 'cancelled'
   | 'error';

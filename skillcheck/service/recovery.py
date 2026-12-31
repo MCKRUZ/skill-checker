@@ -24,7 +24,7 @@ def recover(store: Store, workspace: Workspace) -> None:
     placeholders = ",".join("?" * len(WORKING_STAGES))
     for skill in store.all(f"SELECT id FROM skills WHERE stage IN ({placeholders})", *WORKING_STAGES):
         check = store.one("SELECT c.verdict FROM checks c JOIN versions v ON v.id = c.version_id "
-                          f"WHERE v.skill_id = ? AND c.status = 'done' AND {FULL_CHECK} "
+                          f"WHERE v.skill_id = ? AND v.turned_down_at IS NULL AND c.status = 'done' AND {FULL_CHECK} "
                           "ORDER BY v.number DESC, c.started_at DESC LIMIT 1", skill["id"])
         stage = STAGE_FOR_VERDICT.get(check["verdict"], "needs_review") if check else "imported"
         store.update("skills", skill["id"], {"stage": stage, "updated_at": ts})

@@ -38,17 +38,6 @@
           <button class="btn" (click)="checkNow()">
             {{ lastCheck() ? 'Check again' : 'Check now' }}
           </button>
-          <sc-claude-button
-            feature="make"
-            label="Improve"
-            buttonClass="btn"
-            [disabled]="!!cannotImprove()"
-            [hint]="
-              cannotImprove() ||
-              'Hand this version and its findings to a maker; the result is re-checked'
-            "
-            (run)="improve($event)"
-          />
           <button
             class="btn"
             (click)="openInstall()"
@@ -66,10 +55,14 @@
         <button class="btn ghost" (click)="remove()" [disabled]="!!job()">Remove</button>
       </div>
     </div>
-    <sc-switch-panel class="reorg" [skill]="s" />
-    <sc-reorg-panel class="reorg" [skill]="s" />
-    <sc-same-name [copies]="s.same_name" />
-
+    <sc-decision-strip
+      [state]="s.improve"
+      [busy]="!!job()"
+      (improve)="improve($event.model, $event.again)"
+      (keep)="store.keep(s.id)"
+      (reconsider)="store.reconsider(s.id)"
+      (install)="installOffered()"
+    />
     @if (installPlan(); as plan) {
       <sc-install-panel
         [plan]="plan"
@@ -78,6 +71,10 @@
         (installed)="installed()"
       />
     }
+    <sc-switch-panel class="reorg" [skill]="s" />
+    <sc-reorg-panel class="reorg" [skill]="s" />
+    <sc-same-name [copies]="s.same_name" />
+
     @if (activeInstall(); as inst) {
       <p class="installed-note faint">
         v{{ installedNumber() }} is installed at <code>{{ inst.target_path }}</code>
@@ -108,7 +105,7 @@
           <select (change)="versionId.set($any($event.target).value)">
             @for (v of s.versions; track v.id) {
               <option [value]="v.id" [selected]="v.id === version()?.id">
-                v{{ v.number }} · {{ v.created_by }}
+                v{{ v.number }} · {{ v.created_by }}{{ v.turned_down_at ? ' · turned down' : '' }}
               </option>
             }
           </select>
@@ -165,6 +162,9 @@
                 <tr class="click" (click)="versionId.set(v.id); tab.set('report')">
                   <td>
                     <strong>v{{ v.number }}</strong>
+                    @if (v.turned_down_at) {
+                      <span class="chip">Turned down</span>
+                    }
                   </td>
                   <td>{{ v.created_by }}</td>
                   <td><sc-verdict [verdict]="v.checks?.[0]?.verdict" /></td>

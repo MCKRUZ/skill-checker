@@ -97,9 +97,27 @@ export class SkillsStore {
     skillId: string,
     versionId: string | undefined,
     model: string,
-    maker?: string,
+    again = false,
   ): Promise<JobView> {
-    return this.run('improve.start', { skill_id: skillId, version_id: versionId, maker, model });
+    return this.run('improve.start', { skill_id: skillId, version_id: versionId, model, again });
+  }
+
+  /** Your version stays, and the new one no longer counts as the newest. */
+  keep(skillId: string): Promise<void> {
+    return this.decide('skills.keep', skillId);
+  }
+
+  /** The version turned down last is offered again. */
+  reconsider(skillId: string): Promise<void> {
+    return this.decide('skills.reconsider', skillId);
+  }
+
+  private async decide(method: string, skillId: string): Promise<void> {
+    try {
+      await this.engine.call(method, { skill_id: skillId });
+    } catch (e) {
+      this.notify.error('That was not saved', e);
+    }
   }
 
   /** Check, improve while it needs work, re-check: one skill or many, one after another. */

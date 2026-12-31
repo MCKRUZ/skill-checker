@@ -8,7 +8,6 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { ClaudeButton } from '../../shared/claude-button';
 import { Router, RouterLink } from '@angular/router';
 import { ActivityStore } from '../../core/activity.store';
 import { Engine } from '../../core/engine';
@@ -23,6 +22,7 @@ import { AgoPipe, OutcomePipe, StagePipe, originLabel, timeOf } from '../../shar
 import { originTags } from '../../shared/origin-tags';
 import { VerdictBadge, verdictWord } from '../../shared/verdict-badge';
 import { CheckProgressView } from './check-progress';
+import { DecisionStrip } from './decision-strip';
 import { FilesView } from './files-view';
 import { DiffView } from './diff-view';
 import { HistoryView } from './history-view';
@@ -59,7 +59,7 @@ const VERSION_COLUMNS: readonly GridColumn<Version>[] = [
 @Component({
   selector: 'sc-skill-page',
   imports: [
-    ClaudeButton,
+    DecisionStrip,
     RouterLink,
     VerdictBadge,
     ReportView,
@@ -126,13 +126,6 @@ export class SkillPage {
     const t = originTags(this.skill()?.origin ?? {});
     return [t.where, t.from].filter(Boolean).join(' · ') + ' · ';
   });
-  /** Why "Improve" is unavailable for the selected version, or '' when a maker can work on it. */
-  protected readonly cannotImprove = computed(() => {
-    const check = this.lastCheck();
-    if (!check) return 'Check this version first: the maker works from its findings';
-    if (check.verdict === 'BLOCK') return 'Blocked skills are never handed to a maker';
-    return '';
-  });
   /** Changes whenever the engine reports a change to this skill. */
   private readonly revision = computed(() => this.store.revisionOf(this.id()));
   protected readonly installPlan = computed(() =>
@@ -194,9 +187,15 @@ export class SkillPage {
     this.tab.set('report');
   }
 
-  protected async improve(model: string): Promise<void> {
-    await this.store.improve(this.id(), this.version()?.id, model);
+  protected async improve(model: string, again: boolean): Promise<void> {
+    await this.store.improve(this.id(), this.skill()?.improve.yours?.id, model, again);
     this.tab.set('report');
+  }
+
+  /** The new version from the decision strip: shown on the page, with its install offer open. */
+  protected async installOffered(): Promise<void> {
+    this.versionId.set(this.skill()?.improve.offered?.id ?? '');
+    await this.openInstall();
   }
 
   protected async runWorkflow(): Promise<void> {

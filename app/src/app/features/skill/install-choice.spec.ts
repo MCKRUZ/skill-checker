@@ -3,6 +3,7 @@ import { provideRouter } from '@angular/router';
 import { describe, expect, it } from 'vitest';
 import { Engine } from '../../core/engine';
 import { Install, InstallPreview, SkillDetail } from '../../core/models';
+import { improveState } from '../../shared/improve-state.testing';
 import { SkillPage } from './skill-page';
 
 const TARGET = 'C:\\Users\\u\\.claude\\skills\\tidy';
@@ -20,6 +21,7 @@ const DETAIL = {
   name: 'tidy',
   origin: {},
   stage: 'installed',
+  improve: improveState(),
   versions: [
     { id: 'v2', number: 2, created_by: 'claude-improve', checks: [CHECK] },
     { id: 'v1', number: 1, created_by: 'import', checks: [CHECK] },

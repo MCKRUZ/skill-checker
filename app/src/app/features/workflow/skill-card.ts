@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { ActivityStore } from '../../core/activity.store';
 import { SkillSummary } from '../../core/models';
 import { SkillsStore } from '../../core/skills.store';
+import { cardMark } from '../../shared/decision-words';
 import { AgoPipe, OutcomePipe, originLabel } from '../../shared/format';
 import { originTags } from '../../shared/origin-tags';
 import { switchTag } from '../../shared/switches';
@@ -22,7 +23,15 @@ import { VerdictBadge } from '../../shared/verdict-badge';
         <span class="ver faint">v{{ s.latest_version?.number }}</span>
       </div>
       @let t = tags();
-      <div class="tags" [title]="origin() + '\n' + s.origin_ref">
+      <div
+        class="tags"
+        [title]="
+          origin() +
+          '
+' +
+          s.origin_ref
+        "
+      >
         @if (t.where) {
           <span class="tag where" [class.project]="t.whereKey !== 'global'">{{ t.where }}</span>
         }
@@ -31,7 +40,9 @@ import { VerdictBadge } from '../../shared/verdict-badge';
           <span class="tag back" title="Claude Code's switch for this skill">{{ off() }}</span>
         }
         @if (s.returned) {
-          <span class="tag back" title="Set aside, but back in your skills folder">Back in skills folder</span>
+          <span class="tag back" title="Set aside, but back in your skills folder"
+            >Back in skills folder</span
+          >
         }
       </div>
       @if (use()) {
@@ -67,7 +78,11 @@ import { VerdictBadge } from '../../shared/verdict-badge';
             <span class="faint when">added {{ s.created_at | ago }}</span>
           }
         </div>
-        @if (s.latest_pipeline; as pl) {
+        @if (mark(); as text) {
+          <div class="mark">
+            <span class="chip" [class]="s.improve.state">{{ text }}</span>
+          </div>
+        } @else if (s.latest_pipeline; as pl) {
           <div class="outcome faint">{{ pl.status | outcome }}</div>
         }
       }
@@ -167,9 +182,9 @@ import { VerdictBadge } from '../../shared/verdict-badge';
     }
     .scores {
       display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      flex: 1 1 150px;
+      grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+      gap: 6px 10px;
+      flex: 1 1 100px;
       min-width: 0;
     }
     .when {
@@ -198,6 +213,17 @@ import { VerdictBadge } from '../../shared/verdict-badge';
       opacity: 0;
       transition: opacity 0.12s;
     }
+    .mark {
+      margin-top: 8px;
+    }
+    .mark .chip {
+      white-space: normal;
+      border-radius: 10px;
+    }
+    .chip.waiting {
+      border-color: var(--accent);
+      color: var(--ink);
+    }
     .outcome {
       font-size: 12px;
       margin-top: 6px;
@@ -212,6 +238,7 @@ export class SkillCard {
   readonly skill = input.required<SkillSummary>();
   private readonly activity = inject(ActivityStore);
   private readonly store = inject(SkillsStore);
+  protected readonly mark = computed(() => cardMark(this.skill().improve));
   protected readonly origin = computed(() => originLabel(this.skill().origin));
   protected readonly tags = computed(() => originTags(this.skill().origin));
   protected readonly off = computed(() => switchTag(this.skill().switch));

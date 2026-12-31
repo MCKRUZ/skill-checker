@@ -12,7 +12,7 @@ import { VersionDiff } from '../../core/models';
 
 type LineKind = 'add' | 'del' | 'hunk' | 'head' | 'same';
 
-/** What changed between a version and the one it came from: changed files with their lines, as plain text. */
+/** What changed between a version and the one it came from, or `baseId`: changed files with their lines, as plain text. */
 @Component({
   selector: 'sc-diff-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -145,6 +145,8 @@ type LineKind = 'add' | 'del' | 'hunk' | 'head' | 'same';
 export class DiffView {
   private readonly engine = inject(Engine);
   readonly versionId = input.required<string>();
+  /** The version to compare with; '' for the one it was made from. */
+  readonly baseId = input('');
   protected readonly diff = signal<VersionDiff | null>(null);
   protected readonly error = signal('');
 
@@ -163,9 +165,10 @@ export class DiffView {
   constructor() {
     effect(() => {
       const id = this.versionId();
+      const base = this.baseId() || undefined;
       this.diff.set(null);
       this.error.set('');
-      this.engine.call<VersionDiff>('versions.diff', { version_id: id }).then(
+      this.engine.call<VersionDiff>('versions.diff', { version_id: id, base_id: base }).then(
         (d) => this.diff.set(d),
         (e: unknown) => this.error.set(e instanceof Error ? e.message : String(e)),
       );
