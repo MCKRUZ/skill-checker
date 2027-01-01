@@ -10,6 +10,7 @@ import { DecimalPipe } from '@angular/common';
 import { Engine } from '../../core/engine';
 import { SkillSummary } from '../../core/models';
 import { Notifier } from '../../core/notifier';
+import { oneAtATime } from '../../core/one-at-a-time';
 import { PluginInfo } from '../../core/plugin-models';
 import { SkillsStore } from '../../core/skills.store';
 import { FilterChips } from '../../shared/filters/filter-chips';
@@ -86,6 +87,8 @@ export class PluginsPage {
     };
   });
 
+  private readonly load = oneAtATime(() => this.read());
+
   constructor() {
     // A switch or an undo finishes as a job, which the skills store counts as a change.
     effect(() => {
@@ -97,7 +100,7 @@ export class PluginsPage {
   protected readonly usageOf = (p: PluginInfo): PluginUsage =>
     this.usages().get(p.id) ?? { uses: 0, uses30: 0, last: '', flagged: 0 };
 
-  private async load(): Promise<void> {
+  private async read(): Promise<void> {
     try {
       this.plugins.set(await this.engine.call<PluginInfo[]>('plugins.list'));
     } catch (e) {

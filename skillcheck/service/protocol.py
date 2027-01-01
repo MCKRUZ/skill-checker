@@ -16,6 +16,9 @@ import traceback
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, TextIO
 
+from ..shared_reads import Reads
+from .page_reads import PageReads
+
 
 class ApiError(Exception):
     """An expected failure that the UI should show as-is (bad input, missing item, refused action)."""
@@ -27,6 +30,7 @@ class Channel:
     def __init__(self, out: TextIO) -> None:
         self._out = out
         self._lock = threading.Lock()
+        self.before_event: Callable[[str], None] = lambda _name: None
 
     def send(self, message: dict) -> None:
         line = json.dumps(message, ensure_ascii=False, default=str)
@@ -35,6 +39,7 @@ class Channel:
             self._out.flush()
 
     def event(self, name: str, data: dict | None = None) -> None:
+        self.before_event(name)
         self.send({"event": name, "data": data or {}})
 
 
@@ -61,9 +66,11 @@ def invoke(handlers: dict[str, Handler], msg: dict) -> dict:
 
 
 class Server:
-    def __init__(self, channel: Channel, handlers: dict[str, Handler], workers: int = 6) -> None:
+    def __init__(self, channel: Channel, handlers: dict[str, Handler], workers: int = 6,
+                 pages: PageReads | None = None) -> None:
         self.channel = channel
         self.handlers = handlers
+        self.pages = pages or PageReads()
         self._pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="rpc")
 
     def handle_line(self, line: str) -> None:
@@ -77,10 +84,10 @@ class Server:
         except ValueError as e:
             self.channel.event("engine.protocol_error", {"message": str(e), "line": line[:200]})
             return
-        self._pool.submit(self._dispatch, msg)
+        self._pool.submit(self._dispatch, msg, self.pages.arrived(msg.get("method")))
 
-    def _dispatch(self, msg: dict) -> None:
-        self.channel.send(invoke(self.handlers, msg))
+    def _dispatch(self, msg: dict, reads: Reads | None) -> None:
+        self.channel.send(self.pages.answer(msg.get("method"), reads, lambda: invoke(self.handlers, msg)))
 
     def serve(self, stdin: TextIO) -> None:
         for line in stdin:

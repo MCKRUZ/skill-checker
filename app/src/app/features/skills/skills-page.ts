@@ -11,6 +11,7 @@ import {
 import { Engine } from '../../core/engine';
 import { SkillDetail } from '../../core/models';
 import { Notifier } from '../../core/notifier';
+import { oneAtATime } from '../../core/one-at-a-time';
 import { InventorySkill, SkillInventory } from '../../core/skill-inventory-models';
 import { SkillsStore } from '../../core/skills.store';
 import { DataGrid } from '../../shared/data-grid/data-grid';
@@ -114,6 +115,8 @@ export class SkillsPage {
     };
   });
 
+  private readonly load = oneAtATime(() => this.read());
+
   constructor() {
     const stop = this.engine.on((e) => {
       if (e.event === 'job.finished' && e.data['kind'] === 'skill-sources') {
@@ -138,7 +141,7 @@ export class SkillsPage {
     });
   }
 
-  private async load(): Promise<void> {
+  private async read(): Promise<void> {
     try {
       const list = await this.engine.call<SkillInventory>('skills.inventory');
       this.list.set(list);

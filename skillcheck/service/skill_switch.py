@@ -20,6 +20,7 @@ import os
 from pathlib import Path
 
 from .. import claude_code, switches
+from ..shared_reads import within
 from .protocol import ApiError
 from .store import new_id
 from .switch_log import SwitchLog
@@ -91,7 +92,9 @@ class SkillSwitch:
         return claude_code.projects(self.home)
 
     def snapshot(self) -> switches.Snapshot:
-        return switches.Snapshot(self.home, self.projects())
+        """As the files are now, never a page's shared read: the switch log records every difference it sees here."""
+        with within(None):
+            return switches.Snapshot(self.home, self.projects())
 
     # ------------------------------------------------------------------ what the board shows
     def info(self, row: dict, snap: switches.Snapshot) -> dict | None:

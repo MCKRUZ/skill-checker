@@ -10,6 +10,7 @@ from typing import Callable
 
 from .. import claude_code, skill_listing
 from ..session_logs import project_of
+from ..shared_reads import shared
 from ..skill_listing import CUT, FULL, NAME_ONLY, Listing, Listings
 from ..targets import parse_frontmatter
 from .set_switch import find_sets, summary
@@ -57,6 +58,7 @@ class SkillInventory:
         self.home = user_home
         self.listings = Listings(user_home / ".claude" / "projects")
 
+    @shared
     def list(self) -> dict:
         found = claude_code.find_skills(self.home)
         snap = self.switches.snapshot()

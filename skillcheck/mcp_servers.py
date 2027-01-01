@@ -29,6 +29,7 @@ from typing import Mapping
 
 from . import claude_code, plugin_details, switches
 from .claude_code import _read_json, project_key
+from .shared_reads import shared
 
 ON, OFF, PENDING, REJECTED, SHADOWED, PLUGIN_OFF = "on", "off", "pending", "rejected", "shadowed", "plugin_off"
 SCOPES = ("local", "project", "user", "plugin")   # most specific first
@@ -210,6 +211,7 @@ def _approvals(home: Path, p: Path, entry: dict) -> tuple[frozenset, frozenset, 
     return lists(APPROVED), lists(REJECTS), any(s.get(APPROVE_ALL) is True for s in sources[:-1])
 
 
+@shared
 def inventory(home: Path) -> Inventory:
     """Read every server definition and switch once. A file that can't be parsed counts as defining nothing."""
     data = _read_json(home / ".claude.json")

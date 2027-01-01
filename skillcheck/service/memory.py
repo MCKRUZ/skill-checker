@@ -17,6 +17,7 @@ import re
 from pathlib import Path
 
 from .. import claude_code, switches
+from ..shared_reads import shared
 from ..targets import parse_frontmatter
 from ..text_files import TextFileError
 from .file_changes import FileChanges
@@ -65,6 +66,7 @@ class Memory:
                 out.append(row)
         return out
 
+    @shared
     def list(self) -> dict:
         aside = [{"id": r["id"], "name": r["name"], "file": r["file"], "at": r["at"]}
                  for r in self.changes.set_aside_files(KIND)]

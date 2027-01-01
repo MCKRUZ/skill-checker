@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .runner import is_link
+from .shared_reads import shared
 from .targets import parse_frontmatter
 
 SOURCE = "claude-code"
@@ -37,6 +38,7 @@ class Found:
     origin: dict = field(default_factory=dict)    # applies, via, and project / plugin / repo / linked_from
 
 
+@shared
 def real_key(p: Path) -> str:
     return os.path.normcase(os.path.realpath(p))
 
@@ -129,10 +131,12 @@ def project_choices(home: Path) -> list[dict]:
     return sorted(out, key=lambda c: (c["group"] != "project", c["name"].lower(), c["path"].lower()))
 
 
+@shared
 def project_key(p: Path) -> str:
     return os.path.normcase(str(Path(p).resolve()))
 
 
+@shared
 def _read_json(path: Path) -> dict:
     try:
         data = json.loads(path.read_text(encoding="utf-8-sig"))  # tolerate a byte-order mark
@@ -161,6 +165,7 @@ def _in_worktree(p: Path) -> bool:
     return any(a == ".claude" and b == "worktrees" for a, b in zip(parts, parts[1:]))
 
 
+@shared
 def projects(home: Path) -> list[Path]:
     """The project folders Claude Code has opened that still exist, each once."""
     found: dict[str, Path] = {}
@@ -255,6 +260,7 @@ class Plugin:
         return self.synced
 
 
+@shared
 def plugins(home: Path) -> list[Plugin]:
     """Every installed plugin, switched on or not: the marketplace installs (installed_plugins.json), then the
     plugins synced from the Claude.ai account (~/.claude/plugins/synced/<account>/<folder>)."""
@@ -280,6 +286,7 @@ def plugins(home: Path) -> list[Plugin]:
     return out
 
 
+@shared
 def skill_name(folder: Path) -> str:
     """The skill's name as its SKILL.md gives it, else its folder's name."""
     try:
@@ -355,6 +362,7 @@ def _project_skills(project_list: list[Path], listed: set[str]) -> list[Found]:
     return out
 
 
+@shared
 def find_skills(home: Path | None = None) -> list[Found]:
     """Every skill Claude Code loads for this user, personal ones first so a link claims its target."""
     home = home or Path.home()

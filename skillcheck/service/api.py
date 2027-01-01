@@ -50,6 +50,7 @@ from .table_export import save_csv
 from .toolsetup import install as install_tool, installable
 from .connector_switch import ConnectorSwitch
 from .missing_tools import known_tools
+from .page_reads import PageReads
 from .session_facts import SessionFacts
 from .session_grades import SessionGrades
 from .setup_api import SetupApi
@@ -113,6 +114,8 @@ class Service:
         self.home = home or app_home()
         self.home.mkdir(parents=True, exist_ok=True)
         self.channel = channel
+        self.pages = PageReads()
+        channel.before_event = self.pages.on_event
         self.store = Store(self.home / "app.db")
         self.settings = Settings(self.store)
         self.workspace = Workspace(self.store, self.home)
@@ -153,7 +156,7 @@ class Service:
         self.hooks = Hooks(self.store, user_home, self.switches.plugins.state, self.switches.log)
         self.hook_detail = HookDetail(self.store, self.hooks, self.facts, self.jobs,
                                       known=lambda: known_tools(self.facts, user_home, self.settings))
-        self.hook_explainer = HookExplainer(self.hook_detail, self.settings, self.jobs, self.facts)
+        self.hook_explainer = HookExplainer(self.hook_detail, self.settings, self.jobs, self.facts, self.pages.wait)
         self.hook_review = HookReview(self.store, self.hook_detail, self.facts)
         self.hook_fixes = HookFixes(self.hooks)
         self.hook_claude_fix = HookClaudeFix(self.store, self.hook_fixes, self.hook_detail, files, self.settings,
@@ -448,7 +451,17 @@ class Service:
         if running:
             return running[0]
         return self.jobs.start("usage-scan", "Read skill usage from Claude Code's logs", "usage",
-                               self.usage.scan).view()
+                               self._read_usage).view()
+
+    def _after_pages(self, job) -> None:
+        """Reading the logs slows every page down, so the pages already asked for go first."""
+        if self.pages.busy():
+            job.step("Waiting for the page to load")
+            self.pages.wait(job.cancelled)
+
+    def _read_usage(self, job) -> dict:
+        self._after_pages(job)
+        return self.usage.scan(job)
 
     def tokens_scan(self, _p: dict) -> dict:
         """Read the session logs for new replies' tokens; a read already under way is joined, not doubled."""
@@ -461,7 +474,11 @@ class Service:
     def _read_logs(self, job) -> dict:
         """One read of the session logs: tokens first, then the waste signals the Your setup page shows. Once they
         are read whole, hooks whose text or findings changed are explained (when that setting is on)."""
-        read = {**self.tokens.scan(job), "facts": self.facts.scan(job)}
+        self._after_pages(job)
+        tokens = self.tokens.scan(job)
+        self._after_pages(job)
+        read = {**tokens, "facts": self.facts.scan(job)}
+        self._after_pages(job)
         self.hook_explainer.maybe_start()
         return read
 

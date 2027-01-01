@@ -195,9 +195,17 @@ def _row(row: sqlite3.Row | None) -> dict | None:
 
 
 class Store:
+    """One connection writes, one caller at a time. Reads borrow a connection of their own, so they wait neither for
+    each other nor for a write (the database keeps a write-ahead log: a reader sees what was last committed)."""
+
     def __init__(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
+        self._path = path
         self._lock = threading.RLock()
+        self._mine = threading.local()              # .transaction: this thread is inside transaction()
+        self._readers_lock = threading.Lock()
+        self._idle: list[sqlite3.Connection] = []   # read connections nobody is using
+        self._closed = False
         self._db = sqlite3.connect(str(path), check_same_thread=False, isolation_level=None)
         self._db.row_factory = sqlite3.Row
         self._db.execute("PRAGMA journal_mode=WAL")
@@ -228,17 +236,51 @@ class Store:
                 self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
 
     def close(self) -> None:
+        with self._readers_lock:
+            self._closed = True
+            idle, self._idle = self._idle, []
+        for reader in idle:
+            reader.close()
         with self._lock:
             self._db.close()
 
+    @contextmanager
+    def _reader(self) -> Iterator[sqlite3.Connection]:
+        """A connection to read from: inside transaction() the writing one, which alone sees the changes so far."""
+        if getattr(self._mine, "transaction", False):
+            yield self._db
+            return
+        with self._readers_lock:
+            if self._closed:
+                raise sqlite3.ProgrammingError("The database is closed")
+            reader = self._idle.pop() if self._idle else None
+        reader = reader or self._open_reader()
+        try:
+            yield reader
+        finally:
+            with self._readers_lock:
+                keep = not self._closed
+                if keep:
+                    self._idle.append(reader)
+            if not keep:
+                reader.close()
+
+    def _open_reader(self) -> sqlite3.Connection:
+        reader = sqlite3.connect(str(self._path), check_same_thread=False, isolation_level=None)
+        reader.row_factory = sqlite3.Row
+        reader.execute("PRAGMA query_only=ON")
+        return reader
+
     # ------------------------------------------------------------------ generic helpers
     def one(self, sql: str, *args: Any) -> dict | None:
-        with self._lock:
-            return _row(self._db.execute(sql, args).fetchone())
+        with self._reader() as db:
+            row = db.execute(sql, args).fetchone()
+        return _row(row)
 
     def all(self, sql: str, *args: Any) -> list[dict]:
-        with self._lock:
-            return [_row(r) for r in self._db.execute(sql, args).fetchall()]  # type: ignore[misc]
+        with self._reader() as db:
+            rows = db.execute(sql, args).fetchall()
+        return [_row(r) for r in rows]  # type: ignore[misc]
 
     def insert(self, table: str, values: dict) -> dict:
         cols = {k + "_json" if k + "_json" in JSON_COLUMNS else k: v for k, v in values.items()}
@@ -266,11 +308,14 @@ class Store:
         """Several statements that land together or not at all."""
         with self._lock:
             self._db.execute("BEGIN")
+            self._mine.transaction = True
             try:
                 yield self._db
             except BaseException:
                 self._db.execute("ROLLBACK")
                 raise
+            finally:
+                self._mine.transaction = False
             self._db.execute("COMMIT")
 
     # ------------------------------------------------------------------ settings

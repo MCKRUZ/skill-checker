@@ -11,6 +11,7 @@ import { RouterLink } from '@angular/router';
 import { Engine } from '../../core/engine';
 import { HookList } from '../../core/hook-models';
 import { MemoryList } from '../../core/memory-models';
+import { oneAtATime } from '../../core/one-at-a-time';
 import { PermissionList } from '../../core/permission-models';
 import { PartList } from '../../core/part-models';
 import { PluginInfo } from '../../core/plugin-models';
@@ -100,6 +101,8 @@ export class OverviewPage {
     this.tiles().reduce((n, t) => n + (t.slot.card?.lines.filter((l) => l.look).length ?? 0), 0),
   );
 
+  private readonly load = oneAtATime(() => this.read());
+
   constructor() {
     effect(() => {
       this.store.changed();
@@ -107,7 +110,7 @@ export class OverviewPage {
     });
   }
 
-  private async load(): Promise<void> {
+  private async read(): Promise<void> {
     await Promise.all([
       this.fill(this.skills, () =>
         this.engine.call<SkillInventory>('skills.inventory').then(skillsCard),
