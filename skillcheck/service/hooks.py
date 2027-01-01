@@ -17,6 +17,7 @@ import json
 from pathlib import Path
 
 from .. import claude_code, hook_purpose, hook_risks, plugin_details, switches
+from ..shared_reads import shared
 from .protocol import ApiError
 from .settings_files import MANAGED, MANAGED_FILE, YOURS, settings_files, yours
 from .settings_files import read as _read
@@ -45,6 +46,7 @@ class Hooks:
         self.managed_file = managed_file
 
     # ------------------------------------------------------------------ reading
+    @shared
     def list(self) -> dict:
         rows, disabled, managed_only = [], [], False
         reader = hook_purpose.Reader()

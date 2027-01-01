@@ -3,6 +3,7 @@ skillcheck already reads (session logs, settings, the Memory, Hooks, Servers and
 rules in setup_checks and setup_waste. Reading only: fixes go through the existing switches, each with Undo."""
 from __future__ import annotations
 
+import threading
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
@@ -48,10 +49,11 @@ class SetupView:
         self.home = user_home
         # page readers already in the service: memory, hooks, inventory, totals (session -> cost), outcomes, extra
         self.sources = sources
+        self._own = threading.local()       # .inventory: the list this thread's view has read
 
     def view(self, off: list[str]) -> dict:
         """Every item, minus the ones switched off in Settings (listed, so the page can offer them back)."""
-        self._inventory: dict | None = None
+        self._own.inventory = None
         items = [self.start_size(), *self.fixed_costs(), self.slow_hooks(), *self.sessions(), *self.unused(),
                  self.missing_tools(), *self.spend(), *self.sources.get("extra", lambda: [])()]
         return {"groups": [{"id": g, "title": t} for g, t in GROUPS],
@@ -61,9 +63,9 @@ class SetupView:
 
     def inventory(self) -> dict:
         """The Skills page's list, read once per view: it is the slowest source."""
-        if getattr(self, "_inventory", None) is None:
-            self._inventory = self.sources["inventory"]()
-        return self._inventory  # type: ignore[return-value]
+        if getattr(self._own, "inventory", None) is None:
+            self._own.inventory = self.sources["inventory"]()
+        return self._own.inventory
 
     # ------------------------------------------------------------------ before you type
     def start_size(self) -> dict:

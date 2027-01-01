@@ -20,7 +20,7 @@ def main() -> int:
         else sys.stdin
     channel = Channel(out)
     service = Service(channel)
-    server = Server(channel, service.handlers())
+    server = Server(channel, service.handlers(), pages=service.pages)
     channel.event("engine.ready", service.app_info({}))
     threading.Thread(target=box.sweep, name="box-sweep", daemon=True).start()   # what a crash left in Docker
     server.serve(stdin)            # returns when the app closes our stdin

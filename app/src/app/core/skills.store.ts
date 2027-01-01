@@ -2,6 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Engine } from './engine';
 import { JobView, SkillSummary, UsageSummary } from './models';
 import { Notifier } from './notifier';
+import { oneAtATime } from './one-at-a-time';
 
 /** The skills in the workspace, kept fresh as jobs change them. */
 @Injectable({ providedIn: 'root' })
@@ -25,6 +26,8 @@ export class SkillsStore {
    */
   private readonly revisions = signal<ReadonlyMap<string, number>>(new Map());
   private timer: ReturnType<typeof setTimeout> | undefined;
+  /** Read the skills; the promise ends once what changed before the call is shown. */
+  readonly refresh = oneAtATime(() => this.read());
 
   constructor() {
     this.engine.on((e) => {
@@ -78,7 +81,7 @@ export class SkillsStore {
     this.changed.update((n) => n + 1);
   }
 
-  async refresh(): Promise<void> {
+  private async read(): Promise<void> {
     try {
       this.skills.set(await this.engine.call<SkillSummary[]>('skills.list'));
       this.loaded.set(true);

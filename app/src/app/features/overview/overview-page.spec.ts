@@ -13,11 +13,24 @@ import { OverviewPage } from './overview-page';
 import { plugin, row, server, servers, setupView } from './overview-words.spec';
 
 class FakeEngine {
+  private readonly handlers: ((e: EngineEvent) => void)[] = [];
+  readonly asked: string[] = [];
+  /** Ends the setup.view answers held back while `slow`. */
+  readonly pending: (() => void)[] = [];
+  slow = false;
+
   constructor(private readonly broken = '') {}
-  on(_handler: (e: EngineEvent) => void): () => void {
+  on(handler: (e: EngineEvent) => void): () => void {
+    this.handlers.push(handler);
     return () => undefined;
   }
+  emit(event: string, data: Record<string, unknown>): void {
+    this.handlers.forEach((h) => h({ event, data } as EngineEvent));
+  }
   call<T>(method: string, _params?: unknown): Promise<T> {
+    this.asked.push(method);
+    if (this.slow && method === 'setup.view')
+      return new Promise((r) => this.pending.push(() => r(setupView() as T)));
     if (method === this.broken) return Promise.reject(new Error('the engine stopped'));
     const replies: Record<string, unknown> = {
       'skills.list': [row('a', 'needs_review'), row('b', 'approved')],
@@ -57,6 +70,33 @@ async function setup(broken = '') {
     el.querySelector(`[data-area="${area}"]`)!.textContent!.replace(/\s+/g, ' ').trim();
   return { el, tile };
 }
+
+describe('OverviewPage while the app opens', () => {
+  it('should finish filling before it reads everything again, and then read once', async () => {
+    const engine = new FakeEngine();
+    engine.slow = true;
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: Engine, useValue: engine }],
+    });
+    const fixture = TestBed.createComponent(OverviewPage);
+    const settle = async () => {
+      fixture.detectChanges();
+      await new Promise((r) => setTimeout(r));
+      fixture.detectChanges();
+    };
+    const asked = (method: string) => engine.asked.filter((m) => m === method).length;
+    await settle();
+    engine.emit('job.finished', { job: 'j1', kind: 'usage-scan', subject: 'usage' });
+    await settle();
+    engine.emit('job.finished', { job: 'j2', kind: 'token-scan', subject: 'tokens' });
+    await settle();
+    expect([asked('setup.view'), asked('hooks.list')]).toEqual([1, 1]);
+    engine.pending[0]();
+    await settle();
+    await settle();
+    expect([asked('setup.view'), asked('hooks.list')]).toEqual([2, 2]);
+  });
+});
 
 describe('OverviewPage', () => {
   it('should show one card per area, each linking to its page', async () => {

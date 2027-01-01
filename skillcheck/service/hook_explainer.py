@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import os
 import threading
+from collections.abc import Callable
 from pathlib import Path
 
 from .hook_detail import BUDGET_USD, HookDetail
@@ -28,11 +29,14 @@ YOURS_FIRST = {"user": 0, "local": 1, "project": 1, "managed": 1}     # anything
 
 
 class HookExplainer:
-    def __init__(self, detail: HookDetail, settings, jobs, facts) -> None:
+    def __init__(self, detail: HookDetail, settings, jobs, facts,
+                 wait_for_pages: Callable[[], None] = lambda: None) -> None:
         self.detail = detail
         self.settings = settings
         self.jobs = jobs
         self.facts = facts
+        self.wait_for_pages = wait_for_pages
+        self._look_waits = threading.Lock()     # held from a look being asked for until it begins
 
     def status(self) -> dict:
         running, today = self._running(), self.detail.spent_today()
@@ -55,8 +59,16 @@ class HookExplainer:
         return self.start()
 
     def maybe_start_soon(self) -> None:
-        """maybe_start, off the caller's thread: finding what waits reads every hook's script."""
+        """maybe_start, off the caller's thread: finding what waits reads every hook's script. It waits
+        for the pages being answered, and one look serves all that were asked for meanwhile."""
+        if not self._look_waits.acquire(blocking=False):
+            return                  # one is about to begin, and will see what this one would
+
         def look() -> None:
+            try:
+                self.wait_for_pages()
+            finally:
+                self._look_waits.release()
             try:
                 self.maybe_start()
             except ApiError:

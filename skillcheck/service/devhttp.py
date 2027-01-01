@@ -120,7 +120,9 @@ def make_handler(service: Service, channel: BroadcastChannel, token: str):
             except ValueError:
                 self._json(400, {"error": {"message": "invalid JSON", "type": "protocol"}})
                 return
-            self._json(200, invoke(handlers, msg if isinstance(msg, dict) else {}))
+            msg = msg if isinstance(msg, dict) else {}
+            method = msg.get("method")
+            self._json(200, service.pages.answer(method, service.pages.arrived(method), lambda: invoke(handlers, msg)))
 
         def do_GET(self) -> None:  # noqa: N802
             if urlparse(self.path).path != "/events" or not self._authorized():

@@ -9,6 +9,7 @@ import {
 import { RouterLink } from '@angular/router';
 import { Engine } from '../../core/engine';
 import { Notifier } from '../../core/notifier';
+import { oneAtATime } from '../../core/one-at-a-time';
 import { ProjectInfo, ProjectList } from '../../core/project-models';
 import { SkillsStore } from '../../core/skills.store';
 import { DataGrid } from '../../shared/data-grid/data-grid';
@@ -68,6 +69,8 @@ export class ProjectsPage {
     return { all: all.length, differ: all.filter((p) => differsLine(p)).length };
   });
 
+  private readonly load = oneAtATime(() => this.read());
+
   constructor() {
     effect(() => {
       this.store.changed();
@@ -75,7 +78,7 @@ export class ProjectsPage {
     });
   }
 
-  private async load(): Promise<void> {
+  private async read(): Promise<void> {
     try {
       this.list.set(await this.engine.call<ProjectList>('projects.list'));
     } catch (e) {
