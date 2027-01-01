@@ -21,18 +21,13 @@ from .marks import Marks
 from .protocol import ApiError
 from .second_look import counting
 from .settings import Settings
+from .stages import FULL_CHECK, STAGE_FOR_VERDICT
 from .store import Store, new_id, now
 from .workspace import Workspace, digest
-
-# Where a skill sits in the workflow after a check, by verdict.
-# A check run with `only` (trying one checker) is partial: it keeps its report but never decides a skill's verdict.
-FULL_CHECK = "COALESCE(json_array_length(json_extract(options_json, '$.only')), 0) = 0"
 
 # Checks that run at once; the others wait their turn. Each runs up to `workers` checkers side by side, so a
 # "check every waiting skill" on a large board starts at most this many times that, not one per skill.
 MAX_PARALLEL_CHECKS = 2
-
-STAGE_FOR_VERDICT = {"PASS": "approved", "REVIEW": "needs_review", "BLOCK": "blocked", "INCOMPLETE": "needs_review"}
 
 
 def _tracking_emit(job: Job, check_id: str):
@@ -105,9 +100,10 @@ class Checks:
         self.store.insert("checks", {"id": check_id, "version_id": version_id, "status": "running",
                                      "report_dir": str(out), "options": opts, "started_at": now()})
         partial = bool(opts["only"])
+        decides = not partial and not version["turned_down_at"]     # whether this check moves the skill's stage
         skill = self.workspace.skill(version["skill_id"])
         before = skill["stage"]
-        if not partial:
+        if decides:
             self.store.update("skills", version["skill_id"], {"stage": "checking", "updated_at": now()})
         job.emit("check.created", {"check": check_id, "version": version_id, "skill_id": version["skill_id"]})
 
@@ -137,7 +133,7 @@ class Checks:
         row = self.store.update("checks", check_id, {"status": status, "verdict": result.verdict,
                                                      "scores": result.scores, "reasons": result.verdict_reasons,
                                                      "finished_at": now()})
-        if not partial:
+        if decides:
             stage = STAGE_FOR_VERDICT.get(result.verdict, "needs_review") if status == "done" else before
             self.store.update("skills", version["skill_id"], {"stage": stage, "updated_at": now()})
         return row or {}
@@ -227,7 +223,8 @@ class Checks:
             self.store.update("checks", row["id"], {"verdict": result.verdict, "scores": result.scores,
                                                     "reasons": result.verdict_reasons})
         latest = self.store.one("SELECT c.verdict FROM checks c JOIN versions v ON v.id = c.version_id "
-                                f"WHERE v.skill_id = ? AND c.status = 'done' AND {FULL_CHECK} "
+                                "WHERE v.skill_id = ? AND v.turned_down_at IS NULL AND c.status = 'done' "
+                                f"AND {FULL_CHECK} "
                                 "ORDER BY c.started_at DESC, c.rowid DESC LIMIT 1", skill_id)
         if latest and self.workspace.skill(skill_id)["stage"] in STAGE_FOR_VERDICT.values():
             self.store.update("skills", skill_id, {"stage": STAGE_FOR_VERDICT.get(latest["verdict"], "needs_review"),

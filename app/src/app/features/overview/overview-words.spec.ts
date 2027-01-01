@@ -22,6 +22,7 @@ import {
   setupCard,
 } from './overview-words';
 import { SetupItem, SetupView } from '../../core/setup-models';
+import { improveState } from '../../shared/improve-state.testing';
 
 export function row(id: string, stage: Stage): SkillSummary {
   return {
@@ -37,6 +38,7 @@ export function row(id: string, stage: Stage): SkillSummary {
     latest_version: null,
     latest_check: null,
     latest_pipeline: null,
+    improve: improveState(),
     usage: null,
   };
 }

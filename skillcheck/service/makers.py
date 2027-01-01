@@ -42,6 +42,7 @@ class MakeResult:
     error: str = ""
     cost_usd: float | None = None
     log: list[str] = field(default_factory=list)
+    untested: bool = False          # part of the rewrite was undone only because it could not be tested
 
 
 class Maker:

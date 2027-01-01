@@ -2,50 +2,14 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { ActivityStore } from '../../core/activity.store';
-import { SkillSummary, Stage } from '../../core/models';
+import { SkillSummary } from '../../core/models';
 import { Notifier } from '../../core/notifier';
 import { SkillsStore } from '../../core/skills.store';
 import { FilterChips } from '../../shared/filters/filter-chips';
 import { FilterState } from '../../shared/filters/filter-state';
+import { boardGrid, boardOf, leftAlone } from './board-columns';
 import { boardColumns, matchesText } from './board-filter';
 import { SkillCard } from './skill-card';
-
-interface Column {
-  readonly id: string;
-  readonly title: string;
-  readonly hint: string;
-  readonly stages: readonly Stage[];
-}
-
-/** Left to right is the workflow: find & import → check → improve → approve → install. */
-const COLUMNS: readonly Column[] = [
-  { id: 'imported', title: 'Imported', hint: 'Waiting for a first check', stages: ['imported'] },
-  {
-    id: 'working',
-    title: 'Checking & improving',
-    hint: 'Checkers or a maker are working on these',
-    stages: ['checking', 'improving'],
-  },
-  {
-    id: 'review',
-    title: 'Needs review',
-    hint: 'Issues found, or too few checkers ran',
-    stages: ['needs_review'],
-  },
-  { id: 'approved', title: 'Approved', hint: 'Passed; ready to install', stages: ['approved'] },
-  {
-    id: 'installed',
-    title: 'Installed',
-    hint: 'Copied into your skills folder',
-    stages: ['installed'],
-  },
-  {
-    id: 'blocked',
-    title: 'Blocked',
-    hint: 'Confirmed security problems; never installed',
-    stages: ['blocked'],
-  },
-];
 
 @Component({
   selector: 'sc-workflow-page',
@@ -90,31 +54,37 @@ export class WorkflowPage {
 
   protected readonly visible = this.filters.kept;
 
-  protected readonly columns = computed(() =>
-    COLUMNS.map((c) => ({
-      ...c,
-      skills: this.visible().filter((s) => c.stages.includes(s.stage)),
-    })),
-  );
+  protected readonly columns = computed(() => boardOf(this.visible()));
+  /** The columns whose skills with nothing worth changing are unfolded. */
+  protected readonly unfolded = signal<ReadonlySet<string>>(new Set());
+  protected readonly leftAlone = computed(() => leftAlone(this.visible()));
 
-  /** Empty columns shrink, so all six fit in a normal window and the busy ones get the room. */
-  protected readonly gridTemplate = computed(() =>
-    this.columns()
-      .map((c) => (c.skills.length ? 'minmax(210px, 1fr)' : 'minmax(128px, 0.55fr)'))
-      .join(' '),
-  );
+  /** Empty columns shrink, so they all fit in a normal window and the busy ones get the room. */
+  protected readonly gridTemplate = computed(() => boardGrid(this.columns()));
 
   /** The bulk buttons act on what the board shows, so a filter limits how much they start. */
   protected readonly waiting = computed(() =>
     this.visible().filter((s) => s.stage === 'imported' && !this.activity.busy(s.id)),
   );
 
-  /** Skills the workflow can still move forward: not yet checked, or checked and in need of work. */
+  /** Skills the workflow can still move forward: not yet checked, or checked and in need of work. One with nothing
+   * worth changing, or a new version waiting for a choice, is left alone. */
   protected readonly unfinished = computed(() =>
     this.visible().filter(
-      (s) => (s.stage === 'imported' || s.stage === 'needs_review') && !this.activity.busy(s.id),
+      (s) =>
+        (s.stage === 'imported' || s.stage === 'needs_review') &&
+        s.improve.state === 'open' &&
+        !this.activity.busy(s.id),
     ),
   );
+
+  protected fold(column: string): void {
+    this.unfolded.update((open) => {
+      const next = new Set(open);
+      if (!next.delete(column)) next.add(column);
+      return next;
+    });
+  }
 
   protected async runWorkflow(): Promise<void> {
     const ids = this.unfinished().map((s) => s.id);

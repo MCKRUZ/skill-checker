@@ -53,6 +53,10 @@
     </div>
   }
 
+  @if (leftAlone(); as text) {
+    <p class="left-alone faint">{{ text }}</p>
+  }
+
   @if (store.loaded() && !store.skills().length) {
     <div class="card start">
       <h2>Nothing in the workflow yet</h2>
@@ -71,17 +75,28 @@
         <section
           class="column"
           [class]="col.id"
-          [class.empty]="!col.skills.length"
+          [class.empty]="!col.skills.length && !col.quiet.length"
           [attr.aria-label]="col.title"
         >
           <header>
             <h2>{{ col.title }}</h2>
-            <span class="n">{{ col.skills.length }}</span>
+            <span class="n">{{ col.skills.length + col.quiet.length }}</span>
           </header>
           <p class="hint faint">{{ col.hint }}</p>
           <div class="cards">
             @for (s of col.skills; track s.id) {
               <sc-skill-card [skill]="s" />
+            }
+            @if (col.quiet.length) {
+              @let open = unfolded().has(col.id);
+              <button class="fold" [attr.aria-expanded]="open" (click)="fold(col.id)">
+                {{ open ? '▾' : '▸' }} {{ col.quiet.length }} with nothing worth changing
+              </button>
+              @if (open) {
+                @for (s of col.quiet; track s.id) {
+                  <sc-skill-card [skill]="s" />
+                }
+              }
             }
           </div>
         </section>

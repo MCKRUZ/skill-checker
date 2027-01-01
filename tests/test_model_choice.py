@@ -132,7 +132,7 @@ class ClickReachesTheWorkTest(unittest.TestCase):
         s.trials.improve = self.record("test_skill/skillopt", 1)
         s._free = lambda *a: None
         s.workspace.latest_version = lambda skill_id: {"id": "v1"}
-        s.workspace.version = lambda version_id: {"skill_id": "s1"}
+        s.workspace.version = lambda version_id: {"skill_id": "s1", "settled": None}
         s.improver.maker = lambda maker_id=None: "maker"
         s._improve = self.record("make/improve", 2)
         s.improver.create = self.record("make/create", 4)

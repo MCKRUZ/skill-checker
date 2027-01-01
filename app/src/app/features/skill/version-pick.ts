@@ -1,15 +1,27 @@
+interface Listed {
+  readonly id: string;
+  readonly parent_id?: string | null;
+  readonly turned_down_at?: string | null;
+}
+
+/** The version the skill is at, from its versions newest first. One you turned down doesn't count. */
+export function newestVersion<V extends Listed>(versions: readonly V[]): V | undefined {
+  return versions.find((v) => !v.turned_down_at);
+}
+
 /**
  * Which version the skill page shows after its skill reloads (versions are newest first). It follows the newest
  * version unless the user had picked an older one that still exists, and follows a new version made from that one.
  */
 export function pickVersion(
-  before: readonly { readonly id: string }[] | undefined,
+  before: readonly Listed[] | undefined,
   shown: string,
-  after: readonly { readonly id: string; readonly parent_id?: string | null }[],
+  after: readonly Listed[],
 ): string {
-  const newest = after[0]?.id ?? '';
-  const wasNewest = !before || shown === '' || shown === before[0]?.id;
-  const madeFromShown = after[0]?.parent_id === shown && !before?.some((v) => v.id === newest);
+  const latest = newestVersion(after);
+  const newest = latest?.id ?? '';
+  const wasNewest = !before || shown === '' || shown === newestVersion(before)?.id;
+  const madeFromShown = latest?.parent_id === shown && !before?.some((v) => v.id === newest);
   if (wasNewest || madeFromShown || !after.some((v) => v.id === shown)) return newest;
   return shown;
 }

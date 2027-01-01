@@ -42,6 +42,7 @@ from .provenance import Provenance
 from .recovery import recover
 from .reorg import ACTIONS, MODES, Reorg
 from .settings import Settings
+from .settled import Settled
 from .store import Store
 from .mcp_api import McpApi
 from .switch_api import SwitchApi
@@ -122,13 +123,15 @@ class Service:
         self.checks = Checks(self.store, self.workspace, self.settings, self.home,
                              Looks(self.store, self.settings, self.provenance.surely_made),
                              known_tools=lambda: known_tools(self.facts, user_home, self.settings))
+        self.settled = Settled(self.store, self.workspace, self.checks, self.settings)
         self.recipes = Recipes(self.home / "recipes")
         fixed = makers
         self.improver = Improver(self.store, self.workspace, self.checks, self.settings, self.home,
-                                 (lambda: all_makers(self.recipes.folder)) if fixed is None else (lambda: fixed))
+                                 (lambda: all_makers(self.recipes.folder)) if fixed is None else (lambda: fixed),
+                                 self.settled)
         self.installs = Installs(self.store, self.workspace, self.checks, self.settings, self.home)
         self.pipelines = Pipelines(self.store, self.workspace, self.checks, self.improver, self.settings,
-                                   self.installs)
+                                   self.installs, self.settled)
         self.trials = Trials(self.store, self.workspace, self.checks, self.settings, self.jobs, self._improve)
         self.reorg = Reorg(self.store, self.workspace, self.installs, user_home, self.home)
         self.packs = Packs(self.store, user_home, self.home)
@@ -234,6 +237,7 @@ class Service:
             "profiles.undo": lambda p: self.profiles.undo(need(p, "batch")),
             "skills.get": self.skills_get,
             "skills.import": self.skills_import,
+            **self.settled.handlers(self._free, lambda s: self.channel.event("skill.changed", {"skill_id": s})),
             "discover.search": lambda p: search_skills_sh(need(p, "query")),
             "skills.remove": self.skills_remove,
             "usage.scan": self.usage_scan,
@@ -367,20 +371,18 @@ class Service:
         if self.jobs.busy(skill_id):
             raise ApiError("Another job is working on this skill. Wait for it to finish, or cancel it.")
 
-    def _latest(self, skill_id: str) -> dict | None:
-        return self.store.one("SELECT * FROM versions WHERE skill_id = ? ORDER BY number DESC LIMIT 1", skill_id)
-
     def _latest_check(self, skill_id: str) -> dict | None:
-        latest = self._latest(skill_id)
+        latest = self.workspace.newest(skill_id)
         return self.checks.latest_for_version(latest["id"]) if latest else None
 
-    def _summary(self, skill: dict, snap=None) -> dict:
-        latest = self._latest(skill["id"])
+    def _summary(self, skill: dict, snap=None, checks_key: str | None = None) -> dict:
+        latest = self.workspace.newest(skill["id"])
         check = self.checks.latest_for_version(latest["id"]) if latest else None
         pipeline = self.store.one("SELECT * FROM pipelines WHERE skill_id = ? ORDER BY started_at DESC LIMIT 1",
                                   skill["id"])
         snap = snap or self.switches.snapshot()
         return {**skill, "latest_version": latest, "latest_check": check, "latest_pipeline": pipeline,
+                "improve": self.settled.state(skill["id"], checks_key),
                 "switch": self.switches.info(skill, snap), "returned": self.reorg.returned(skill)}
 
     def _skill_rows(self) -> list[dict]:
@@ -389,8 +391,8 @@ class Service:
     def skills_list(self, _p: dict) -> list[dict]:
         rows = self._skill_rows()
         snap = self.switches.snapshot()
-        usage = self.usage.by_skill(rows)
-        return [{**self._summary(s, snap), "usage": usage.get(s["id"])} for s in rows]
+        usage, checks_key = self.usage.by_skill(rows), self.settled.checks_key()
+        return [{**self._summary(s, snap, checks_key), "usage": usage.get(s["id"])} for s in rows]
 
     def skills_get(self, p: dict) -> dict:
         skill = self.workspace.skill(need(p, "skill_id"))
@@ -533,6 +535,8 @@ class Service:
     def improve_start(self, p: dict) -> dict:
         version_id = p.get("version_id") or self.workspace.latest_version(need(p, "skill_id"))["id"]
         self._free(self.workspace.version(version_id)["skill_id"])
+        if p.get("again") is not True:
+            self.settled.refuse(version_id)
         maker = self.improver.maker(p.get("maker") or None)
         return self._improve(version_id, maker, self.settings.model("make", p.get("model")), p.get("recheck", True))
 

@@ -7,9 +7,11 @@ Outcomes:
   incomplete    too few checkers could run to judge it; improving the skill wouldn't help
   needs_review  still REVIEW and auto-improve is off or out of attempts
   no_progress   an improvement didn't raise the score, so another attempt would likely waste tokens
-  maker_failed  the maker errored or changed nothing
+  nothing_to_change  improving found nothing worth changing, now or the last time with nothing changed since
+  maker_failed  the maker errored, or its change was undone because it could not be tested
   cancelled
-Skills are processed one after another so a workflow over a whole library never floods the machine.
+A run over several skills skips those marked "nothing worth changing" and those with a new version waiting for a
+choice; naming one skill runs it anyway. Skills are processed one after another so a workflow over a whole library never floods the machine.
 """
 from __future__ import annotations
 
@@ -19,6 +21,7 @@ from .installs import Installs
 from .jobs import Job
 from .protocol import ApiError
 from .settings import Settings
+from .settled import Settled
 from .store import Store, new_id, now
 from .workspace import Workspace
 
@@ -33,13 +36,14 @@ def overall(scores: dict | None) -> float | None:
 
 class Pipelines:
     def __init__(self, store: Store, workspace: Workspace, checks: Checks, improver: Improver,
-                 settings: Settings, installs: Installs) -> None:
+                 settings: Settings, installs: Installs, settled: Settled) -> None:
         self.store = store
         self.workspace = workspace
         self.checks = checks
         self.improver = improver
         self.settings = settings
         self.installs = installs
+        self.settled = settled
 
     def policy(self, overrides: dict) -> dict:
         s = self.settings.all()
@@ -61,6 +65,10 @@ class Pipelines:
                 break
             skill = self.workspace.skill(skill_id)
             job.subject = skill_id              # progress events and the job view follow the skill in hand
+            state = self.settled.state(skill_id)["state"] if len(skill_ids) > 1 else "open"
+            if state != "open":
+                rows.append({"skill_id": skill_id, "status": "skipped", "why": state})
+                continue
             job.step(f"Skill {n} of {len(skill_ids)}: {skill['name']}")
             rows.append(self.run(job, skill_id, policy))
         return rows
@@ -82,6 +90,8 @@ class Pipelines:
                               "verdict": check["verdict"], "score": overall(check.get("scores"))})
                 self._save(pid, steps)
                 outcome = self._decide(check, policy, attempts, previous)
+                if outcome == "improve" and self.settled.holds(version["id"]):
+                    outcome = "nothing_to_change"
                 if outcome != "improve" or job.cancelled():
                     break
                 attempts += 1
@@ -91,7 +101,8 @@ class Pipelines:
                               "cost_usd": make.get("cost_usd")})
                 self._save(pid, steps)
                 if make.get("status") != "done":
-                    outcome = "cancelled" if make.get("status") == "cancelled" else "maker_failed"
+                    outcome = ("cancelled" if make.get("status") == "cancelled" else
+                               "nothing_to_change" if self.settled.holds(version["id"]) else "maker_failed")
                     break
                 previous = overall(check.get("scores"))
                 version = self.workspace.version(make["to_version_id"])

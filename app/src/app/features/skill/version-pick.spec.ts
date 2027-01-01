@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { offeredPlan, pickVersion } from './version-pick';
+import { newestVersion, offeredPlan, pickVersion } from './version-pick';
 
 const v = (...ids: string[]) => ids.map((id) => ({ id }));
 
@@ -21,6 +21,19 @@ describe('pickVersion', () => {
     // Improving v1 left the page on v1, so the old findings looked like the improved version's result.
     const made = { id: 'v3', parent_id: 'v1' };
     expect(pickVersion(v('v2', 'v1'), 'v1', [made, ...v('v2', 'v1')])).toBe('v3');
+  });
+
+  it('should go back to your version when you turn the new one down, and forward on reconsidering', () => {
+    const offered = v('v2', 'v1');
+    const turnedDown = [{ id: 'v2', turned_down_at: '2026-12-31' }, { id: 'v1' }];
+    expect(newestVersion(turnedDown)?.id).toBe('v1');
+    expect(pickVersion(offered, 'v2', turnedDown)).toBe('v1');
+    expect(pickVersion(turnedDown, 'v1', offered)).toBe('v2');
+  });
+
+  it('should keep showing a turned-down version the user opened', () => {
+    const list = [{ id: 'v2', turned_down_at: '2026-12-31' }, { id: 'v1' }];
+    expect(pickVersion(list, 'v2', list)).toBe('v2');
   });
 
   it('should let the user go back to that older version afterwards', () => {

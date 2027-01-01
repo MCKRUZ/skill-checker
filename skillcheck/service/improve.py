@@ -20,6 +20,7 @@ from .makers import AGENT_CONFIG, Maker, MakeRequest, MakeResult
 from .picking import lost_requests, with_description_of
 from .protocol import ApiError
 from .settings import Settings
+from .settled import Settled
 from .store import Store, new_id, now
 from .workspace import Workspace, digest
 from .. import skill_settings, trigger_words
@@ -33,13 +34,14 @@ SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}\Z")
 
 class Improver:
     def __init__(self, store: Store, workspace: Workspace, checks: Checks, settings: Settings, home: Path,
-                 makers: Callable[[], list[Maker]]) -> None:
+                 makers: Callable[[], list[Maker]], settled: Settled) -> None:
         self.store = store
         self.workspace = workspace
         self.checks = checks
         self.settings = settings
         self.logs = home / "makes"
         self._makers = makers
+        self.settled = settled
 
     # ------------------------------------------------------------------ queries
     @property
@@ -123,6 +125,9 @@ class Improver:
         stage = "imported" if new_version else STAGE_FOR_VERDICT.get(check["verdict"], "needs_review")
         self.store.update("skills", skill["id"], {"stage": stage, "updated_at": now()})
         row = self._finish_row(make_id, result, new_version)
+        # SkillOpt is no Improve maker: that it gained nothing on the test tasks says nothing about the findings.
+        if row["status"] == "no_change" and maker.id in self.makers and not (result.untested or job.cancelled()):
+            self.settled.nothing(version_id, row)
         job.emit("skill.changed", {"skill_id": skill["id"]})
         return row
 
@@ -136,18 +141,20 @@ class Improver:
                 or listed_text(old.frontmatter) == listed_text(new.frontmatter):
             return result
         job.step("Testing whether Claude still picks the skill")
+        untested = False
         try:
             lost = lost_requests(old, new, requests, self.settings.model("checks"), job.cancelled)
             why = f"with the new one Claude got {len(lost)} request(s) wrong that it used to get right" if lost else ""
         except Exception as e:  # noqa: BLE001  untested wording must not go in, and the paid rewrite is worth keeping
-            why = f"the new one could not be tested ({type(e).__name__})"
+            why, untested = f"the new one could not be tested ({type(e).__name__})", True
         if not why or job.cancelled():
             return result
         path = workdir / "SKILL.md"
         newline = "\r\n" if b"\r\n" in path.read_bytes() else "\n"
         text = with_description_of(read_text(Path(version["path"]) / "SKILL.md"), read_text(path))
         path.write_text(text, encoding="utf-8", newline=newline)
-        return replace(result, summary=f"{result.summary}\n- skillcheck put the old description back: {why}.")
+        return replace(result, untested=untested,
+                       summary=f"{result.summary}\n- skillcheck put the old description back: {why}.")
 
     # ------------------------------------------------------------------ create
     @staticmethod

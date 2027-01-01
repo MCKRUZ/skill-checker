@@ -23,6 +23,7 @@ import { AgoPipe } from '../../shared/format';
 import { dollars } from '../usage/usage-words';
 import { TrialRunView } from './trial-run';
 import { GROUP_WORDS, cannotTest, cannotWrite } from './trial-words';
+import { newestVersion } from './version-pick';
 
 /** Does the skill help (waza, or Claude Code's own test), and can it be made better (SkillOpt)? Every paid step asks
  * first. */
@@ -52,8 +53,8 @@ export class TrialsTab {
   private readonly busy = computed(() => this.activity.busy(this.skill().id));
   protected readonly tasks = computed(() => this.trials()?.tasks ?? null);
   /** Tasks are written from the newest version, so that is the one that must have passed. */
-  private readonly newest = computed(() =>
-    this.skill().versions.reduce((a, b) => (b.number > a.number ? b : a)),
+  private readonly newest = computed(
+    () => newestVersion(this.skill().versions) ?? this.skill().versions[0],
   );
   protected readonly noWrite = computed(() => cannotWrite(this.newest(), this.busy()));
   protected readonly noTest = computed(() =>

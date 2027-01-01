@@ -32,6 +32,12 @@ skillcheck check .\my-skill `
 Improving a skill never changes the installed copy. The better version waits in skillcheck until you install it. A
 workflow installs a passing skill by itself only if you turn that on in Settings.
 
+A new version waits for your decision: compare it with yours, then keep yours or install the new one. When Improve
+finds nothing worth changing, or you keep yours, skillcheck marks the skill with the date. Workflow runs over several
+skills then skip it, and improving it again asks first and says what the last run cost. The mark goes when the skill
+changes, or when skillcheck's own checks do: their code, your checker recipes, or the check settings. A newer release
+of an outside scanner doesn't clear it.
+
 ### See and change what Claude Code loads
 
 | Page | What it shows |

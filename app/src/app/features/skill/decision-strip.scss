@@ -1,0 +1,61 @@
+:host {
+  display: block;
+  margin-bottom: 18px;
+}
+
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--ring);
+  border-left: 4px solid var(--axis);
+  border-radius: var(--radius);
+}
+
+.strip.waiting {
+  border-left-color: var(--accent);
+}
+
+.strip.nothing,
+.strip.kept {
+  border-left-color: var(--good);
+}
+
+.grow {
+  flex: 1 1 280px;
+}
+
+p {
+  margin: 2px 0 0;
+  color: var(--ink-2);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ask {
+  flex-basis: 100%;
+  border-top: 1px solid var(--grid);
+  padding-top: 12px;
+}
+
+.ask .actions {
+  margin-top: 12px;
+}
+
+.said {
+  margin-top: 12px;
+}
+
+.said p {
+  margin-top: 6px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}

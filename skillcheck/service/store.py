@@ -170,7 +170,7 @@ CREATE TABLE IF NOT EXISTS review_research (
 
 JSON_COLUMNS = {"origin_json", "scores_json", "reasons_json", "options_json", "policy_json", "steps_json",
                 "texts_json", "before_json", "after_json", "keys_json", "result_json", "items_json",
-                "names_json", "agents_json", "claude_json", "tasks_json", "applied_json"}
+                "names_json", "agents_json", "claude_json", "tasks_json", "applied_json", "settled_json"}
 
 
 def now() -> str:
@@ -216,7 +216,13 @@ class Store:
                                     # the text an explanation answers, whatever model gave it ('' before models)
                                     ("hook_explanations", "text_key", "TEXT NOT NULL DEFAULT ''"),
                                     # 1 when whoever made the version saw results of some of the test tasks
-                                    ("versions", "practised", "INTEGER NOT NULL DEFAULT 0")):
+                                    ("versions", "practised", "INTEGER NOT NULL DEFAULT 0"),
+                                    # you kept your own version instead, so this one no longer counts as the newest
+                                    ("versions", "turned_down_at", "TEXT"),
+                                    # when the skill's own folder was found to hold this version
+                                    ("versions", "in_use_at", "TEXT"),
+                                    # the "nothing worth changing" mark; see settled.py
+                                    ("versions", "settled_json", "TEXT")):
             cols = {r[1] for r in self._db.execute(f"PRAGMA table_info({table})")}
             if column not in cols:
                 self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")

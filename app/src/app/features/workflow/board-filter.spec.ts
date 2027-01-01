@@ -1,6 +1,7 @@
 import { SkillSummary, SkillUsage, SwitchInfo } from '../../core/models';
 import { ColumnFilter, Filters, When, choices, keptRows } from '../../shared/filters/filter-model';
 import { boardColumns, matchesText } from './board-filter';
+import { improveState } from '../../shared/improve-state.testing';
 
 function skill(
   name: string,
@@ -21,6 +22,7 @@ function skill(
     latest_version: null,
     latest_check: null,
     latest_pipeline: null,
+    improve: improveState(),
     usage,
     switch: switchInfo,
   };

@@ -158,6 +158,7 @@ class Installs:
                                              "backup_path": way_back, "verdict": plan["verdict"],
                                              "digest": digest(target), "installed_at": now(),
                                              "replaces_id": replaces})
+        self.workspace.choose(version_id)
         self.store.update("skills", version["skill_id"], {"stage": "installed", "updated_at": now()})
         # Deleting comes last: the new copy is in place and on record, whatever happens to the old one.
         gone = existing != "replace" or not backup or (remove_tree(backup) and remove_tree(Path(backup).parent))
@@ -197,10 +198,12 @@ class Installs:
             shutil.move(row["backup_path"], str(target))
             restored = str(target)
         self.store.update("installs", install_id, {"removed_at": now()})
+        self.store.update("versions", row["version_id"], {"in_use_at": None})
         previous = self.store.one("SELECT * FROM installs WHERE id = ?", row["replaces_id"]) \
             if row["replaces_id"] and restored else None
         if previous:
             self.store.update("installs", previous["id"], {"removed_at": None})
+            self.workspace.choose(previous["version_id"])
             self.store.update("skills", previous["skill_id"], {"stage": "installed", "updated_at": now()})
         if not previous or previous["skill_id"] != row["skill_id"]:
             check = self.checks.latest_for_version(row["version_id"])

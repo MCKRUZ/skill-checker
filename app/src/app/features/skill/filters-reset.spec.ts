@@ -6,6 +6,7 @@ import { Engine } from '../../core/engine';
 import { pickFilter } from '../../shared/filters/filters.testing';
 import { FindingsTable } from './findings-table';
 import { HistoryView } from './history-view';
+import { improveState } from '../../shared/improve-state.testing';
 import { SkillPage } from './skill-page';
 import { ToolsTable } from './tools-table';
 
@@ -25,6 +26,7 @@ const skill = (id: string, makers: string[]) => ({
   id,
   name: id,
   origin: {},
+  improve: improveState(),
   versions: [
     { id: `${id}v2`, number: 2, created_by: 'edit', note: '', created_at: '2026-12-01' },
     { id: `${id}v1`, number: 1, created_by: 'import', note: '', created_at: '2026-12-01' },
