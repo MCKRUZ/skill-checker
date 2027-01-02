@@ -9,6 +9,7 @@ from pathlib import Path
 
 from ..models import Finding, Skill, ToolRun, categorize
 from ..runner import load_json, remove_tree, run, shim_dir, short_err, tree_has_cmd_syntax, which
+from ..skill_settings import KNOWN
 from .base import Adapter, Context
 
 SE_CATEGORY = {"SECURITY": "", "PII": "secrets", "BANDIT": "code_execution", "GITLEAKS": "secrets",
@@ -97,6 +98,18 @@ def t1_incomplete(data: dict) -> str:
     return "Part of it didn't run: " + ", ".join(parts) if parts else ""
 
 
+_UNEXPECTED_FIELDS = re.compile(r"Unexpected fields in frontmatter: (.+)\. Only \[.*\] are allowed\.")
+SETTINGS_NOTE = ("Claude Code reads these at the top of SKILL.md, so they don't count against the skill. Agents that "
+                 "follow only the open spec ignore them.")
+
+
+def only_claude_code_settings(error: str) -> bool:
+    """Whether the spec validator objects to nothing but fields Claude Code reads. The field names are the skill's
+    own text, so the whole message has to fit: a name can't end the list early or sit inside another error."""
+    m = _UNEXPECTED_FIELDS.fullmatch(error)
+    return bool(m) and set(m[1].split(", ")) <= KNOWN
+
+
 class SkillsRef(Adapter):
     id = "skills-ref"
     display = "Agent Skills reference validator"
@@ -115,13 +128,17 @@ class SkillsRef(Adapter):
         elif res.rc in (-1, -2):
             r.status, r.reason = "error", short_err(res)
         else:
-            r.verdict, r.score = "invalid", 40.0
             # One "- " bullet per error; a YAML error runs on over several lines.
-            for error in re.split(r"(?m)^\s*- ", text):
-                error = " ".join(error.split())
-                if error and not error.lower().startswith(("validation failed", "valid skill", "usage")):
-                    r.findings.append(Finding(self.id, "medium", error[:140], "structure",
-                                              rule="spec", message=error, file="SKILL.md"))
+            errors = [" ".join(e.split()) for e in re.split(r"(?m)^\s*- ", text)]
+            errors = [e for e in errors
+                      if e and not e.lower().startswith(("validation failed", "valid skill", "usage"))]
+            settings = [e for e in errors if only_claude_code_settings(e)]
+            only_settings = bool(errors) and len(settings) == len(errors)
+            r.verdict, r.score = ("valid", 100.0) if only_settings else ("invalid", 40.0)
+            for error in errors:
+                note = error in settings
+                r.findings.append(Finding(self.id, "info" if note else "medium", error[:140], "structure", rule="spec",
+                                          message=f"{error} {SETTINGS_NOTE}" if note else error, file="SKILL.md"))
         return r
 
 
