@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from skillcheck import skill_settings
 from skillcheck.adapters import ALL_ADAPTERS, Context
 from skillcheck.adapters import live, quality, security
 from skillcheck.models import Skill
@@ -298,6 +299,61 @@ class SpecValidatorTest(unittest.TestCase):
         self.assertIn("JSONesque flow mapping", run.findings[0].message)
         self.assertEqual("Missing required field in frontmatter: description", run.findings[1].message)
         self.assertEqual(["structure"] * 2, [f.category for f in run.findings])
+
+
+class SpecValidatorSettingsTest(unittest.TestCase):
+    """The open spec lists few of the settings Claude Code reads, so its validator fails every skill that uses one.
+    Moving the setting to satisfy it stops Claude Code seeing it, so that complaint alone must not fail the skill."""
+
+    ALLOWED = "['allowed-tools', 'compatibility', 'description', 'license', 'metadata', 'name']"
+
+    def validate(self, *errors: str, stdout: str = ""):
+        said = "Validation failed for C:\\x:\n" + "".join(f"  - {e}\n" for e in errors)
+        folder = Path(tempfile.mkdtemp())
+        with mock.patch.object(quality, "run", lambda cmd, **kw: ProcResult(1, stdout, said, 0.1)), \
+                mock.patch.object(quality.SkillsRef, "binary", lambda self: "agentskills"):
+            return quality.SkillsRef().run(Skill(name="s", path=str(folder), rel="s"), Context(out_dir=folder))
+
+    def unexpected(self, fields: str) -> str:
+        return f"Unexpected fields in frontmatter: {fields}. Only {self.ALLOWED} are allowed."
+
+    def test_every_setting_claude_code_reads_passes_and_stays_in_the_report_as_a_note(self):
+        for field in sorted(skill_settings.KNOWN):
+            with self.subTest(field=field):
+                run = self.validate(self.unexpected(field))
+                self.assertEqual(("valid", 100.0), (run.verdict, run.score))
+                self.assertEqual(["info"], [f.severity for f in run.findings])
+                self.assertIn(field, run.findings[0].title)
+
+    def test_several_settings_at_once_pass(self):
+        run = self.validate(self.unexpected("disable-model-invocation, user-invocable"))
+        self.assertEqual(("valid", 100.0), (run.verdict, run.score))
+
+    def test_a_field_nothing_reads_still_fails_even_beside_a_setting(self):
+        for fields in ("failure_modes", "failure_modes, user-invocable"):
+            with self.subTest(fields=fields):
+                run = self.validate(self.unexpected(fields))
+                self.assertEqual(("invalid", 40.0), (run.verdict, run.score))
+                self.assertEqual(["medium"], [f.severity for f in run.findings])
+
+    def test_a_real_error_beside_a_setting_still_fails_and_only_the_setting_is_a_note(self):
+        run = self.validate(self.unexpected("user-invocable"), "Missing required field in frontmatter: description")
+        self.assertEqual(("invalid", 40.0), (run.verdict, run.score))
+        self.assertEqual(["info", "medium"], [f.severity for f in run.findings])
+
+    def test_a_field_name_written_to_look_like_the_end_of_the_message_still_fails(self):
+        # The field names are the skill's own text. A name that ends the list early must not pass as a setting.
+        for fields in ("user-invocable. Only [] are allowed. zzz", "user-invocable. zzz"):
+            with self.subTest(fields=fields):
+                self.assertEqual("invalid", self.validate(self.unexpected(fields)).verdict)
+
+    def test_another_error_that_quotes_the_setting_message_still_fails(self):
+        run = self.validate("Invalid YAML in frontmatter: near " + self.unexpected("user-invocable"))
+        self.assertEqual(("invalid", 40.0), (run.verdict, run.score))
+
+    def test_a_failure_with_no_error_it_can_read_still_fails(self):
+        run = self.validate()
+        self.assertEqual(("invalid", 40.0), (run.verdict, run.score))
 
 
 class AnthropicKeyTest(unittest.TestCase):
